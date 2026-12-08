@@ -196,18 +196,25 @@ function loadApps() {
 
 function makeBubble(app, kind, x, y, vx, vy) {
   const b = { ...app, key: keyOf(app), kind, home: hash(app.pkg), x, y, vx, vy, phase: Math.random() * 1000,
-              alpha: 0, pop: 0, eaten: 0, sprite: null, spriteR: 0 };
+              alpha: 1, pop: 0, eaten: 0, sprite: null, spriteR: 0 };
   b.img = iconFor(app, i => { b.img = i; b.sprite = null; });
   bubbles.push(b);
   return b;
 }
 
 /** Make the bubbles on screen match the tank roster. Apps leaving the tank swim away. */
+/** Bubbles never fade in: they always swim in from one side of the tank. */
+function enterFromSide(b, side = Math.random() < .5 ? -1 : 1) {
+  const r = b.r || 30;
+  Object.assign(b, { x: side < 0 ? -r - 12 : W + r + 12, y: 110 + Math.random() * Math.max(60, SAND - 280),
+                     vx: -side * (7 + Math.random() * 3), vy: (Math.random() - .5) * 2, alpha: 1, entering: -side });
+  return b;
+}
 function syncResidents() {
   for (const a of allApps) {
     const key = keyOf(a), b = bubbles.find(x => x.key === key);
     if (inTank(a)) {
-      if (!b) makeBubble(a, 'resident', W * (0.15 + 0.7 * Math.random()), SAND - 10, (Math.random() - .5) * 2, -6 - Math.random() * 3);
+      if (!b) enterFromSide(makeBubble(a, 'resident', 0, 0, 0, 0));
       else b.kind = 'resident';
     } else if (b && b.kind === 'resident') {
       leave(b);
@@ -451,7 +458,7 @@ function step(dt) {
   for (const b of bubbles) {
     if (b.eaten) {           // inside the shark; pops back out of the sand later
       if (now - b.eaten > 15000) {
-        Object.assign(b, { eaten: 0, alpha: 0, x: W * (0.15 + 0.7 * Math.random()), y: SAND - 10, vx: 0, vy: -7 });
+        b.eaten = 0; enterFromSide(b);
       }
       continue;
     }
@@ -541,6 +548,10 @@ function step(dt) {
       if (b.y < top + b.r) b.y = top + b.r;
       if (b.y > bottom - b.r - 2) b.y = bottom - b.r - 2;
       continue;
+    }
+    if (b.entering) {                      // still swimming in: the glass doesn't stop it yet
+      if (b.x > b.r + 4 && b.x < W - b.r - 4) b.entering = 0;
+      else { b.vx += b.entering * 0.25; if (b.y < top + b.r) b.y = top + b.r; if (b.y > bottom - b.r - 2) b.y = bottom - b.r - 2; continue; }
     }
     if (b.x < b.r + 4) { b.x = b.r + 4; b.vx = Math.abs(b.vx) * 0.5; }
     if (b.x > W - b.r - 4) { b.x = W - b.r - 4; b.vx = -Math.abs(b.vx) * 0.5; }
@@ -1182,7 +1193,7 @@ function launch(b) {
   setTimeout(() => {
     if (G) G.launch(b.pkg, b.activity);
     closeSearch();
-    setTimeout(() => { b.pop = 0; b.alpha = 0; sizeBubbles(); }, 400);
+    setTimeout(() => { b.pop = 0; if (bubbles.includes(b)) enterFromSide(b); sizeBubbles(); }, 400);
   }, 170);
 }
 
