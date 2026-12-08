@@ -41,7 +41,7 @@ The typical request is "make me an app that…".
      (see `apps/tally`). Apps that need fresh *data* should fetch it themselves (`internet: true`).
    - Launcher apps (`launcher: true`) also get `genie.listApps()` (JSON `[{pkg, activity, label}]`),
      `genie.iconUrl(pkg)` (for `<img src>`), `genie.launch(pkg, activity)`, `genie.appInfo(pkg)`,
-     `genie.homeSettings()`, and window events `genie:resume` (reload the app list), `genie:home`
+     `genie.homeSettings()`, `genie.expandNotifications()` (pull down the shade; false if not allowed), and window events `genie:resume` (reload the app list), `genie:home`
      (Home pressed while home) and `genie:back` (Back never closes a home screen).
 4. Check it: render `web/index.html` with Playwright at ~412x860 in light and dark, click through the main
    flow, look at the screenshot, and fix any console errors.

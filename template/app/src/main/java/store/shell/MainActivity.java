@@ -320,6 +320,20 @@ public class MainActivity extends Activity {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         }
 
+        /** Pulls down the notification shade (launchers only). Uses a non-public call most
+         *  launchers rely on; returns false if the system refuses, so the page can fall back. */
+        @JavascriptInterface
+        public boolean expandNotifications() {
+            if (!BuildConfig.LAUNCHER) return false;
+            try {
+                Object sb = getSystemService("statusbar");
+                Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb);
+                return true;
+            } catch (Exception | LinkageError e) {
+                return false;
+            }
+        }
+
         /** Opens the system's "choose default home app" settings. */
         @JavascriptInterface
         public void homeSettings() {

@@ -265,6 +265,8 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
         </resources>
         """))
     perm = '\n    <uses-permission android:name="android.permission.INTERNET" />' if meta["internet"] else ""
+    if meta["launcher"]:
+        perm += '\n    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />'
     (inp / "AndroidManifest.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">PERMISSIONS
