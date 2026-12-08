@@ -25,6 +25,8 @@
   #sheet button { display: block; width: 100%; text-align: left; padding: 14px; border: 0; border-radius: 14px; background: none; color: inherit; font-size: 15px; }
   #sheet button:active { background: rgba(255,255,255,.08); }
   #sheet small { display: block; opacity: .65; margin-top: 2px; }
+  #sheet .credit { margin: 6px 14px 2px; font-size: 13px; opacity: .7; }
+  #sheet .credit a { color: inherit; }
   #sheet .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 15px; }
   #sheet .row span { flex: none; }
   input[type=range] { flex: 1; accent-color: #67e8f9; }
@@ -87,6 +89,7 @@
   <input id="wallFile" type="file" accept="image/*" hidden>
   <button id="sHome">Make Fishtank my home screen<small>Choose Fishtank under "Home app"</small></button>
   <button id="sReset">Reset usage<small>Apps you use often grow a little bigger</small></button>
+  <p class="credit">Fishtank is Isak’s idea · <a href="https://isak.me">isak.me</a></p>
   <button id="sClose">Close</button>
 </div>
 <div class="panel" id="picker">
