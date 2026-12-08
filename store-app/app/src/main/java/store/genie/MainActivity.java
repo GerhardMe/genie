@@ -1,6 +1,5 @@
 package store.genie;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -36,6 +35,9 @@ import java.util.List;
 public class MainActivity extends Activity {
     /** True while the store is on screen (install confirmations can then be shown directly). */
     static volatile boolean visible;
+    /** Set by an app's genie.openInStore(): show that app's details once the list has loaded. */
+    static final String EXTRA_APP_ID = "app_id";
+    private String pendingDetails;
 
     private static final long POLL_MS = 60_000;
     private static final java.util.Map<String, Bitmap> ICONS = new java.util.HashMap<>();
@@ -61,11 +63,14 @@ public class MainActivity extends Activity {
         buildLayout();
         index = Store.cached(this);
         render();
-        UpdateJob.schedule(this);
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
+        pendingDetails = getIntent().getStringExtra(EXTRA_APP_ID);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        pendingDetails = intent.getStringExtra(EXTRA_APP_ID);
     }
 
     @Override
@@ -74,7 +79,7 @@ public class MainActivity extends Activity {
         visible = true;
         Store.listeners.add(rerender);
         Store.MAIN.removeCallbacks(poll);
-        Store.MAIN.post(poll); // refresh now, then every minute while open
+        Store.MAIN.post(poll); // sync now, then every minute while open. Nothing runs in the background.
     }
 
     @Override
@@ -105,16 +110,29 @@ public class MainActivity extends Activity {
                 if (f != null) index = f;
                 status = e != null ? e : "Up to date · checked " +
                         DateUtils.formatDateTime(this, System.currentTimeMillis(), DateUtils.FORMAT_SHOW_TIME);
-                if (f != null) markSeen(f);
                 render();
+                if (f != null) autoUpdate();
+                if (pendingDetails != null && index != null) {
+                    for (Store.App a : index.apps) if (a.id.equals(pendingDetails)) showDetails(a);
+                    pendingDetails = null;
+                }
             });
         });
     }
 
-    private void markSeen(Store.Index idx) {
-        java.util.Set<String> ids = new java.util.HashSet<>();
-        for (Store.App a : idx.apps) ids.add(a.id);
-        Store.prefs(this).edit().putStringSet("seen", ids).apply();
+    /**
+     * Updates apps Genie installed itself. Android 12+ lets those go through without a
+     * confirmation dialog. Apps installed some other way show an Update button instead.
+     */
+    private void autoUpdate() {
+        if (!getPackageManager().canRequestPackageInstalls()) return;
+        for (Store.App a : index.apps) {
+            long have = Store.installedVersion(this, a.id);
+            if (have >= 0 && have < a.versionCode && Store.installedByUs(this, a.id)
+                    && !Store.busy.containsKey(a.id) && !Store.errors.containsKey(a.id)) {
+                install(a);
+            }
+        }
     }
 
     // ------------------------------------------------------------ actions
@@ -132,7 +150,7 @@ public class MainActivity extends Activity {
             return;
         }
         Store.setBusy(app.id, "Starting…");
-        Store.IO.execute(() -> Installer.install(this, app, false));
+        Store.IO.execute(() -> Installer.install(this, app));
     }
 
     private void open(Store.App app) {

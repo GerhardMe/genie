@@ -10,8 +10,6 @@ public class InstallReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String id = intent.getStringExtra(Installer.EXTRA_ID);
-        String name = intent.getStringExtra(Installer.EXTRA_NAME);
-        boolean background = intent.getBooleanExtra(Installer.EXTRA_BACKGROUND, false);
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (id == null) return;
 
@@ -26,14 +24,12 @@ public class InstallReceiver extends BroadcastReceiver {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     ctx.startActivity(confirm);
                 } else {
-                    Store.setBusy(id, null);
-                    Notify.needsConfirmation(ctx, name);
+                    Store.setBusy(id, null); // user left Genie; they can tap Update again later
                 }
                 break;
             }
             case PackageInstaller.STATUS_SUCCESS:
                 Store.setBusy(id, null);
-                if (background) Notify.updated(ctx, name);
                 break;
             case PackageInstaller.STATUS_FAILURE_ABORTED:
                 Store.setBusy(id, null); // user tapped Cancel

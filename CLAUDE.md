@@ -2,8 +2,9 @@
 
 This repo is a personal app store. Every app in `apps/` is built into a signed APK by GitHub
 Actions and published to GitHub Pages together with `store.json`. The owner's phone (GrapheneOS)
-runs the store's own app (`store-app/`, branded from `store.yml`), which picks up new apps and
-updates automatically. The site is also a standard F-Droid repo, so Droid-ify works too.
+runs the store's own app (`store-app/`, branded from `store.yml`). It syncs only while open
+(on open, then every minute) and then installs updates for apps it manages; nothing runs in
+the background. The site is also a standard F-Droid repo, so Droid-ify works too.
 The typical request is "make me an app that…".
 
 ## Adding an app (the usual task)
@@ -30,14 +31,19 @@ The typical request is "make me an app that…".
    - Persist state with `localStorage` / IndexedDB (they survive app restarts and updates).
    - The page is served from `https://appassets.androidplatform.net/`; relative URLs and ES modules work.
      Links to other hosts open in the system browser. `alert/confirm/prompt` work but prefer in-page UI.
+   - `window.genie` (only inside the installed app, so always check `if (window.genie)`):
+     `versionCode()`, `versionName()`, `latestVersionCode()` (-1 if unknown), `updateAvailable()`,
+     `openInStore()`. Works offline: "latest" is from the store app's last sync. If the owner wants an
+     app to tell them about updates, show an in-app banner that calls `genie.openInStore()`
+     (see `apps/tally`). Apps that need fresh *data* should fetch it themselves (`internet: true`).
 4. Check it: render `web/index.html` with Playwright at ~412x860 in light and dark, click through the main
    flow, look at the screenshot, and fix any console errors.
 5. Commit and push to `main`. The workflow `.github/workflows/publish.yml` builds and deploys
    (about 3–5 minutes). Watch it with
    `gh api repos/<owner>/<repo>/actions/runs?per_page=1` and, if it fails, read the job log, fix and push again.
    A broken app is reported in the run summary but does not block the other apps.
-6. Tell the owner the app is live: the store app shows it within a minute when open
-   (background check every 15 min).
+6. Tell the owner the app is live: it appears when they open the store app (within a minute if
+   it's already open).
 
 ## Updating an app
 Edit its files and push. The version is the time of the last commit touching the app (or `template/`),

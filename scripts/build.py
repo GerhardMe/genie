@@ -200,7 +200,7 @@ def android_string(s: str) -> str:
     return ("\\" + s) if s.startswith(("@", "?")) else s
 
 
-def prepare_input(meta: dict) -> Image.Image:
+def prepare_input(meta: dict, store: dict) -> Image.Image:
     inp = TEMPLATE / "app" / "build-input"
     shutil.rmtree(inp, ignore_errors=True)
     res = inp / "res"
@@ -217,6 +217,10 @@ def prepare_input(meta: dict) -> Image.Image:
     (inp / "AndroidManifest.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">PERMISSIONS
+            <!-- Lets the app see the store app, for window.genie update checks. -->
+            <queries>
+                <package android:name="STORE_ID" />
+            </queries>
             <application
                 android:label="@string/app_name"
                 android:icon="@mipmap/ic_launcher"
@@ -235,16 +239,17 @@ def prepare_input(meta: dict) -> Image.Image:
                 </activity>
             </application>
         </manifest>
-        """).replace("PERMISSIONS", perm))
+        """).replace("PERMISSIONS", perm).replace("STORE_ID", store["id"]))
     shutil.copytree(meta["folder"] / "web", inp / "assets" / "www")
     return store_icon
 
 
-def build_apk(meta: dict) -> Path:
+def build_apk(meta: dict, store: dict) -> Path:
     run(["gradle", "--console=plain", "-p", str(TEMPLATE), ":app:assembleRelease",
          f"-PappId={meta['id']}",
          f"-PversionCode={meta['versionCode']}",
-         f"-PversionName={meta['versionName']}"])
+         f"-PversionName={meta['versionName']}",
+         f"-PstoreId={store['id']}"])
     out = TEMPLATE / "app" / "build" / "outputs" / "apk" / "release"
     apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
     if not apks:
@@ -444,10 +449,10 @@ def main() -> int:
     for meta in apps:
         log(f"\n=== {meta['name']} ({meta['id']}) v{meta['versionName']} [{meta['versionCode']}] ===")
         try:
-            icon = prepare_input(meta)
+            icon = prepare_input(meta, store)
             icon.save(SITE / "icons" / f"{meta['id']}.png")
             if not SKIP_ANDROID:
-                apk = build_apk(meta)
+                apk = build_apk(meta, store)
                 shutil.copy(apk, FDROID / "repo" / f"{meta['id']}_{meta['versionCode']}.apk")
                 (FDROID / "metadata" / f"{meta['id']}.yml").write_text(
                     yaml.safe_dump(fdroid_metadata(meta, store), sort_keys=False, allow_unicode=True))

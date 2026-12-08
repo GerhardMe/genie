@@ -16,7 +16,10 @@ android {
         targetSdk = 35
         versionCode = prop("versionCode", "1").toInt()
         versionName = prop("versionName", "1.0")
+        buildConfigField("String", "STORE_ID", "\"" + prop("storeId", "") + "\"")
     }
+
+    buildFeatures { buildConfig = true }
 
     sourceSets["main"].apply {
         manifest.srcFile("$input/AndroidManifest.xml")

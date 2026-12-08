@@ -20,9 +20,10 @@ you ──"make me a tip calculator"──▶ Claude ──push──▶ GitHub 
 1. Open the store's website (`https://<you>.github.io/<repo>/`) on the phone and tap **Download**.
    Open the file and allow the browser to install it (once).
 2. Open the store app, allow it to install apps, and install what you like.
-3. New apps and updates appear by themselves: the list refreshes when you open the store and every
-   minute while it's open. In the background it checks every 15 minutes, installs updates silently
-   where Android allows, and notifies you about new apps.
+3. New apps and updates appear by themselves when you open the store (and every minute while it's
+   open). Apps it installed are updated right away, without prompts. Nothing runs in the background:
+   no notifications permission, no battery use while closed.
+4. Apps can check for their own updates offline through `window.genie` and send you to the store.
 
 ## Apps
 

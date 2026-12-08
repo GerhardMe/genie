@@ -7,6 +7,10 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -66,6 +70,9 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
+
+        // window.genie: lets the app check for its own updates and open its page in the store.
+        web.addJavascriptInterface(new GenieBridge(), "genie");
 
         // Needed for alert()/confirm()/prompt() to show dialogs at all.
         web.setWebChromeClient(new WebChromeClient());
@@ -129,6 +136,62 @@ public class MainActivity extends Activity {
         }
         String t = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
         return t != null ? t : "application/octet-stream";
+    }
+
+    /**
+     * Exposed to JavaScript as window.genie. Works offline: the newest version comes from
+     * the store app's last sync, via its content provider.
+     */
+    private final class GenieBridge {
+        @JavascriptInterface
+        public long versionCode() {
+            return self().getLongVersionCode();
+        }
+
+        @JavascriptInterface
+        public String versionName() {
+            return self().versionName;
+        }
+
+        /** Newest version the store knows of, or -1 if the store isn't installed or hasn't synced. */
+        @JavascriptInterface
+        public long latestVersionCode() {
+            if (BuildConfig.STORE_ID.isEmpty()) return -1;
+            Uri uri = Uri.parse("content://" + BuildConfig.STORE_ID + ".versions/");
+            try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) return c.getLong(0);
+            } catch (RuntimeException ignored) {
+            }
+            return -1;
+        }
+
+        @JavascriptInterface
+        public boolean updateAvailable() {
+            return latestVersionCode() > versionCode();
+        }
+
+        /** Opens this app's page in the store (which then offers the update). False if no store. */
+        @JavascriptInterface
+        public boolean openInStore() {
+            try {
+                Intent i = new Intent(Intent.ACTION_MAIN)
+                        .setClassName(BuildConfig.STORE_ID, "store.genie.MainActivity")
+                        .putExtra("app_id", getPackageName())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        private PackageInfo self() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0);
+            } catch (PackageManager.NameNotFoundException e) {
+                throw new IllegalStateException(e);
+            }
+        }
     }
 
     @Override

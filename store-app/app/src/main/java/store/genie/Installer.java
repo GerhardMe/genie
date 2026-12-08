@@ -32,11 +32,9 @@ import java.util.Set;
  */
 final class Installer {
     static final String EXTRA_ID = "store.genie.ID";
-    static final String EXTRA_NAME = "store.genie.NAME";
-    static final String EXTRA_BACKGROUND = "store.genie.BACKGROUND";
 
     /** Run on a background thread. Returns when the install has been handed to Android. */
-    static void install(Context ctx, Store.App app, boolean background) {
+    static void install(Context ctx, Store.App app) {
         Context c = ctx.getApplicationContext();
         File dir = new File(c.getCacheDir(), "apks");
         File apk = new File(dir, app.id + "_" + app.versionCode + ".apk");
@@ -46,7 +44,7 @@ final class Installer {
             Store.setBusy(app.id, "Verifying…");
             verify(c, apk, app);
             Store.setBusy(app.id, "Installing…");
-            commit(c, apk, app, background);
+            commit(c, apk, app);
         } catch (Exception e) {
             apk.delete();
             Store.setError(app.id, e.getMessage() != null ? e.getMessage() : e.toString());
@@ -121,7 +119,7 @@ final class Installer {
         return out;
     }
 
-    private static void commit(Context ctx, File apk, Store.App app, boolean background) throws IOException {
+    private static void commit(Context ctx, File apk, Store.App app) throws IOException {
         PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -143,9 +141,7 @@ final class Installer {
                 session.fsync(out);
             }
             Intent result = new Intent(ctx, InstallReceiver.class)
-                    .putExtra(EXTRA_ID, app.id)
-                    .putExtra(EXTRA_NAME, app.name)
-                    .putExtra(EXTRA_BACKGROUND, background);
+                    .putExtra(EXTRA_ID, app.id);
             PendingIntent pending = PendingIntent.getBroadcast(ctx, sessionId, result,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
             session.commit(pending.getIntentSender());
