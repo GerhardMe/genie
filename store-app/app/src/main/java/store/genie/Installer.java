@@ -47,7 +47,7 @@ final class Installer {
             commit(c, apk, app);
         } catch (Exception e) {
             apk.delete();
-            Store.setError(app.id, e.getMessage() != null ? e.getMessage() : e.toString());
+            Store.setError(app.id, e instanceof java.io.IOException ? Net.explain(c, e) : (e.getMessage() != null ? e.getMessage() : e.toString()));
         }
     }
 

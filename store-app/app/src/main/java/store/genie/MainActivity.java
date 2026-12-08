@@ -11,6 +11,9 @@ import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -80,7 +83,29 @@ public class MainActivity extends Activity {
         Store.listeners.add(rerender);
         Store.MAIN.removeCallbacks(poll);
         Store.MAIN.post(poll); // sync now, then every minute while open. Nothing runs in the background.
+        // Coming back online (Wi-Fi joined, roaming turned on…) syncs right away, only while Genie is open.
+        try {
+            getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(netCallback);
+        } catch (RuntimeException ignored) { }
     }
+
+    private boolean wasOffline;
+    private final ConnectivityManager.NetworkCallback netCallback = new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) {
+            boolean ok = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            if (ok && wasOffline) Store.MAIN.post(() -> { wasOffline = false; refresh(); });
+        }
+
+        @Override
+        public void onLost(Network n) {
+            Store.MAIN.postDelayed(() -> {      // a moment later: switching networks isn't going offline
+                Net.Problem p = Net.check(MainActivity.this);
+                if (p == Net.Problem.NONE || !visible) return;
+                wasOffline = true; status = p.title + "."; render();
+            }, 1500);
+        }
+    };
 
     @Override
     protected void onPause() {
@@ -88,6 +113,9 @@ public class MainActivity extends Activity {
         visible = false;
         Store.listeners.remove(rerender);
         Store.MAIN.removeCallbacks(poll);
+        try {
+            getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCallback);
+        } catch (RuntimeException ignored) { }
     }
 
     private void refresh() {
@@ -101,14 +129,16 @@ public class MainActivity extends Activity {
             try {
                 fresh = Store.fetch(this);
             } catch (Exception e) {
-                err = "Offline: " + e.getMessage();
+                err = Net.explain(this, e);
             }
             Store.Index f = fresh;
             String e = err;
             Store.MAIN.post(() -> {
                 loading = false;
                 if (f != null) index = f;
-                status = e != null ? e : "Up to date · checked " +
+                wasOffline = e != null;
+                String msg = e == null || index == null ? e : e.replaceAll("\\.$", "") + " · showing what Genie saw last.";
+                status = msg != null ? msg : "Up to date · checked " +
                         DateUtils.formatDateTime(this, System.currentTimeMillis(), DateUtils.FORMAT_SHOW_TIME);
                 render();
                 if (pendingDetails != null && index != null) {
@@ -121,7 +151,33 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ actions
 
+    /** Explain what's wrong with the connection, with a button to the setting that fixes it. */
+    private boolean offlineDialog() {
+        Net.Problem p = Net.check(this);
+        if (p == Net.Problem.NONE) return false;
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(p.title).setMessage(p.message);
+        Intent panel = Build.VERSION.SDK_INT >= 29 ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                : new Intent(Settings.ACTION_WIRELESS_SETTINGS);
+        if (p == Net.Problem.ROAMING) {
+            b.setPositiveButton("Roaming settings", (d, w) -> openSettings(new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)));
+            b.setNeutralButton("Wi-Fi", (d, w) -> openSettings(panel));
+        } else {
+            b.setPositiveButton(p == Net.Problem.NO_INTERNET ? "Network settings" : "Internet settings", (d, w) -> openSettings(panel));
+        }
+        b.setNegativeButton("Cancel", null).show();
+        return true;
+    }
+
+    private void openSettings(Intent i) {
+        try {
+            startActivity(i);
+        } catch (RuntimeException e) {
+            startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+        }
+    }
+
     private void install(Store.App app) {
+        if (offlineDialog()) return;
         if (!getPackageManager().canRequestPackageInstalls()) {
             new AlertDialog.Builder(this)
                     .setTitle("Allow installing apps")
@@ -147,6 +203,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateAll() {
+        if (offlineDialog()) return;
         for (Store.App a : index.apps) {
             long have = Store.installedVersion(this, a.id);
             if (have >= 0 && have < a.versionCode && !Store.busy.containsKey(a.id)) install(a);
@@ -243,7 +300,10 @@ public class MainActivity extends Activity {
         subtitle.setText(status);
         list.removeAllViews();
         if (index == null) {
-            list.addView(text(loading ? "Loading…" : "Couldn't reach the store. Check your connection and tap ↻.",
+            Net.Problem p = Net.check(this);
+            list.addView(text(loading ? "Loading…" : p != Net.Problem.NONE
+                    ? p.title + ". " + p.message + " Genie checks again as soon as you're back online."
+                    : "Couldn't reach the store. Check your connection and tap ↻.",
                     15, color(R.color.muted), 400));
             return;
         }
