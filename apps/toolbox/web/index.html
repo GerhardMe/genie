@@ -87,6 +87,25 @@
   .custom label { flex: 1; font-size: 13px; color: var(--muted); }
   .custom input { display: block; width: 100%; margin-top: 4px; height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 18px; padding: 0 12px; }
   .custom button { height: 46px; align-self: flex-end; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 0 18px; }
+
+  /* ---------------------------------------------------------------- qr */
+  #qr { overflow-y: auto; }
+  .seg { display: flex; gap: 6px; padding: 0 14px 8px; }
+  .seg .chip { flex: 1; }
+  .form { padding: 0 14px; display: flex; flex-direction: column; gap: 8px; }
+  .form textarea, .form input, .form select { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; padding: 12px; user-select: text; -webkit-user-select: text; }
+  .form textarea { min-height: 88px; resize: none; }
+  .form input, .form select { height: 50px; }
+  .form .row { display: flex; gap: 8px; }
+  .form label.check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .form label.check input { width: 20px; height: 20px; }
+  .qrbox { margin: 14px auto 6px; width: min(78vw, 46vh); aspect-ratio: 1; background: #fff; border-radius: 16px; padding: 10px; display: grid; place-items: center; border: 0; }
+  .qrbox svg { width: 100%; height: 100%; display: block; }
+  .qrbox .empty { color: #8a877e; font-size: 14px; text-align: center; padding: 20px; }
+  .qrnote { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 16px; }
+  .big { position: fixed; inset: 0; background: #fff; z-index: 20; display: grid; place-items: center; padding: 6vmin; }
+  .big svg { width: 100%; height: 100%; max-width: 92vmin; max-height: 92vmin; }
+  .big p { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: #555; font-size: 14px; margin: 0; padding: 0 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -115,11 +134,36 @@
       </div>
       <button class="side" id="sideA"><span class="time" id="timeA"></span><span class="meta"><span id="movesA"></span><span id="incA"></span></span></button>
     </section>
+    <!-- ============================================================ qr -->
+    <section class="tool" id="qr">
+      <div class="bar"><span class="title">QR code</span></div>
+      <div class="seg" id="qrModes">
+        <button class="chip" data-m="text">Text / link</button>
+        <button class="chip" data-m="wifi">Wi-Fi</button>
+        <button class="chip" data-m="contact">Contact</button>
+      </div>
+      <div class="form" id="fText"><textarea id="qText" placeholder="Type or paste text or a link"></textarea></div>
+      <div class="form" id="fWifi">
+        <input id="wSsid" placeholder="Network name" autocomplete="off">
+        <input id="wPass" placeholder="Password" autocomplete="off">
+        <div class="row"><select id="wSec"><option value="WPA">WPA / WPA2 / WPA3</option><option value="WEP">WEP</option><option value="nopass">No password</option></select></div>
+        <label class="check"><input type="checkbox" id="wHidden"> Hidden network</label>
+      </div>
+      <div class="form" id="fContact">
+        <input id="cName" placeholder="Name" autocomplete="off">
+        <input id="cTel" placeholder="Phone" inputmode="tel" autocomplete="off">
+        <input id="cMail" placeholder="Email" inputmode="email" autocomplete="off">
+      </div>
+      <button class="qrbox" id="qrBox" aria-label="Show large"></button>
+      <div class="qrnote" id="qrNote"></div>
+    </section>
   </main>
   <nav id="nav">
     <button data-tool="dice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>Dice</button>
     <button data-tool="clock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></svg>Chess clock</button>
+    <button data-tool="qr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5" /></svg>QR code</button>
   </nav>
+<div class="big" id="qrBig" hidden></div>
 </div>
 
 <div class="scrim" id="tcSheet" hidden>
@@ -134,6 +178,7 @@
   </div>
 </div>
 
+<script src="qrcode.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -156,7 +201,7 @@ openTool(store.get('tool', 'dice'));
 // ---------------------------------------------------------------- dice
 const KINDS = [4, 6, 8, 10, 12, 20, 100];
 const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-let kind = store.get('kind', 6), count = store.get('count', 2), dice = [], history = store.get('history', []);
+let kind = store.get('kind', 6), count = store.get('count', 2), dice = [], rolls = store.get('history', []);
 const rand = n => { const a = new Uint32Array(1); const lim = Math.floor(2 ** 32 / n) * n; do crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % n + 1; };
 
 $('kinds').innerHTML = KINDS.map(k => `<button class="chip" data-k="${k}">d${k}</button>`).join('');
@@ -198,11 +243,11 @@ function land() {
   const vals = dice.map(d => d.v), total = vals.reduce((a, b) => a + b, 0);
   $('total').textContent = total;
   $('sum').textContent = count > 1 ? vals.join(' + ') : '';
-  history.unshift({ k: kind, v: vals, t: total }); history = history.slice(0, 30); store.set('history', history);
+  rolls.unshift({ k: kind, v: vals, t: total }); rolls = rolls.slice(0, 30); store.set('history', rolls);
   drawHistory(); buzz([0, 15, 40, 25]); rolling = false;
 }
 function drawHistory() {
-  $('history').innerHTML = history.map(h => `<span>${h.v.length}d${h.k} <b>${h.t}</b></span>`).join('');
+  $('history').innerHTML = rolls.map(h => `<span>${h.v.length}d${h.k} <b>${h.t}</b></span>`).join('');
 }
 $('roll').onclick = roll;
 $('table').addEventListener('click', e => { if (e.target === $('table')) roll(); });
@@ -319,6 +364,55 @@ function beep(freq, len) {
   } catch (e) {}
 }
 drawClock(); tick();
+
+// ---------------------------------------------------------------- qr code maker
+qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+let qMode = store.get('qrMode', 'text');
+const qFields = ['qText', 'wSsid', 'wPass', 'wSec', 'cName', 'cTel', 'cMail'];
+const qSaved = store.get('qrFields', {});
+for (const id of qFields) if (qSaved[id] != null) $(id).value = qSaved[id];
+$('wHidden').checked = !!qSaved.wHidden;
+const wifiEsc = v => v.replace(/([\;,:"])/g, '\\$1');
+function qrPayload() {
+  if (qMode === 'text') return $('qText').value;
+  if (qMode === 'wifi') {
+    const ssid = $('wSsid').value; if (!ssid) return '';
+    const sec = $('wSec').value;
+    return `WIFI:T:${sec};S:${wifiEsc(ssid)};${sec !== 'nopass' ? 'P:' + wifiEsc($('wPass').value) + ';' : ''}${$('wHidden').checked ? 'H:true;' : ''};`;
+  }
+  const n = $('cName').value.trim(), t = $('cTel').value.trim(), m = $('cMail').value.trim();
+  if (!n && !t && !m) return '';
+  const e = v => v.replace(/([\;,])/g, '\\$1');
+  return ['BEGIN:VCARD', 'VERSION:3.0', `N:${e(n)};;;;`, `FN:${e(n)}`, t && `TEL:${e(t)}`, m && `EMAIL:${e(m)}`, 'END:VCARD'].filter(Boolean).join('\n');
+}
+function qrSvg(text) {
+  const q = qrcode(0, text.length > 600 ? 'L' : 'M'); q.addData(text); q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+function drawQr() {
+  for (const b of $('qrModes').children) b.classList.toggle('on', b.dataset.m === qMode);
+  $('fText').hidden = qMode !== 'text'; $('fWifi').hidden = qMode !== 'wifi'; $('fContact').hidden = qMode !== 'contact';
+  $('wPass').disabled = $('wSec').value === 'nopass';
+  const text = qrPayload();
+  const saved = { wHidden: $('wHidden').checked }; for (const id of qFields) saved[id] = $(id).value; store.set('qrFields', saved);
+  if (!text) { $('qrBox').innerHTML = '<span class="empty">' + (qMode === 'wifi' ? 'Enter the network name' : qMode === 'contact' ? 'Enter a name, phone or email' : 'Type something to make a code') + '</span>'; $('qrNote').textContent = ''; return; }
+  try {
+    $('qrBox').innerHTML = qrSvg(text);
+    $('qrNote').textContent = (qMode === 'wifi' ? 'Scan with the camera to join the network. ' : '') + 'Tap the code to show it large.';
+  } catch (e) { $('qrBox').innerHTML = '<span class="empty">Too long for a QR code. Try shorter text.</span>'; $('qrNote').textContent = ''; }
+}
+for (const b of $('qrModes').children) b.onclick = () => { qMode = b.dataset.m; store.set('qrMode', qMode); drawQr(); };
+for (const id of [...qFields, 'wHidden']) $(id).addEventListener('input', drawQr);
+$('wSec').addEventListener('change', drawQr);
+$('qrBox').onclick = () => {
+  const text = qrPayload(); if (!text || !$('qrBox').querySelector('svg')) return;
+  $('qrBig').innerHTML = $('qrBox').innerHTML + `<p>${qMode === 'wifi' ? 'Wi-Fi: ' + $('wSsid').value.replace(/</g, '&lt;') : qMode === 'contact' ? 'Contact' : text.replace(/</g, '&lt;').slice(0, 80)}</p>`;
+  $('qrBig').hidden = false; awake(true); history.pushState({ big: 1 }, '');
+};
+function closeBig() { if ($('qrBig').hidden) return; $('qrBig').hidden = true; awake(false); }
+$('qrBig').onclick = () => history.state && history.state.big ? history.back() : closeBig();
+addEventListener('popstate', closeBig);
+drawQr();
 </script>
 </body>
 </html>

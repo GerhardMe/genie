@@ -1,11 +1,12 @@
 id: io.github.gerhardme.toolbox
 name: Toolbox
-summary: Handy offline tools. Dice and a chess clock, with more to come.
+summary: Handy offline tools. Dice, a chess clock and a QR code maker.
 description: |
   Small tools that work without internet.
   Dice: d4 to d100, up to 12 at once, shake to roll, tap a die to keep it, and a history of rolls.
   Chess clock: presets from bullet to classical, increments, move counts, pause, and the
   screen stays on while a game runs. A game survives closing the app.
+  QR codes: text and links, Wi-Fi networks (guests scan to join) and contacts, shown full screen.
 categories: [Other]
 color: "#1f2a37"
 icon: "Tb"
