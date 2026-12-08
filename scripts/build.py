@@ -168,6 +168,33 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
     (res / "mipmap-xxxhdpi").mkdir(parents=True, exist_ok=True)
     (res / "values").mkdir(parents=True, exist_ok=True)
 
+    layered = meta.get("icon_foreground")
+    if layered:
+        # Proper adaptive icon: 108dp layers, artwork kept inside the central 66dp safe zone.
+        base = meta["folder"]
+        fg = Image.open(base / layered).convert("RGBA").resize((432, 432), Image.LANCZOS)
+        bg_file = meta.get("icon_background")
+        bg = (Image.open(base / bg_file).convert("RGBA").resize((432, 432), Image.LANCZOS) if bg_file
+              else Image.new("RGBA", (432, 432), color + (255,)))
+        bg.save(res / "mipmap-xxxhdpi" / "ic_launcher_background.png")
+        fg.save(res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png")
+        full = Image.alpha_composite(bg, fg).crop((50, 50, 382, 382)).resize((512, 512), Image.LANCZOS)
+        mask = Image.new("L", (512, 512), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, 511, 511), radius=112, fill=255)
+        store_icon = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+        store_icon.paste(full, (0, 0), mask)
+        store_icon.resize((192, 192), Image.LANCZOS).save(res / "mipmap-xxxhdpi" / "ic_launcher.png")
+        background = "@mipmap/ic_launcher_background" if bg_file else "@color/ic_launcher_background"
+        (res / "mipmap-anydpi-v26" / "ic_launcher.xml").write_text(textwrap.dedent("""\
+            <?xml version="1.0" encoding="utf-8"?>
+            <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+                <background android:drawable="BACKGROUND"/>
+                <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+                <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>
+            </adaptive-icon>
+            """).replace("BACKGROUND", background))
+        return store_icon
+
     if custom.is_file():
         src = Image.open(custom).convert("RGBA")
         fg = src.resize((432, 432), Image.LANCZOS)

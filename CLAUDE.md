@@ -20,6 +20,8 @@ The typical request is "make me an app that…".
    categories: [Games]      # e.g. Games, Office, Multimedia, Navigation, Science & Education, Internet, Other
    color: "#hex"            # icon background
    icon: "Ab"               # 1-2 ASCII characters drawn on the icon (no emoji). Or add apps/<slug>/icon.png (512px)
+   # icon_foreground: icon/foreground.png   # optional layered icon (432px PNGs, art in the central 66%)
+   # icon_background: icon/background.png   # e.g. drawn as SVG and rendered with Playwright
    internet: false          # true adds the INTERNET permission; keep false unless the app needs the network
    background: "#121212"    # optional: color shown before the page paints
    ```
