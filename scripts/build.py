@@ -34,6 +34,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 APPS = ROOT / "apps"
 TEMPLATE = ROOT / "template"
+STORE_APP = ROOT / "store-app"
 WORK = ROOT / "build"
 SITE = ROOT / "_site"
 FDROID = WORK / "fdroid"
@@ -72,6 +73,14 @@ def load_store() -> dict:
     store["site_url"] = site.rstrip("/") + "/"
     store["repo_url"] = store["site_url"] + "repo"
     store["source_url"] = f"https://github.com/{gh_repo}" if gh_repo else ""
+    store.setdefault("id", "")
+    if not ID_RE.match(store["id"]):
+        raise SystemExit(f"store.yml: 'id' must be a package name like com.example.store, got {store['id']!r}")
+    store.setdefault("color", "#4f46e5")
+    store.setdefault("icon", store["name"][:1].upper())
+    store["folder"] = ROOT
+    store["apk_name"] = re.sub(r"[^a-z0-9]+", "-", store["name"].lower()).strip("-") + ".apk"
+    store["versionCode"], store["versionName"] = version_for(STORE_APP, ["store.yml"])
     return store
 
 
@@ -98,7 +107,7 @@ def load_apps() -> list[dict]:
         app_id = meta.get("id", "")
         if not ID_RE.match(app_id):
             raise SystemExit(f"{yml}: 'id' must be a package name like com.example.app, got {app_id!r}")
-        if app_id in seen:
+        if app_id in seen or app_id == (yaml.safe_load((ROOT / "store.yml").read_text()) or {}).get("id"):
             raise SystemExit(f"{yml}: duplicate id {app_id}")
         seen.add(app_id)
         if not (folder / "web" / "index.html").is_file():
@@ -108,13 +117,13 @@ def load_apps() -> list[dict]:
     return apps
 
 
-def version_for(folder: Path) -> tuple[int, str]:
+def version_for(folder: Path, shared: list[str] | None = None) -> tuple[int, str]:
     """Version = time of the last commit touching the app (or the shared template).
 
     Monotonic without anyone bumping numbers by hand: every change to an app, or to
     the shell all apps share, becomes an update on the phone.
     """
-    paths = [str(folder.relative_to(ROOT)), "template"]
+    paths = [str(folder.relative_to(ROOT)), *(shared if shared is not None else ["template"])]
     try:
         out = subprocess.run(["git", "log", "-1", "--format=%ct", "--", *paths],
                              cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
@@ -243,6 +252,50 @@ def build_apk(meta: dict) -> Path:
     return apks[0]
 
 
+def build_store_app(store: dict) -> Path:
+    """Build the branded store app itself (store-app/)."""
+    inp = STORE_APP / "app" / "build-input"
+    shutil.rmtree(inp, ignore_errors=True)
+    res = inp / "res"
+    make_icons(store, res)
+    r, g, b = hex_rgb(store["color"])
+    on_accent = "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 160 else "#FFFFFF"
+    (res / "values" / "generated.xml").write_text(textwrap.dedent(f"""\
+        <?xml version="1.0" encoding="utf-8"?>
+        <resources>
+            <string name="app_name">{android_string(store["name"])}</string>
+            <color name="ic_launcher_background">{store["color"]}</color>
+            <color name="accent">{store["color"]}</color>
+            <color name="on_accent">{on_accent}</color>
+        </resources>
+        """))
+    # Dark theme: lighten the accent so it stays readable on a dark background.
+    lr, lg, lb = (round(c + (255 - c) * 0.45) for c in (r, g, b))
+    (res / "values-night").mkdir(parents=True, exist_ok=True)
+    (res / "values-night" / "generated.xml").write_text(textwrap.dedent(f"""\
+        <?xml version="1.0" encoding="utf-8"?>
+        <resources>
+            <color name="accent">#{lr:02X}{lg:02X}{lb:02X}</color>
+            <color name="on_accent">#000000</color>
+        </resources>
+        """))
+    run(["gradle", "--console=plain", "-p", str(STORE_APP), ":app:assembleRelease",
+         f"-PappId={store['id']}",
+         f"-PversionCode={store['versionCode']}",
+         f"-PversionName={store['versionName']}",
+         f"-PsiteUrl={store['site_url']}"])
+    out = STORE_APP / "app" / "build" / "outputs" / "apk" / "release"
+    apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
+    if not apks:
+        raise RuntimeError(f"no signed APK produced in {out} (is KEYSTORE_PATH set?)")
+    return apks[0]
+
+
+def file_info(path: Path) -> dict:
+    data = path.read_bytes()
+    return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+
+
 # ---------------------------------------------------------------- fdroid repo
 
 def fdroid_metadata(meta: dict, store: dict) -> dict:
@@ -300,6 +353,32 @@ def qr_svg(data: str) -> str:
     return re.sub(r"^<\?xml[^>]*\?>", "", svg).strip()
 
 
+def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
+    """store.json: what the Genie app reads. Paths are relative to the site root."""
+    entries = []
+    for a in apps:
+        entry = {
+            "id": a["id"], "name": a["name"], "summary": a["summary"],
+            "description": a["description"].strip(), "versionCode": a["versionCode"],
+            "versionName": a["versionName"], "icon": f"icons/{a['id']}.png",
+            "internet": bool(a["internet"]), "kind": "app",
+        }
+        if "apk" in a:
+            entry.update(apk=a["apk"], sha256=a["sha256"], size=a["size"])
+        entries.append(entry)
+    if store_apk:
+        entries.append({
+            "id": store["id"], "name": store["name"], "summary": store["description"],
+            "versionCode": store["versionCode"], "versionName": store["versionName"],
+            "icon": "icon.png", "kind": "store", **store_apk,
+        })
+    (SITE / "store.json").write_text(json.dumps({
+        "name": store["name"], "description": store["description"],
+        "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "apps": entries,
+    }, indent=2, ensure_ascii=False))
+
+
 def render_site(store: dict, apps: list[dict], fingerprint: str) -> None:
     tpl = (ROOT / "site" / "index.html").read_text()
     repo_link = store["repo_url"] + (f"?fingerprint={fingerprint}" if fingerprint else "")
@@ -321,16 +400,13 @@ def render_site(store: dict, apps: list[dict], fingerprint: str) -> None:
         "APP_LIST": "\n".join(cards) or "<li>No apps yet.</li>",
         "APP_COUNT": str(len(apps)),
         "SOURCE_URL": html.escape(store["source_url"] or "#"),
+        "STORE_APK": html.escape(store["apk_name"]),
+        "STORE_VERSION": html.escape(store["versionName"]),
         "UPDATED": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     }
     for k, v in values.items():
         tpl = tpl.replace("{{" + k + "}}", v)
     (SITE / "index.html").write_text(tpl)
-    (SITE / "store.json").write_text(json.dumps({
-        "name": store["name"], "repo": repo_link, "fingerprint": fingerprint,
-        "apps": [{"id": a["id"], "name": a["name"], "versionCode": a["versionCode"],
-                  "versionName": a["versionName"]} for a in apps],
-    }, indent=2))
 
 
 # ---------------------------------------------------------------- main
@@ -346,13 +422,25 @@ def main() -> int:
     (FDROID / "repo" / "icons").mkdir(parents=True)
     (FDROID / "metadata").mkdir(parents=True)
 
-    store_icon = make_icons({"folder": ROOT, "color": store.get("color", "#4f46e5"),
-                             "icon": store.get("icon", store["name"][:1].upper())},
-                            WORK / "store-icon-res")
+    store_icon = make_icons(store, WORK / "store-icon-res")
     store_icon.save(SITE / "icon.png")
     store_icon.save(FDROID / "repo" / "icons" / "icon.png")
 
     built, failed = [], []
+
+    log(f"\n=== {store['name']} store app ({store['id']}) v{store['versionName']} ===")
+    store_apk = None
+    if not SKIP_ANDROID:
+        try:
+            apk = build_store_app(store)
+            name = f"store/{store['id']}_{store['versionCode']}.apk"
+            (SITE / "store").mkdir()
+            shutil.copy(apk, SITE / name)
+            shutil.copy(apk, SITE / store["apk_name"])  # stable download link for the website
+            store_apk = {"apk": name, **file_info(apk)}
+        except Exception as e:
+            log(f"::error title=Store app build failed::{e}")
+            failed.append(({"name": store["name"] + " (store app)", "id": store["id"]}, str(e)))
     for meta in apps:
         log(f"\n=== {meta['name']} ({meta['id']}) v{meta['versionName']} [{meta['versionCode']}] ===")
         try:
@@ -377,12 +465,18 @@ def main() -> int:
         run(["fdroid", "update", "--pretty"], cwd=FDROID)
         fingerprint = repo_fingerprint()
         shutil.copytree(FDROID / "repo", SITE / "repo", dirs_exist_ok=True)
+        for meta in built:
+            name = f"repo/{meta['id']}_{meta['versionCode']}.apk"
+            meta.update(apk=name, **file_info(SITE / name))
 
+    write_index(store, built, store_apk)
     render_site(store, built, fingerprint)
 
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     lines = [f"## {store['name']}: {len(built)} published, {len(failed)} failed", "",
              f"Repo: {store['repo_url']}", f"Fingerprint: `{fingerprint}`", ""]
+    if store_apk:
+        lines.append(f"- ✅ {store['name']} store app `{store['id']}` v{store['versionName']}")
     lines += [f"- ✅ {m['name']} `{m['id']}` v{m['versionName']}" for m in built]
     lines += [f"- ❌ {m['name']} `{m['id']}`: {err}" for m, err in failed]
     log("\n".join(lines))

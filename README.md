@@ -5,9 +5,10 @@ A personal app store for GrapheneOS (or any Android).
 Your own app store. Describe an app, have Claude (or anyone) write it into `apps/`, push, and a few
 minutes later it shows up in the store app on your phone, ready to install. Updates arrive the same way.
 
-It's a standard **F-Droid repository** hosted for free on **GitHub Pages** and built by **GitHub Actions**.
-The phone side uses an existing, well-audited F-Droid client (Droid-ify or F-Droid), so installs, updates
-and signature checks are all handled properly. No Google Play, no accounts, no tracking.
+Everything is built by **GitHub Actions** and hosted for free on **GitHub Pages**. On the phone you run
+the store's own app, with your name, icon and colors. It shows only your apps, installs and updates them,
+and refuses anything not signed with your key. The site is also a standard **F-Droid repository**, so
+Droid-ify or F-Droid work too. No Google Play, no accounts, no tracking.
 
 ```
 you ──"make me a tip calculator"──▶ Claude ──push──▶ GitHub Actions ──▶ GitHub Pages ──▶ Droid-ify on your phone
@@ -16,11 +17,12 @@ you ──"make me a tip calculator"──▶ Claude ──push──▶ GitHub 
 
 ## Use it on your phone
 
-1. Install **[Droid-ify](https://f-droid.org/packages/com.looker.droidify/)** (or F-Droid). On GrapheneOS,
-   download its APK in Vanadium and allow the browser to install it once.
-2. Open the store's website (`https://<you>.github.io/<repo>/`) on the phone and tap
-   **"Add … to my store app"**. That adds the repo, pinned to the signing key fingerprint.
-3. Install apps. When new ones are published, pull down to refresh.
+1. Open the store's website (`https://<you>.github.io/<repo>/`) on the phone and tap **Download**.
+   Open the file and allow the browser to install it (once).
+2. Open the store app, allow it to install apps, and install what you like.
+3. New apps and updates appear by themselves: the list refreshes when you open the store and every
+   minute while it's open. In the background it checks every 15 minutes, installs updates silently
+   where Android allows, and notifies you about new apps.
 
 ## Apps
 
@@ -34,7 +36,8 @@ for a new app.
 ## Make your own store (fork it)
 
 1. Fork this repo (or use it as a template) and delete the apps you don't want.
-2. Edit `store.yml` (name, description, author, color) and change the `id:` prefix of the apps to your own.
+2. Edit `store.yml` (name, store app `id`, description, author, color) and change the `id:` prefix of the
+   apps to your own.
 3. **Settings → Pages → Source: GitHub Actions.**
 4. Create a signing key and add it as secrets (see below).
 5. Push to `main`. The *Build & publish store* workflow publishes the site.

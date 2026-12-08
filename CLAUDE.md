@@ -1,8 +1,10 @@
 # Working on this store
 
-This repo is a personal, F-Droid-compatible app store. Every app in `apps/` is built into a
-signed APK by GitHub Actions and published to GitHub Pages; the owner's phone (GrapheneOS)
-sees it in Droid-ify/F-Droid after a refresh. The typical request is "make me an app that…".
+This repo is a personal app store. Every app in `apps/` is built into a signed APK by GitHub
+Actions and published to GitHub Pages together with `store.json`. The owner's phone (GrapheneOS)
+runs the store's own app (`store-app/`, branded from `store.yml`), which picks up new apps and
+updates automatically. The site is also a standard F-Droid repo, so Droid-ify works too.
+The typical request is "make me an app that…".
 
 ## Adding an app (the usual task)
 
@@ -34,7 +36,8 @@ sees it in Droid-ify/F-Droid after a refresh. The typical request is "make me an
    (about 3–5 minutes). Watch it with
    `gh api repos/<owner>/<repo>/actions/runs?per_page=1` and, if it fails, read the job log, fix and push again.
    A broken app is reported in the run summary but does not block the other apps.
-6. Tell the owner the app is live and to pull-to-refresh in their store app.
+6. Tell the owner the app is live: the store app shows it within a minute when open
+   (background check every 15 min).
 
 ## Updating an app
 Edit its files and push. The version is the time of the last commit touching the app (or `template/`),
@@ -42,8 +45,12 @@ so every change automatically becomes an update on the phone. Never change `id`.
 
 ## Layout
 - `store.yml`: store name/description/author/colors.
+- `store-app/`: the store app (Java, no dependencies). Reads `<site>/store.json`, installs via
+  PackageInstaller, and refuses any APK whose SHA-256 differs from the index or whose signing
+  certificate differs from its own. Changing it rebuilds and updates the store app.
 - `template/`: the one Android project (Java, WebView shell, no dependencies) that wraps each web app.
   Changing it rebuilds and updates *every* app.
-- `scripts/build.py`: builds all apps, runs `fdroid update`, renders `site/index.html` into `_site/`.
+- `scripts/build.py`: builds all apps and the store app, runs `fdroid update`, writes `store.json`
+  and renders `site/index.html` into `_site/`.
   `SKIP_ANDROID=1 python scripts/build.py` previews the site without an Android SDK.
 - Signing: secrets `KEYSTORE_BASE64` (base64 PKCS12, alias `store`) and `KEYSTORE_PASSWORD`. Never commit keys.

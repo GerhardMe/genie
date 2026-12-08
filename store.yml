@@ -1,5 +1,6 @@
 # Everything that makes this store *yours*. Fork the repo, edit this file, done.
 name: Genie
+id: io.github.gerhardme.genie   # package name of the store app itself. Never change it once installed.
 description: Wish for an app and it appears. A personal app store for GrapheneOS.
 author: GerhardMe
 license: MIT          # default license for apps that don't set their own

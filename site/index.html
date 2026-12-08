@@ -21,6 +21,7 @@
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
   .btn { display: block; text-align: center; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; padding: 14px; border-radius: 12px; margin: 12px 0 8px; }
   @media (prefers-color-scheme: dark) { .btn { color: #042f2e; } }
+  .btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
   ol { padding-left: 20px; margin: 0; } ol li { margin: 6px 0; }
   .qr { background: #fff; padding: 8px; border-radius: 12px; width: 200px; margin: 12px auto 0; }
   .qr svg { width: 100%; height: auto; display: block; }
@@ -46,13 +47,16 @@
   <h2>Install on your phone</h2>
   <div class="card">
     <ol>
-      <li>Install an F-Droid client: <a href="https://f-droid.org/packages/com.looker.droidify/">Droid-ify</a> (recommended) or <a href="https://f-droid.org/">F-Droid</a>.</li>
-      <li>On the phone, tap the button below and choose that app to add this store.</li>
-      <li>Pull down to refresh whenever a new app has been published.</li>
+      <li>Open this page on your phone and tap <b>Download {{STORE_NAME}}</b>.</li>
+      <li>Open the downloaded file. Android asks once to allow your browser to install apps.</li>
+      <li>Open {{STORE_NAME}}, allow it to install apps, and install whatever you like. New apps and updates show up by themselves.</li>
     </ol>
-    <a class="btn" href="{{DEEP_LINK}}">Add {{STORE_NAME}} to my store app</a>
+    <a class="btn" href="{{STORE_APK}}" download>Download {{STORE_NAME}} ({{STORE_VERSION}})</a>
     <details>
-      <summary>Add it by hand or scan from another screen</summary>
+      <summary>Prefer Droid-ify or F-Droid?</summary>
+      <p>This store is also a standard F-Droid repository. Install
+        <a href="https://f-droid.org/packages/com.looker.droidify/">Droid-ify</a>, then on the phone tap:</p>
+      <a class="btn secondary" href="{{DEEP_LINK}}">Add {{STORE_NAME}} to Droid-ify / F-Droid</a>
       <p>Repository address:</p>
       <p><code>{{REPO_LINK}}</code></p>
       <p>Signing key fingerprint (SHA-256):</p>
