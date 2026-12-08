@@ -79,6 +79,7 @@
   <h2>Fishtank</h2>
   <button id="sPick">Choose apps<small id="sPickInfo"></small></button>
   <div class="row"><span>Bubble size</span><input id="sSize" type="range" min="0.6" max="1.8" step="0.05"></div>
+  <button id="sCrab">Crab: on<small>Scuttles along the sand and grabs a bubble now and then.</small></button>
   <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back.</small></button>
   <button id="sLabels">Labels: off</button>
   <button id="sWall">Wallpaper<small>A picture behind the water</small></button>
@@ -455,6 +456,13 @@ function step(dt) {
     if (!b.sprite || Math.abs(b.spriteR - b.r) > 1) makeSprite(b);
     b.alpha = Math.min(1, b.alpha + 0.04 * dt);
     if (b === drag.b) continue;
+    if (crab && crab.hold === b) { const c = clawTip(crab); b.x = c.x; b.y = c.y - b.r * 0.55; b.vx = b.vy = 0; continue; }
+    if (crab && crab.target === b && crab.pulling) {   // being hauled down to the claw
+      const c = clawTip(crab);
+      b.vx += (c.x - b.x) * 0.012 * dt; b.vy += (c.y - b.r * 0.55 - b.y) * 0.012 * dt;
+      b.vx *= 0.9; b.vy *= 0.9; b.x += b.vx * dt; b.y += b.vy * dt;
+      continue;
+    }
     if (shark && shark.target !== b) {  // keep away from the shark
       const dx = b.x - shark.x, dy = b.y - shark.y, d = Math.hypot(dx, dy);
       if (d < 120 && d > 0) { b.vx += dx / d * 0.25 * dt; b.vy += dy / d * 0.25 * dt; }
@@ -587,6 +595,7 @@ function draw() {
   ctx.globalAlpha = 1;
 
   if (shark) drawShark(shark);
+  if (crab) drawCrab(crab);
 
   // pop sparks
   for (const p of sparks) {
@@ -772,6 +781,125 @@ function drawShark(s) {
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ crab
+// Scuttles in along the sand, picks a bubble, hauls it down and carries it around for a while
+// in its claw, then lets it float back up. Poke it and it drops the bubble and runs off.
+let crab = null;
+let crabMode = store.get('crab', 'on');
+let nextCrab = performance.now() + 20000 + Math.random() * 25000;
+
+function maybeCrab(now) {
+  if (crab || crabMode === 'off' || now < nextCrab || query || sheet.classList.contains('open')) return;
+  const dir = Math.random() < .5 ? 1 : -1;
+  crab = { x: dir > 0 ? -80 : W + 80, dir, vx: 0, legs: 0, claw: 0, target: null, hold: null, pulling: false,
+           grabs: 0, maxGrabs: 1 + (Math.random() < .5 ? 1 : 0), stay: now + 30000 + Math.random() * 15000,
+           next: now + 2000, carryUntil: 0, wander: 0, flee: false };
+}
+const CRAB = 1.7;   // drawing scale
+const crabY = () => SAND - 2;
+function clawTip(c) { return { x: c.x + c.dir * 22 * CRAB, y: crabY() - (22 + c.claw * 16) * CRAB }; }
+
+function stepCrab(dt, now) {
+  if (!crab) return;
+  const c = crab, leaving = c.flee || now > c.stay || (c.grabs >= c.maxGrabs && !c.hold);
+  if (c.target && (c.target.eaten || c.target === drag.b || !bubbles.includes(c.target))) { c.target = null; c.pulling = false; }
+  if (c.hold && (c.hold === drag.b || c.hold.eaten || !bubbles.includes(c.hold))) { c.hold = null; c.next = now + 3000; }
+  let want = 0;
+  if (c.hold) {                                     // carrying: wander back and forth along the sand
+    if (now > c.wander) { c.dir = Math.random() < .5 ? 1 : -1; c.wander = now + 1200 + Math.random() * 2000; }
+    if (c.x < 70) c.dir = 1; else if (c.x > W - 70) c.dir = -1;
+    want = c.dir * 1.3;
+    c.claw += (1 - c.claw) * 0.1 * dt;
+    if (now > c.carryUntil) {                     // let go: it floats back up
+      const b = c.hold; c.hold = null; b.vy = -7; b.vx = c.dir * 2;
+      c.next = now + 4000 + Math.random() * 4000;
+    }
+  } else if (c.target) {                            // walk under the bubble, reach up, haul it down
+    // face the bubble and stand so the front claw is right under it
+    const side = c.target.x - c.x;
+    if (Math.abs(side) > 12) c.dir = side > 0 ? 1 : -1;
+    const dx = Math.max(20, Math.min(W - 20, c.target.x - c.dir * 22 * CRAB)) - c.x;
+    if (Math.abs(dx) > 4) want = Math.sign(dx) * Math.min(2.2, Math.abs(dx) * 0.08);
+    c.pulling = Math.abs(dx) < 40;
+    c.claw += ((c.pulling ? 1 : 0.3) - c.claw) * 0.08 * dt;
+    const tip = clawTip(c);
+    if (c.pulling && Math.hypot(c.target.x - tip.x, c.target.y + c.target.r * 0.55 - tip.y) < 14) {
+      c.hold = c.target; c.target = null; c.pulling = false; c.grabs++;
+      c.carryUntil = now + 6000 + Math.random() * 6000;
+      navigator.vibrate && navigator.vibrate(8);
+    }
+  } else if (!leaving && now > c.next) {           // pick something sitting fairly low
+    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && (!shark || shark.target !== b));
+    prey.sort((a, b) => (b.y - Math.abs(b.x - c.x) * 0.3) - (a.y - Math.abs(a.x - c.x) * 0.3));
+    c.target = prey[Math.floor(Math.random() * Math.min(3, prey.length))] || null;
+    if (!c.target) c.next = now + 3000;
+  } else {                                          // potter about, or walk off when done
+    if (leaving) want = c.dir * (c.flee ? 5 : 1.6);
+    else { if (c.x < 40) c.dir = 1; else if (c.x > W - 40) c.dir = -1; want = c.dir * 0.8; }
+    c.claw += (0.15 - c.claw) * 0.08 * dt;
+  }
+  c.vx += (want - c.vx) * 0.15 * dt;
+  c.x += c.vx * dt;
+  c.legs += Math.abs(c.vx) * 0.18 * dt;
+  if (leaving && !c.hold && (c.x < -90 || c.x > W + 90)) {
+    crab = null;
+    nextCrab = now + 45000 + Math.random() * 75000;
+  }
+}
+function crabScare() {
+  if (!crab) return;
+  const c = crab;
+  if (c.hold) { c.hold.vy = -9; c.hold.vx = -c.dir * 3; c.hold = null; }
+  c.target = null; c.pulling = false; c.flee = true;
+  c.dir = c.x < W / 2 ? -1 : 1;
+}
+function hitCrab(x, y) {
+  if (!crab) return false;
+  const dx = (x - crab.x) / (36 * CRAB), dy = (y - (crabY() - 12 * CRAB)) / (26 * CRAB);
+  return dx * dx + dy * dy <= 1;
+}
+function drawCrab(c) {
+  const y = crabY();
+  ctx.save(); ctx.translate(c.x, y); ctx.scale(CRAB, CRAB);
+  ctx.lineCap = 'round';
+  // legs: three a side, stepping
+  ctx.strokeStyle = '#b4381f'; ctx.lineWidth = 3;
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const ph = c.legs + i * 2.1 + (side > 0 ? 1 : 0), lift = Math.max(0, Math.sin(ph)) * 4;
+    const kx = side * (16 + i * 5), fx = side * (22 + i * 6) + Math.cos(ph) * 3;
+    ctx.beginPath(); ctx.moveTo(side * (8 + i * 4), -8); ctx.lineTo(kx, -14 - lift); ctx.lineTo(fx, 2 - lift * 0.3); ctx.stroke();
+  }
+  // claws: the front one reaches up
+  for (const side of [-1, 1]) {
+    const front = side === c.dir, up = front ? c.claw : 0.1;
+    const ax = side * 22, ay = -22 - up * 16;
+    ctx.strokeStyle = '#c2410c'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(side * 12, -14); ctx.quadraticCurveTo(side * 22, -18, ax, ay + 6); ctx.stroke();
+    const open = front && (c.target && c.pulling) ? 0.6 : 0.25;
+    ctx.fillStyle = '#ea580c';
+    ctx.save(); ctx.translate(ax, ay);
+    ctx.beginPath(); ctx.ellipse(0, 0, 7, 5, -side * 0.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#9a3412';
+    ctx.beginPath(); ctx.moveTo(side * 2, -2); ctx.lineTo(side * 9, -6 - open * 6); ctx.lineTo(side * 5, -1); ctx.fill();
+    ctx.restore();
+  }
+  // shell
+  const g = ctx.createRadialGradient(-4, -16, 2, 0, -10, 22);
+  g.addColorStop(0, '#fb923c'); g.addColorStop(1, '#c2410c');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(0, -10, 19, 12, 0, Math.PI, 0); ctx.quadraticCurveTo(19, -4, 0, -3); ctx.quadraticCurveTo(-19, -4, -19, -10); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.25)';
+  ctx.beginPath(); ctx.ellipse(-6, -16, 6, 2.5, -0.3, 0, 7); ctx.fill();
+  // eyes on stalks, looking where it walks
+  ctx.strokeStyle = '#c2410c'; ctx.lineWidth = 2;
+  for (const ex of [-6, 6]) {
+    ctx.beginPath(); ctx.moveTo(ex, -20); ctx.lineTo(ex + c.dir, -28); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + c.dir, -29, 3.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(ex + c.dir * 2, -29, 1.6, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
 let running = true;
 function frame(now) {
   const dt = Math.min(3, (now - last) / 16.67);
@@ -780,6 +908,8 @@ function frame(now) {
   maybeVisit(now);
   maybeShark(now);
   stepShark(dt, now);
+  maybeCrab(now);
+  stepCrab(dt, now);
   step(dt);
   draw();
   if (running) requestAnimationFrame(frame);
@@ -799,6 +929,12 @@ function hit(x, y) {
 
 cv.addEventListener('pointerdown', e => {
   closeSheet(); closeMenu();
+  if (hitCrab(e.clientX, e.clientY)) {        // poke the crab: it lets go and runs
+    crabScare();
+    ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 0.8 });
+    navigator.vibrate && navigator.vibrate(15);
+    return;
+  }
   if (hitShark(e.clientX, e.clientY)) {      // shoo!
     shark.target = null; shark.flee = true; shark.mouth = 0;
     shark.vx = (shark.x < W / 2 ? -1 : 1) * 5;
@@ -974,6 +1110,14 @@ sharkBtn.onclick = () => {
   if (sharkMode === 'off' && shark) { shark.flee = true; shark.target = null; }
   const [lo, hi] = SHARK_GAP[sharkMode] || [0, 0];
   nextShark = performance.now() + 4000 + Math.random() * Math.min(hi - lo, 8000);  // show it off soon
+};
+const crabBtn = document.getElementById('sCrab');
+const setCrabLbl = () => crabBtn.firstChild.textContent = 'Crab: ' + crabMode;
+setCrabLbl();
+crabBtn.onclick = () => {
+  crabMode = crabMode === 'on' ? 'off' : 'on';
+  store.set('crab', crabMode); setCrabLbl();
+  if (crabMode === 'off') crabScare(); else nextCrab = performance.now() + 3000;
 };
 document.getElementById('sPick').onclick = () => { closeSheet(); openPicker(); };
 const updatePickInfo = () => document.getElementById('sPickInfo').textContent =
