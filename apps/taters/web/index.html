@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Taters</title>
+<style>
+  :root {
+    color-scheme: light;
+    --skin: #c9a26b; --skin-dark: #a87d45; --speck: rgba(110,72,30,.35);
+    --flesh: #fbf1d3; --flesh-2: #f4e3b3; --ink: #3b2a14; --muted: #7a6342; --line: rgba(90,60,20,.18);
+    --shire: #3f7d3a; --shire-ink: #f3f9ec; --butter: #f2c14e; --chip: #fff7e0;
+    --danger: #b4451f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --skin: #4a3620; --skin-dark: #36261463; --speck: rgba(0,0,0,.35);
+      --flesh: #2a2117; --flesh-2: #33281b; --ink: #f2e6c9; --muted: #bfa77f; --line: rgba(242,230,201,.14);
+      --shire: #6fae5f; --shire-ink: #10200d; --butter: #e0b043; --chip: #3a2d1d;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ink);
+    /* potato skin: a warm tan with darker specks and the odd eye */
+    background-color: var(--skin);
+    background-image:
+      radial-gradient(circle at 20% 30%, var(--speck) 0 1.5px, transparent 2.5px),
+      radial-gradient(circle at 70% 60%, var(--speck) 0 1px, transparent 2px),
+      radial-gradient(circle at 45% 85%, var(--speck) 0 1.8px, transparent 3px),
+      radial-gradient(ellipse at 85% 15%, rgba(90,55,20,.28) 0 4px, transparent 6px);
+    background-size: 37px 41px, 23px 29px, 53px 47px, 140px 170px;
+    padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 90px);
+  }
+  h1, h2, h3, .serif { font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; }
+  button { font: inherit; color: inherit; }
+
+  /* header: one big potato */
+  header { padding: 18px 16px 6px; }
+  .spud {
+    position: relative; margin: 0 auto; max-width: 520px; padding: 26px 26px 24px;
+    background: radial-gradient(ellipse at 35% 30%, #e2bf86, #c49255 60%, #9c6c34);
+    border-radius: 58% 42% 55% 45% / 52% 60% 40% 48%;
+    box-shadow: inset -10px -14px 24px rgba(80,45,10,.35), inset 8px 8px 18px rgba(255,235,190,.35), 0 10px 24px rgba(60,35,10,.35);
+    color: #3b2208; text-align: center;
+  }
+  @media (prefers-color-scheme: dark) { .spud { background: radial-gradient(ellipse at 35% 30%, #b99060, #8d6334 60%, #5f3f1c); color: #1d1206; } }
+  .spud::before, .spud::after { content: ''; position: absolute; border-radius: 50%; background: rgba(95,58,20,.55); }
+  .spud::before { width: 9px; height: 6px; left: 16%; top: 28%; transform: rotate(-20deg); }
+  .spud::after { width: 7px; height: 5px; right: 14%; bottom: 26%; transform: rotate(30deg); }
+  .spud h1 { margin: 0; font-size: 38px; letter-spacing: .5px; }
+  .spud p { margin: 2px 0 0; font-style: italic; font-size: 15px; opacity: .85; }
+  .eye { position: absolute; width: 6px; height: 4px; border-radius: 50%; background: rgba(95,58,20,.5); }
+
+  main { max-width: 560px; margin: 0 auto; padding: 0 14px; }
+  .search { display: flex; gap: 8px; margin: 14px 0 10px; }
+  .search input {
+    flex: 1; min-width: 0; height: 46px; padding: 0 16px; border-radius: 23px; border: 1px solid var(--line);
+    background: var(--flesh); color: var(--ink); font-size: 16px; outline: none;
+  }
+  .search input:focus { border-color: var(--shire); }
+  .breakfast {
+    flex: none; height: 46px; padding: 0 16px; border-radius: 23px; border: 0; background: var(--shire); color: var(--shire-ink);
+    font-weight: 600; font-size: 14px;
+  }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; padding: 8px 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--chip);
+    font-size: 14px; font-weight: 500;
+  }
+  .chip.on { background: var(--ink); color: var(--flesh); border-color: var(--ink); }
+
+  /* cards are slices of potato: pale flesh, slightly irregular */
+  .list { display: grid; gap: 12px; }
+  .card {
+    display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; padding: 14px 14px 14px 12px;
+    background: radial-gradient(ellipse at 30% 20%, var(--flesh), var(--flesh-2));
+    border: 1px solid var(--line); border-radius: 26px 20px 28px 18px / 22px 26px 20px 28px;
+    box-shadow: 0 2px 0 rgba(90,60,20,.12), 0 6px 14px rgba(60,35,10,.12);
+  }
+  .card:active { transform: scale(.985); }
+  .card .pic { flex: none; width: 58px; height: 58px; }
+  .card h3 { margin: 0; font-size: 18px; }
+  .card p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: rgba(120,80,30,.1); color: var(--muted); white-space: nowrap; }
+  .tag.shire { background: rgba(63,125,58,.16); color: var(--shire); }
+  .tag.bree { background: rgba(200,140,30,.18); color: #9a6a00; }
+  .tag.mordor { background: rgba(180,69,31,.16); color: var(--danger); }
+  @media (prefers-color-scheme: dark) { .tag.bree { color: var(--butter); } }
+  .star { flex: none; margin-left: auto; width: 40px; height: 40px; border: 0; background: none; font-size: 22px; color: var(--muted); }
+  .star.on { color: #d99a00; }
+  .empty { text-align: center; padding: 30px 10px; color: var(--ink); font-style: italic; }
+
+  /* bottom tabs */
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 6px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--skin) 85%, #000 15%);
+    border-top: 1px solid var(--line); z-index: 5;
+  }
+  nav.tabs button { flex: 1; max-width: 170px; height: 44px; border: 0; border-radius: 22px; background: none; font-weight: 600; font-size: 14px; color: var(--flesh); opacity: .8; }
+  nav.tabs button.on { background: var(--flesh); color: var(--ink); opacity: 1; }
+  @media (prefers-color-scheme: dark) { nav.tabs { background: #241a10; } nav.tabs button { color: #e9d9b4; } nav.tabs button.on { background: #e9d9b4; color: #241a10; } }
+
+  /* recipe page */
+  .page { display: none; }
+  .page.on { display: block; }
+  .top { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; max-width: 560px; margin: 0 auto; }
+  .back { height: 42px; padding: 0 16px 0 12px; border-radius: 21px; border: 0; background: var(--flesh); font-weight: 600; }
+  .sheet {
+    margin: 12px auto 0; max-width: 560px; padding: 20px 18px 26px;
+    background: radial-gradient(ellipse at 30% 10%, var(--flesh), var(--flesh-2));
+    border-radius: 34px 28px 30px 26px / 28px 34px 26px 30px; border: 1px solid var(--line);
+    box-shadow: 0 8px 24px rgba(60,35,10,.2);
+  }
+  .sheet h2 { margin: 0 0 2px; font-size: 30px; line-height: 1.15; }
+  .lore { margin: 6px 0 12px; padding: 10px 14px; border-left: 3px solid var(--shire); background: rgba(63,125,58,.08); border-radius: 0 12px 12px 0; font-style: italic; font-size: 15px; }
+  .sheet h3 { margin: 22px 0 8px; font-size: 19px; }
+  .serves { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .serves button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--chip); font-size: 22px; line-height: 1; }
+  .serves b { min-width: 86px; text-align: center; }
+  ul.ing { list-style: none; padding: 0; margin: 0; }
+  ul.ing li { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  ul.ing li span.q { flex: none; min-width: 84px; font-weight: 600; }
+  ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+  ol.steps li { position: relative; padding: 10px 4px 12px 44px; border-bottom: 1px dashed var(--line); counter-increment: s; }
+  ol.steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 9px; width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;
+    background: var(--butter); color: #3b2208;
+  }
+  ol.steps li.done { opacity: .5; }
+  ol.steps li.done::before { content: '✓'; background: var(--shire); color: var(--shire-ink); }
+  .tbtn { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: var(--shire); color: var(--shire-ink); font-weight: 600; font-size: 14px; }
+  .tip { margin-top: 18px; padding: 12px 14px; border-radius: 16px; background: rgba(242,193,78,.25); font-size: 15px; }
+  .fin { margin-top: 16px; text-align: center; font-style: italic; color: var(--shire); min-height: 1.5em; }
+
+  /* guide */
+  .guide h2 { margin: 6px 0 4px; font-size: 26px; }
+  .gcard { margin-top: 12px; padding: 16px; background: radial-gradient(ellipse at 30% 10%, var(--flesh), var(--flesh-2)); border: 1px solid var(--line); border-radius: 24px 20px 26px 18px; }
+  .gcard h3 { margin: 0 0 4px; }
+  .gcard p { margin: 4px 0; }
+  .gcard .k { color: var(--muted); font-size: 14px; }
+
+  /* timers */
+  #timers { position: fixed; left: 10px; right: 10px; bottom: calc(70px + env(safe-area-inset-bottom)); display: grid; gap: 8px; z-index: 6; max-width: 540px; margin: 0 auto; }
+  .timer {
+    display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 22px;
+    background: var(--ink); color: var(--flesh); box-shadow: 0 8px 20px rgba(0,0,0,.3);
+  }
+  .timer .tl { flex: 1; min-width: 0; font-size: 13px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .timer .tt { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 20px; }
+  .timer button { height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: rgba(255,255,255,.14); color: inherit; font-weight: 600; font-size: 13px; }
+  .timer.ring { background: var(--danger); animation: shake .5s infinite; }
+  @keyframes shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-3px) } 75% { transform: translateX(3px) } }
+</style>
+</head>
+<body>
+
+<div id="home" class="page on">
+  <header>
+    <div class="spud">
+      <span class="eye" style="left:30%;top:14%"></span><span class="eye" style="right:26%;top:20%"></span>
+      <h1>Taters</h1>
+      <p>Boil 'em, mash 'em, stick 'em in a stew.</p>
+    </div>
+  </header>
+  <main>
+    <div class="search">
+      <input id="q" type="search" placeholder="Find a potato…" autocomplete="off">
+      <button class="breakfast" id="random">Second breakfast?</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="list"></div>
+  </main>
+</div>
+
+<div id="recipe" class="page">
+  <div class="top"><button class="back" id="back">‹ Back</button></div>
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<div id="guide" class="page">
+  <main class="guide" id="guideBody"></main>
+</div>
+
+<div id="timers"></div>
+
+<nav class="tabs">
+  <button id="tRecipes" class="on">Recipes</button>
+  <button id="tFav">Favourites</button>
+  <button id="tGuide">Which potato?</button>
+</nav>
+
+<script>
+'use strict';
+// ------------------------------------------------------------------ recipes
+// Quantities are for 2 people and scale with the serving size. Steps with a timer get a button.
+// diff: shire (easy), bree (takes a little care), mordor (one does not simply...).
+const RECIPES = [
+  { id: 'boiled', name: 'Boiled potatoes', method: 'boil', time: 25, diff: 'shire', potato: 'waxy',
+    blurb: 'Butter, parsley, done. The humblest and the best.',
+    lore: "Boil 'em: the first of Samwise's three ways, and the one you can do half-asleep.",
+    ing: [[600, 'g', 'waxy or new potatoes'], [1, 'tbsp', 'salt'], [15, 'g', 'butter'], [1, 'tbsp', 'chopped parsley']],
+    steps: [
+      { t: 'Scrub the potatoes. Halve any big ones so they are all about the same size.' },
+      { t: 'Put them in a pan, cover with cold water by 2 cm and add the salt. Bring to the boil.' },
+      { t: 'Simmer until a knife slides in with no resistance, 15–20 minutes.', timer: 18 },
+      { t: 'Drain and leave them in the hot pan for 2 minutes to steam dry.', timer: 2 },
+      { t: 'Toss with the butter and parsley. Salt to taste.' } ],
+    tip: 'Always start potatoes in cold water: they cook evenly instead of turning mushy outside and hard inside.' },
+
+  { id: 'mash', name: 'Mashed potatoes', method: 'mash', time: 30, diff: 'shire', potato: 'floury',
+    blurb: 'Smooth, buttery, and good with absolutely everything.',
+    lore: "Mash 'em: Samwise's second way. Lumps are for orcs.",
+    ing: [[800, 'g', 'floury potatoes'], [100, 'ml', 'milk'], [50, 'g', 'butter'], [1, 'tbsp', 'salt, for the water'], [0, '', 'salt and pepper to taste']],
+    steps: [
+      { t: 'Peel and cut into even 4 cm chunks.' },
+      { t: 'Cover with cold salted water, bring to the boil and simmer until very tender, 15–20 minutes.', timer: 18 },
+      { t: 'Drain well and steam dry in the pan for 2 minutes.', timer: 2 },
+      { t: 'Warm the milk and butter together until the butter melts.' },
+      { t: 'Mash (or push through a ricer), then beat in the warm milk and butter. Season well.' } ],
+    tip: 'Never use a blender: it turns potato to glue. And warm milk keeps mash fluffy; cold milk makes it stodgy.' },
+
+  { id: 'stew', name: "Sam's potato stew", method: 'stew', time: 50, diff: 'shire', potato: 'waxy',
+    blurb: 'One pot, chunky, warming. Coneys optional.',
+    lore: "Stick 'em in a stew: the third way, best cooked over a small fire somewhere in Ithilien. Keep it away from Gollum.",
+    ing: [[500, 'g', 'waxy potatoes'], [4, '', 'good sausages (optional)'], [1, '', 'onion'], [2, '', 'carrots'], [1, 'tbsp', 'oil'], [1, 'tbsp', 'flour'], [600, 'ml', 'stock'], [1, 'tsp', 'dried thyme'], [0, '', 'salt and pepper']],
+    steps: [
+      { t: 'If using sausages, brown them in the oil in a big pan, then lift out and cut into chunks.' },
+      { t: 'Soften the chopped onion and sliced carrots in the same pan for 5 minutes.', timer: 5 },
+      { t: 'Stir in the flour and cook for 1 minute.' },
+      { t: 'Add the potatoes in 3 cm chunks, the sausages, stock and thyme. Bring to a simmer.' },
+      { t: 'Simmer, partly covered, until the potatoes are tender and the sauce thickens, about 25 minutes.', timer: 25 },
+      { t: 'Season and serve with crusty bread.' } ],
+    tip: 'Waxy potatoes hold their shape in a stew. A floury one or two will melt and thicken it nicely.' },
+
+  { id: 'baked', name: 'Baked potatoes', method: 'bake', time: 75, diff: 'shire', potato: 'floury',
+    blurb: 'Crackling skin, fluffy inside, piled with whatever you like.',
+    lore: 'No elven cloak needed: skip the foil and the skin goes properly crisp.',
+    ing: [[2, '', 'large floury potatoes (about 300 g each)'], [1, 'tsp', 'oil'], [1, 'tsp', 'coarse salt'], [30, 'g', 'butter'], [0, '', 'toppings: cheese, beans, sour cream, chives']],
+    steps: [
+      { t: 'Heat the oven to 200 °C fan (220 °C).' },
+      { t: 'Scrub and dry the potatoes. Prick each a few times with a fork.' },
+      { t: 'Rub with the oil and the salt.' },
+      { t: 'Bake straight on the oven rack until the skin is crisp and a knife goes in easily, 60–75 minutes.', timer: 60 },
+      { t: 'Cut a cross on top, squeeze the sides to open it up, add butter and toppings.' } ],
+    tip: 'In a hurry? Microwave for 8–10 minutes first, then 20–25 minutes in the hot oven for the skin.' },
+
+  { id: 'hashbrowns', name: 'Hash browns', method: 'fry', time: 25, diff: 'bree', potato: 'floury',
+    blurb: 'Crisp, golden, lacy edges. Breakfast royalty.',
+    lore: 'The cornerstone of a proper second breakfast. Elevenses too, if anyone asks.',
+    ing: [[400, 'g', 'floury potatoes'], [0.5, '', 'small onion (optional)'], [0.5, 'tsp', 'salt'], [0, '', 'black pepper'], [3, 'tbsp', 'oil or butter']],
+    steps: [
+      { t: 'Peel and coarsely grate the potatoes (and onion).' },
+      { t: 'Pile into a clean tea towel and squeeze out as much water as you possibly can.' },
+      { t: 'Mix in the salt and pepper.' },
+      { t: 'Heat the fat in a frying pan over medium-high heat. Press the potato into flat 1 cm patties in the pan.' },
+      { t: 'Fry without moving until deep golden underneath.', timer: 5 },
+      { t: 'Flip and fry the other side.', timer: 5 },
+      { t: 'Drain on paper and salt while hot.' } ],
+    tip: 'Water is the enemy of crispness. Squeeze, then squeeze again.' },
+
+  { id: 'roast', name: 'Roast potatoes', method: 'bake', time: 75, diff: 'bree', potato: 'floury',
+    blurb: 'Fluffy inside, crunchy all over. The Sunday-dinner kind.',
+    lore: 'Crisp enough to be heard from the Prancing Pony.',
+    ing: [[800, 'g', 'floury potatoes'], [4, 'tbsp', 'oil, duck or goose fat'], [1, 'tbsp', 'salt, for the water'], [2, 'sprigs', 'rosemary'], [3, 'cloves', 'garlic, unpeeled'], [0, '', 'flaky salt']],
+    steps: [
+      { t: 'Heat the oven to 200 °C fan (220 °C). Put the fat in a roasting tray and heat it in the oven for 10 minutes.', timer: 10 },
+      { t: 'Meanwhile peel the potatoes, cut into large chunks and boil in salted water for 8 minutes.', timer: 8 },
+      { t: 'Drain, then shake in the colander to rough up the edges. Let them steam dry for 2 minutes.', timer: 2 },
+      { t: 'Carefully tip into the hot fat, turn to coat, and roast.', timer: 25 },
+      { t: 'Turn them, add rosemary and garlic, and roast until deep golden and crunchy.', timer: 25 },
+      { t: 'Sprinkle with flaky salt and serve right away.' } ],
+    tip: 'The rough, fluffy edges from shaking them are what turn into crunch. Don’t crowd the tray.' },
+
+  { id: 'chips', name: 'Proper chips', method: 'fry', time: 70, diff: 'mordor', potato: 'floury',
+    blurb: 'Double-fried, crisp shell, fluffy middle.',
+    lore: 'Forged twice in the fires of Mount Doom (well, 160 °C and then 190 °C). One does not simply fry them once.',
+    ing: [[600, 'g', 'floury potatoes'], [1.5, 'l', 'neutral oil for frying'], [0, '', 'salt']],
+    steps: [
+      { t: 'Cut into 1 cm sticks. Soak in cold water to wash off starch.', timer: 30 },
+      { t: 'Drain and dry very thoroughly with a tea towel.' },
+      { t: 'Heat the oil to 160 °C in a deep, heavy pan (never more than half full). Fry in batches until soft but pale.', timer: 6 },
+      { t: 'Lift out and let them rest on a rack for at least 10 minutes.', timer: 10 },
+      { t: 'Heat the oil to 190 °C and fry again until golden and crisp.', timer: 3 },
+      { t: 'Drain and salt immediately.' } ],
+    tip: 'Safety first: never leave hot oil alone, keep a lid nearby, and never put water on an oil fire.' },
+
+  { id: 'wedges', name: 'Spicy wedges', method: 'bake', time: 50, diff: 'shire', potato: 'any',
+    blurb: 'Skin on, paprika, no frying.',
+    lore: 'Travel food. Pack them for the road to Rivendell.',
+    ing: [[600, 'g', 'potatoes'], [2, 'tbsp', 'oil'], [1, 'tsp', 'smoked paprika'], [0.5, 'tsp', 'garlic powder'], [1, 'tsp', 'salt']],
+    steps: [
+      { t: 'Heat the oven to 200 °C fan (220 °C).' },
+      { t: 'Cut each potato lengthways into 8 wedges. Toss with oil, paprika, garlic and salt.' },
+      { t: 'Spread in one layer on a tray and bake.', timer: 20 },
+      { t: 'Turn them and bake until crisp and golden.', timer: 20 } ],
+    tip: 'Pat the wedges dry before oiling and give them space on the tray, or they steam instead of crisping.' },
+
+  { id: 'rosti', name: 'Rösti', method: 'fry', time: 35, diff: 'bree', potato: 'waxy',
+    blurb: 'One big golden potato cake. Swiss, and proud of it.',
+    lore: 'Round, golden and solid, like a hobbit-hole door.',
+    ing: [[500, 'g', 'waxy potatoes'], [30, 'g', 'butter'], [1, 'tbsp', 'oil'], [0.5, 'tsp', 'salt']],
+    steps: [
+      { t: 'Peel and coarsely grate the potatoes. Squeeze out the water in a towel and mix in the salt.' },
+      { t: 'Heat half the butter and the oil in a 20–24 cm frying pan over medium heat.' },
+      { t: 'Add the potato, press into a flat cake and cook until a deep golden crust forms.', timer: 12 },
+      { t: 'Slide onto a plate, put the pan upside down on top and flip. Add the rest of the butter around the edge.' },
+      { t: 'Cook the second side until golden.', timer: 10 } ],
+    tip: 'For an extra-tender inside, boil the potatoes whole for 10 minutes, chill them, then grate.' },
+
+  { id: 'hasselback', name: 'Hasselback potatoes', method: 'bake', time: 65, diff: 'bree', potato: 'waxy',
+    blurb: 'Thin-sliced fans with crisp edges and soft middles.',
+    lore: 'As finely cut as dwarf-work in the halls of Erebor.',
+    ing: [[4, '', 'medium waxy potatoes'], [30, 'g', 'melted butter'], [1, 'tbsp', 'oil'], [0.5, 'tsp', 'salt'], [1, 'tsp', 'thyme leaves']],
+    steps: [
+      { t: 'Heat the oven to 200 °C fan (220 °C).' },
+      { t: 'Lay each potato between two chopsticks and slice every 3 mm, stopping at the chopsticks.' },
+      { t: 'Brush with butter and oil, season, and bake.', timer: 30 },
+      { t: 'Brush again so the slices fan open, sprinkle with thyme, and bake until crisp.', timer: 25 } ],
+    tip: 'The chopsticks stop the knife, so the slices stay joined at the bottom.' },
+
+  { id: 'gratin', name: 'Potato gratin', method: 'bake', time: 90, diff: 'bree', potato: 'waxy',
+    blurb: 'Thin slices baked in garlicky cream until bubbling.',
+    lore: 'Rich enough for a feast at Rivendell.',
+    ing: [[700, 'g', 'waxy potatoes'], [300, 'ml', 'cream'], [150, 'ml', 'milk'], [1, 'clove', 'garlic, crushed'], [15, 'g', 'butter'], [0, '', 'pinch of nutmeg'], [1, 'tsp', 'salt']],
+    steps: [
+      { t: 'Heat the oven to 160 °C fan (180 °C). Butter an ovenproof dish.' },
+      { t: 'Peel and slice the potatoes 3 mm thick.' },
+      { t: 'Simmer the cream, milk, garlic, nutmeg and salt with the potatoes, stirring gently.', timer: 10 },
+      { t: 'Pour into the dish, level it, and bake until bubbling, golden and soft right through.', timer: 60 },
+      { t: 'Let it rest before serving so it sets.', timer: 10 } ],
+    tip: 'Simmering the slices in the cream first releases starch and gives a silky, set gratin.' },
+
+  { id: 'salad', name: 'Potato salad', method: 'boil', time: 30, diff: 'shire', potato: 'waxy',
+    blurb: 'Creamy, tangy, made for sunny days outside.',
+    lore: 'For a long summer afternoon in the Shire, ideally at a birthday party.',
+    ing: [[600, 'g', 'new potatoes'], [1, 'tbsp', 'vinegar'], [3, 'tbsp', 'mayonnaise'], [2, 'tbsp', 'yoghurt or crème fraîche'], [1, 'tsp', 'mustard'], [2, '', 'spring onions'], [1, 'tbsp', 'chives']],
+    steps: [
+      { t: 'Boil the potatoes in salted water until just tender.', timer: 15 },
+      { t: 'Drain, halve, and toss with the vinegar while still warm.' },
+      { t: 'Let them cool.', timer: 15 },
+      { t: 'Mix mayonnaise, yoghurt and mustard. Fold in the potatoes, spring onions and chives. Season.' } ],
+    tip: 'Warm potatoes soak up the vinegar, which seasons them all the way through.' },
+
+  { id: 'latkes', name: 'Latkes', method: 'fry', time: 35, diff: 'bree', potato: 'floury',
+    blurb: 'Crisp potato pancakes with onion.',
+    lore: 'Little golden coins: a hoard any dragon would envy.',
+    ing: [[500, 'g', 'floury potatoes'], [1, '', 'onion'], [1, '', 'egg'], [2, 'tbsp', 'flour or matzo meal'], [0.5, 'tsp', 'salt'], [0, '', 'oil for shallow frying']],
+    steps: [
+      { t: 'Grate the potatoes and onion. Squeeze out all the liquid in a towel.' },
+      { t: 'Mix with the egg, flour and salt.' },
+      { t: 'Heat 5 mm of oil in a frying pan. Drop in spoonfuls and flatten them.' },
+      { t: 'Fry until golden underneath.', timer: 4 },
+      { t: 'Flip and fry the other side. Drain on paper.', timer: 4 } ],
+    tip: 'Serve with apple sauce or sour cream.' },
+
+  { id: 'smashed', name: 'Smashed potatoes', method: 'bake', time: 50, diff: 'shire', potato: 'waxy',
+    blurb: 'Boiled, flattened, roasted until craggy and crisp.',
+    lore: 'Smashed with all the subtlety of a dwarf at a door.',
+    ing: [[600, 'g', 'baby potatoes'], [3, 'tbsp', 'olive oil'], [2, 'cloves', 'garlic, sliced'], [0, '', 'flaky salt']],
+    steps: [
+      { t: 'Boil the potatoes in salted water until tender.', timer: 18 },
+      { t: 'Heat the oven to 220 °C fan (240 °C). Drain the potatoes and let them steam dry.', timer: 3 },
+      { t: 'Put them on an oiled tray and press each flat with the bottom of a glass.' },
+      { t: 'Drizzle with oil, add the garlic and salt, and roast until crisp.', timer: 25 } ],
+    tip: 'The more ragged the edges, the more crunch you get.' },
+
+  { id: 'colcannon', name: 'Colcannon', method: 'mash', time: 30, diff: 'shire', potato: 'floury',
+    blurb: 'Irish mash with buttery cabbage and spring onion.',
+    lore: 'A dish hobbits would quietly approve of: mash, butter, and more butter.',
+    ing: [[800, 'g', 'floury potatoes'], [200, 'g', 'cabbage or kale, shredded'], [100, 'ml', 'milk'], [2, '', 'spring onions'], [60, 'g', 'butter']],
+    steps: [
+      { t: 'Boil the peeled, chunked potatoes in salted water until very tender.', timer: 18 },
+      { t: 'Meanwhile cook the cabbage in half the butter until soft.', timer: 5 },
+      { t: 'Warm the milk with the sliced spring onions.' },
+      { t: 'Drain and mash the potatoes, beat in the milk, then fold in the cabbage. Serve with the rest of the butter melting on top.' } ],
+    tip: 'Make a well in the middle of each serving and fill it with butter. That is the traditional way.' },
+
+  { id: 'gnocchi', name: 'Potato gnocchi', method: 'boil', time: 60, diff: 'mordor', potato: 'floury',
+    blurb: 'Light little potato dumplings in browned butter.',
+    lore: 'Soft little pillows. Not lembas, but you will want them for the journey.',
+    ing: [[500, 'g', 'floury potatoes'], [120, 'g', 'flour'], [1, '', 'egg yolk'], [0.5, 'tsp', 'salt'], [40, 'g', 'butter'], [6, '', 'sage leaves'], [0, '', 'parmesan']],
+    steps: [
+      { t: 'Boil the potatoes whole, in their skins, until tender.', timer: 25 },
+      { t: 'Peel while hot and push through a ricer or mash very finely. Let cool for a few minutes.', timer: 5 },
+      { t: 'Mix in the flour, yolk and salt with your hands just until it holds together. Don’t knead it.' },
+      { t: 'Roll into 2 cm ropes on a floured board and cut into 2 cm pieces.' },
+      { t: 'Boil in salted water until they float, then 30 seconds more.', timer: 2 },
+      { t: 'Fry the butter with the sage until it smells nutty, toss in the gnocchi and serve with parmesan.' } ],
+    tip: 'Dry, floury potatoes and a light hand make light gnocchi. Wet potatoes need more flour and get heavy.' },
+
+  { id: 'soup', name: 'Potato & leek soup', method: 'stew', time: 40, diff: 'shire', potato: 'floury',
+    blurb: 'Silky, comforting, cheap as chips.',
+    lore: 'Warm enough for the Misty Mountains in winter.',
+    ing: [[400, 'g', 'potatoes'], [2, '', 'leeks'], [1, '', 'onion'], [30, 'g', 'butter'], [800, 'ml', 'stock'], [100, 'ml', 'cream'], [0, '', 'salt and pepper']],
+    steps: [
+      { t: 'Soften the sliced leeks and onion in the butter without browning.', timer: 10 },
+      { t: 'Add the cubed potatoes and the stock. Simmer until very soft.', timer: 20 },
+      { t: 'Blend until smooth, stir in the cream and season.' } ],
+    tip: 'Keep a few leek rings aside, fry them crisp and scatter on top.' },
+];
+
+const METHODS = [['all', 'All'], ['boil', 'Boiled'], ['mash', 'Mashed'], ['bake', 'Baked & roast'], ['fry', 'Fried'], ['stew', 'Stews & soup']];
+const DIFF = { shire: 'Shire · easy', bree: 'Bree · some care', mordor: 'Mordor · a quest' };
+
+// ------------------------------------------------------------------ state
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('taters-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('taters-' + k, JSON.stringify(v)); } catch (e) {} },
+};
+let favs = store.get('favs', []);
+let method = 'all', tab = 'recipes';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// ------------------------------------------------------------------ little potato pictures
+function potatoPic(r, size = 58) {
+  const shapes = {   // a different spud for every cooking method
+    boil: '<ellipse cx="29" cy="31" rx="20" ry="16" fill="#e8c98a"/><ellipse cx="22" cy="25" rx="6" ry="3" fill="#fff6d8" opacity=".7"/><path d="M18 44 q11 6 22 0" stroke="#3f7d3a" stroke-width="3" fill="none" stroke-linecap="round"/>',
+    mash: '<path d="M8 40 q4-14 13-12 q3-10 12-6 q9-4 13 6 q8 1 6 12 z" fill="#fbe7a6"/><rect x="24" y="26" width="10" height="7" rx="1.5" fill="#f2c14e"/><path d="M6 41 h46" stroke="#a87d45" stroke-width="3" stroke-linecap="round"/>',
+    bake: '<path d="M9 33 c0-13 12-19 22-19 c11 0 19 7 19 17 c0 11-9 15-21 15 c-12 0-20-3-20-13z" fill="#9c6c34"/><path d="M22 25 l14 10 M36 25 l-14 10" stroke="#fbe7a6" stroke-width="4" stroke-linecap="round"/><rect x="25" y="26" width="8" height="6" rx="1" fill="#f2c14e"/>',
+    fry: '<g fill="#e9b949" stroke="#b9851b" stroke-width="1"><rect x="14" y="12" width="7" height="34" rx="2" transform="rotate(-12 17 29)"/><rect x="25" y="9" width="7" height="38" rx="2"/><rect x="36" y="12" width="7" height="34" rx="2" transform="rotate(12 39 29)"/></g>',
+    stew: '<path d="M8 28 h42 c0 12-9 19-21 19 s-21-7-21-19z" fill="#8a5a2b"/><ellipse cx="29" cy="28" rx="21" ry="5" fill="#c88b4a"/><circle cx="22" cy="27" r="3.5" fill="#f2d48f"/><circle cx="33" cy="28" r="3" fill="#e9893a"/><path d="M24 18 q-3-5 1-9 M33 18 q-3-5 1-9" stroke="#bfa77f" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  };
+  return `<svg class="pic" width="${size}" height="${size}" viewBox="0 0 58 58" aria-hidden="true">
+    <circle cx="29" cy="29" r="28" fill="rgba(120,80,30,.12)"/>${shapes[r.method]}</svg>`;
+}
+
+// ------------------------------------------------------------------ home list
+function renderChips() {
+  $('chips').innerHTML = METHODS.map(([k, l]) => `<button class="chip${k === method ? ' on' : ''}" data-m="${k}">${l}</button>`).join('');
+}
+$('chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; method = b.dataset.m; renderChips(); renderList(); };
+$('q').oninput = renderList;
+
+function renderList() {
+  const q = $('q').value.trim().toLowerCase();
+  let list = RECIPES.filter(r => method === 'all' || r.method === method);
+  if (tab === 'fav') list = list.filter(r => favs.includes(r.id));
+  if (q) list = list.filter(r => (r.name + ' ' + r.blurb + ' ' + r.ing.map(i => i[2]).join(' ')).toLowerCase().includes(q));
+  $('list').innerHTML = list.length ? list.map(card).join('')
+    : `<p class="empty">${tab === 'fav' && !q ? 'No favourites yet. Tap the star on a recipe you love: it’s precious.' : 'One does not simply find that potato. Try another word.'}</p>`;
+}
+function card(r) {
+  return `<button class="card" data-id="${r.id}">${potatoPic(r)}
+    <span style="flex:1;min-width:0"><h3>${esc(r.name)}</h3><p>${esc(r.blurb)}</p>
+      <span class="meta"><span class="tag">${r.time} min</span><span class="tag ${r.diff}">${DIFF[r.diff]}</span><span class="tag">${r.potato === 'any' ? 'any potato' : r.potato}</span></span></span>
+    <span class="star${favs.includes(r.id) ? ' on' : ''}" data-star="${r.id}" role="button" aria-label="Favourite">${favs.includes(r.id) ? '★' : '☆'}</span></button>`;
+}
+$('list').onclick = e => {
+  const s = e.target.closest('[data-star]');
+  if (s) { toggleFav(s.dataset.star); renderList(); return; }
+  const c = e.target.closest('.card'); if (c) go('#r/' + c.dataset.id);
+};
+function toggleFav(id) {
+  favs = favs.includes(id) ? favs.filter(x => x !== id) : favs.concat(id);
+  store.set('favs', favs);
+  navigator.vibrate && navigator.vibrate(10);
+}
+$('random').onclick = () => {
+  const pool = RECIPES.filter(r => r.method !== 'stew' || Math.random() < .5);
+  go('#r/' + pool[Math.floor(Math.random() * pool.length)].id);
+};
+
+// ------------------------------------------------------------------ recipe page
+let serves = 2, current = null;
+function fmtQty(q) {
+  if (!q) return '';
+  const x = q * serves / 2;
+  if (x >= 100) return String(Math.round(x / 10) * 10);
+  if (x >= 10) return String(Math.round(x));
+  const whole = Math.floor(x), frac = x - whole;
+  const fr = [[0, ''], [.25, '¼'], [.33, '⅓'], [.5, '½'], [.67, '⅔'], [.75, '¾'], [1, '']].reduce((a, b) => Math.abs(b[0] - frac) < Math.abs(a[0] - frac) ? b : a);
+  const w = fr[0] === 1 ? whole + 1 : whole;
+  return (w ? w : '') + fr[1] || '0';
+}
+function showRecipe(id) {
+  const r = RECIPES.find(x => x.id === id);
+  if (!r) return go('#', true);
+  current = r;
+  const done = store.get('done-' + r.id, []);
+  $('sheet').innerHTML = `
+    <div style="display:flex;gap:12px;align-items:center">${potatoPic(r, 64)}
+      <div style="flex:1"><h2>${esc(r.name)}</h2>
+      <div class="meta"><span class="tag">${r.time} min</span><span class="tag ${r.diff}">${DIFF[r.diff]}</span><span class="tag">${r.potato === 'any' ? 'any potato' : r.potato + ' potatoes'}</span></div></div>
+      <button class="star${favs.includes(r.id) ? ' on' : ''}" id="rstar" aria-label="Favourite">${favs.includes(r.id) ? '★' : '☆'}</button></div>
+    <p class="lore">${esc(r.lore)}</p>
+    <div class="serves"><button id="minus" aria-label="Fewer">−</button><b id="servesL"></b><button id="plus" aria-label="More">+</button></div>
+    <h3>You'll need</h3><ul class="ing" id="ing"></ul>
+    <h3>Method</h3>
+    <ol class="steps">${r.steps.map((s, i) => `<li data-i="${i}" class="${done.includes(i) ? 'done' : ''}">${esc(s.t)}
+      ${s.timer ? `<br><button class="tbtn" data-timer="${i}">⏱ ${s.timer} min</button>` : ''}</li>`).join('')}</ol>
+    <p class="tip"><b>Tip.</b> ${esc(r.tip)}</p>
+    <p class="fin" id="fin"></p>`;
+  renderIng(); checkFin();
+  $('minus').onclick = () => { serves = Math.max(1, serves - 1); renderIng(); };
+  $('plus').onclick = () => { serves = Math.min(12, serves + 1); renderIng(); };
+  $('rstar').onclick = () => { toggleFav(r.id); $('rstar').classList.toggle('on'); $('rstar').textContent = favs.includes(r.id) ? '★' : '☆'; };
+}
+function renderIng() {
+  $('servesL').textContent = serves === 1 ? '1 hobbit' : serves + ' hobbits';
+  $('ing').innerHTML = current.ing.map(([q, u, item]) => {
+    const n = fmtQty(q);
+    return `<li><span class="q">${n ? n + (u ? ' ' + u : '') : ''}</span><span>${esc(item)}</span></li>`;
+  }).join('');
+}
+$('sheet').onclick = e => {
+  const tb = e.target.closest('[data-timer]');
+  if (tb) { const s = current.steps[+tb.dataset.timer]; startTimer(current.name + ': step ' + (+tb.dataset.timer + 1), s.timer); return; }
+  const li = e.target.closest('ol.steps li');
+  if (!li) return;
+  li.classList.toggle('done');
+  const done = [...document.querySelectorAll('ol.steps li.done')].map(x => +x.dataset.i);
+  store.set('done-' + current.id, done);
+  checkFin();
+};
+function checkFin() {
+  const all = document.querySelectorAll('ol.steps li'), done = document.querySelectorAll('ol.steps li.done');
+  $('fin').textContent = all.length && done.length === all.length ? 'There and back again. Enjoy, and tap the steps to start over.' : '';
+  if (all.length && done.length === all.length) store.set('done-' + current.id, []);   // fresh next time
+}
+
+// ------------------------------------------------------------------ potato guide
+$('guideBody').innerHTML = `
+  <h2 class="serif" style="color:var(--flesh);text-shadow:0 1px 2px rgba(0,0,0,.3);margin-top:18px">Which potato?</h2>
+  <p style="color:var(--flesh);text-shadow:0 1px 2px rgba(0,0,0,.3);margin:0 2px">What's taters, precious? Two main kinds, and it really matters which you pick.</p>
+  <div class="gcard"><h3>Floury (mealy)</h3>
+    <p>Dry and fluffy inside. They fall apart when boiled, which is exactly what you want for mash.</p>
+    <p class="k">Best for: mash, baked, roast, chips, hash browns, gnocchi, latkes</p>
+    <p class="k">Look for: Russet, Maris Piper, King Edward, Kerr's Pink, or bags labelled "floury" or "for baking"</p></div>
+  <div class="gcard"><h3>Waxy (firm)</h3>
+    <p>Moist and dense. They hold their shape when cooked and slice cleanly.</p>
+    <p class="k">Best for: boiled, potato salad, gratin, stews, rösti, hasselback</p>
+    <p class="k">Look for: new potatoes, Charlotte, Nicola, Anya, fingerlings, or bags labelled "firm" or "salad"</p></div>
+  <div class="gcard"><h3>All-rounders</h3>
+    <p>Somewhere in between. When in doubt, these do almost everything reasonably well.</p>
+    <p class="k">Look for: Yukon Gold, Désirée, or bags labelled "all-purpose"</p></div>
+  <div class="gcard"><h3>Keeping them</h3>
+    <p>Cool, dark and dry, like a hobbit's pantry, but not the fridge (cold makes them sweet and they brown oddly when fried).</p>
+    <p>Green patches and sprouts: cut them away generously. If a potato is very green or bitter, toss it.</p></div>
+  <div class="gcard"><h3>Is it done?</h3>
+    <p>A thin knife should slide into the middle with no resistance and the potato should slip off it.</p>
+    <p class="k">Rough times for 4 cm chunks: boiled 15–20 min, steamed 20–25, roasted 45–55 at 200 °C fan.</p></div>`;
+
+// ------------------------------------------------------------------ timers
+// Saved as end times, so they survive the app going to the background or being closed.
+let timers = store.get('timers', []);
+let audio = null;
+function startTimer(label, minutes) {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  timers.push({ id: Date.now() + Math.random(), label, end: Date.now() + minutes * 60000, total: minutes });
+  store.set('timers', timers);
+  navigator.vibrate && navigator.vibrate(15);
+  wake(true);
+  tick();
+}
+function beep() {
+  if (!audio) return;
+  try {
+    const now = audio.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = 880; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, now + i * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.4, now + i * 0.35 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.35 + 0.25);
+      o.connect(g).connect(audio.destination); o.start(now + i * 0.35); o.stop(now + i * 0.35 + 0.3);
+    }
+  } catch (e) {}
+}
+let lastRing = 0;
+function tick() {
+  const now = Date.now();
+  const box = $('timers');
+  box.innerHTML = timers.map(t => {
+    const left = Math.max(0, t.end - now), ring = left === 0;
+    const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+    return `<div class="timer${ring ? ' ring' : ''}"><span class="tt">${ring ? 'Ready!' : m + ':' + String(s).padStart(2, '0')}</span>
+      <span class="tl">${ring ? 'Po-tay-toes are ready!' : esc(t.label)}</span>
+      <button data-stop="${t.id}">${ring ? 'OK' : 'Stop'}</button></div>`;
+  }).join('');
+  const ringing = timers.some(t => t.end <= now);
+  if (ringing && now - lastRing > 2500) { lastRing = now; beep(); navigator.vibrate && navigator.vibrate([300, 150, 300]); }
+  if (!timers.length) wake(false);
+}
+$('timers').onclick = e => {
+  const b = e.target.closest('[data-stop]'); if (!b) return;
+  timers = timers.filter(t => String(t.id) !== b.dataset.stop);
+  store.set('timers', timers); tick();
+};
+setInterval(tick, 500);
+// keep the screen on while something is cooking
+let lock = null;
+async function wake(on) {
+  try {
+    if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); }
+    if (!on && lock) { lock.release(); lock = null; }
+  } catch (e) { lock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && timers.length) { wake(true); tick(); } });
+
+// ------------------------------------------------------------------ navigation (hash, so Back works)
+function go(hash, replace) { if (replace) history.replaceState(null, '', hash || '#'); else location.hash = hash; route(); }
+function route() {
+  const h = location.hash;
+  for (const p of ['home', 'recipe', 'guide']) $(p).classList.remove('on');
+  if (h.startsWith('#r/')) { serves = 2; showRecipe(h.slice(3)); $('recipe').classList.add('on'); window.scrollTo(0, 0); }
+  else if (h === '#guide') { tab = 'guide'; $('guide').classList.add('on'); window.scrollTo(0, 0); }
+  else { tab = h === '#fav' ? 'fav' : 'recipes'; $('home').classList.add('on'); renderList(); }
+  $('tRecipes').classList.toggle('on', tab === 'recipes' && !h.startsWith('#r/'));
+  $('tFav').classList.toggle('on', tab === 'fav' && !h.startsWith('#r/'));
+  $('tGuide').classList.toggle('on', tab === 'guide' && h === '#guide');
+}
+window.addEventListener('hashchange', route);
+$('back').onclick = () => history.length > 1 ? history.back() : go('#', true);
+$('tRecipes').onclick = () => { tab = 'recipes'; go('#', true); };
+$('tFav').onclick = () => { tab = 'fav'; go('#fav', true); };
+$('tGuide').onclick = () => { tab = 'guide'; go('#guide', true); };
+
+renderChips();
+route();
+tick();
+</script>
+</body>
+</html>

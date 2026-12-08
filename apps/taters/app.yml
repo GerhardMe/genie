@@ -1,0 +1,17 @@
+id: io.github.gerhardme.taters
+name: Taters
+summary: Every way to cook a potato. Boil 'em, mash 'em, stick 'em in a stew.
+description: |
+  A potato cookbook that looks like a potato. Hash browns, boiled, baked, roast, mashed,
+  chips, rösti, gratin, gnocchi, stew and more, each with simple steps, built-in timers
+  and a serving-size scaler. A guide tells you which potato to use for what.
+  Difficulty runs from Shire to Mordor, and second breakfast is always an option.
+  Works fully offline.
+categories: [Other]
+color: "#a16207"
+icon: "Ta"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+internet: false
+background: "#c9a26b"
