@@ -56,7 +56,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('ft-' + k)) ?? d; } catch { return d; } },
   set(k, v) { localStorage.setItem('ft-' + k, JSON.stringify(v)); },
 };
-let showLabels = store.get('labels', true);
+let showLabels = store.get('labels', false);  // names off by default; toggle in settings
 
 // ------------------------------------------------------------------ apps & usage
 let bubbles = [];          // {pkg, activity, label, img, x, y, vx, vy, r, phase, sprite, alpha, pop}
