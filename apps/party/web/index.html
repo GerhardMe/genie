@@ -41,6 +41,9 @@
   .tools { position: fixed; left: 2vw; bottom: 2vh; right: 2vw; display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 13px; }
   body.host:not([data-screen="lobby"]) .tools { display: none; }
   .tools button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font-size: 13px; }
+  .tools button { white-space: nowrap; }
+  @media (max-width: 1000px) { .tools .tv { display: none; } }
+  .tools .go { background: var(--accent); color: #1b1b1b; border: 0; font-weight: 800; }
   .tools .tv { margin-left: auto; text-align: right; max-width: 60vw; }
   .results { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10,12,16,.82); }
   body.host[data-screen="results"] .results { display: flex; }
@@ -52,6 +55,12 @@
   .results .place { width: 1.4em; font-weight: 800; color: var(--accent); }
   .results .time { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
   .results p { text-align: center; color: var(--muted); margin-top: 2vh; font-size: clamp(14px, 1.5vw, 22px); }
+  .touch { display: none; position: fixed; left: 0; right: 0; bottom: 0; padding: 0 2vw 2vh; gap: 1.5vw; align-items: flex-end; pointer-events: none; z-index: 4; }
+  body.host.meplays[data-screen="race"] .touch { display: flex; }
+  .touch span { flex: 1; }
+  .touch button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; width: min(15vw, 24vh); height: min(15vw, 24vh); border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(20,22,27,.28); color: rgba(255,255,255,.75); font-size: min(5vw, 8vh); }
+  .touch .gas { width: min(19vw, 30vh); height: min(19vw, 30vh); }
+  .touch button.on { background: rgba(250,204,21,.5); color: #111; }
   .turn { display: none; }
   @media (max-aspect-ratio: 1/1) {
     .turn { display: block; position: fixed; top: 0; left: 0; right: 0; z-index: 5; padding: 10px 16px; background: var(--accent); color: #1b1b1b; font-weight: 700; text-align: center; font-size: 15px; }
@@ -59,7 +68,10 @@
     .lobby { grid-template-columns: 1fr; align-content: start; overflow: auto; gap: 3vh; }
     .lobby ul { grid-template-columns: 1fr; }
     .qr { width: min(60vw, 40vh); }
-    .tools .tv { display: none; }
+    .tools button { white-space: nowrap; }
+  @media (max-width: 1000px) { .tools .tv { display: none; } }
+  .tools .go { background: var(--accent); color: #1b1b1b; border: 0; font-weight: 800; }
+  .tools .tv { display: none; }
   }
 
   /* ================================================================ pad (a phone) */
@@ -118,9 +130,16 @@
       <div class="codebox"><span id="status">Opening a room…</span><b id="code">····</b><span class="url" id="url"></span></div>
     </div>
   </div>
-  <div class="results"><div><h2>Results</h2><ol id="podium"></ol><p>Press “Play again” on a phone.</p></div></div>
+  <div class="results"><div><h2>Results</h2><ol id="podium"></ol><p>Tap here or press “Play again” on a phone.</p></div></div>
+  <div class="touch" id="touch">
+    <button id="tLeft">◀</button><button id="tRight">▶</button>
+    <span></span>
+    <button id="tBrake" class="brk">■</button><button id="tGas" class="gas">▲</button>
+  </div>
   <div class="tools">
     <button id="fs">Full screen</button>
+    <button id="go" class="go">Start race</button>
+    <button id="meBtn">I’m playing too</button>
     <button id="hostBot">Add a bot</button>
     <span class="tv">On a TV: mirror this screen (Android: Cast or Screen cast · iPhone: Screen Mirroring), or open this page on a laptop or the TV’s browser. Arrow keys also drive.</span>
   </div>

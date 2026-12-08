@@ -91,7 +91,7 @@ function broadcast(m) { for (const p of players.values()) if (p.conn) p.conn.sen
 function renderLobby() {
   const list = [...players.values()];
   $('players').innerHTML = list.length ? list.map(p =>
-    `<li style="--c:${p.color}"><span class="car"></span><b>${esc(p.name)}</b>${p.bot ? '<i>bot</i>' : p.conn || p.kb ? '' : '<i>away</i>'}</li>`).join('')
+    `<li style="--c:${p.color}"><span class="car"></span><b>${esc(p.name)}</b>${p.bot ? '<i>bot</i>' : p.conn || p.kb || p.local ? '' : '<i>away</i>'}</li>`).join('')
     : '<li class="none">Nobody yet. Scan the code with a phone.</li>';
   $('hint').textContent = list.length ? 'Anyone can press Start on their phone.' : '';
   if (screen === 'lobby') broadcast({ t: 'lobby', players: list.map(p => ({ name: p.name, color: p.color, bot: !!p.bot })) });
@@ -136,7 +136,7 @@ function results(rows) {
 }
 function toLobby() {
   if (game) { game.stop(); game = null; }
-  for (const [cid, p] of players) if (!p.bot && !p.conn) players.delete(cid);
+  for (const [cid, p] of players) if (!p.bot && !p.conn && !p.kb && !p.local) players.delete(cid);
   show('lobby'); renderLobby();
 }
 // keyboard on the host, for testing or a laptop player: arrows to drive, Enter to start
@@ -158,3 +158,36 @@ function keyInput() {
   kb.g = keys.has('ArrowUp') ? 1 : 0; kb.b = keys.has('ArrowDown') ? 1 : 0;
   if (game && p) game.input('keyboard', { ...kb });
 }
+
+// ---------------------------------------------------------------- playing on the screen itself
+// For the phone that runs (and mirrors) the game: see-through touch buttons over the race.
+const mine = { s: 0, g: 0, b: 0 };
+function setMe(on) {
+  if (on && !players.has('local')) {
+    if (players.size >= MAX) removeBot();
+    if (players.size >= MAX) return;
+    const name = (localStorage.getItem('party-name') || 'Me').slice(0, 12);
+    players.set('local', { cid: 'local', name, color: freeColor(), input: mine, conn: null, local: true });
+  } else if (!on) players.delete('local');
+  localStorage.setItem('party-me', on ? '1' : '');
+  document.body.classList.toggle('meplays', players.has('local'));
+  $('meBtn').textContent = players.has('local') ? 'I’m playing ✓' : 'I’m playing too';
+  renderLobby();
+}
+$('meBtn').onclick = () => screen === 'lobby' && setMe(!players.has('local'));
+if (localStorage.getItem('party-me') || (window.genie && localStorage.getItem('party-me') === null)) setMe(true);
+const touchHeld = { tLeft: new Set(), tRight: new Set(), tGas: new Set(), tBrake: new Set() };
+for (const k of Object.keys(touchHeld)) {
+  const el = $(k);
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); touchHeld[k].add(e.pointerId); el.classList.add('on'); touchInput(); if (navigator.vibrate) navigator.vibrate(8); });
+  const up = e => { touchHeld[k].delete(e.pointerId); if (!touchHeld[k].size) el.classList.remove('on'); touchInput(); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+function touchInput() {
+  mine.s = (touchHeld.tRight.size ? 1 : 0) - (touchHeld.tLeft.size ? 1 : 0);
+  mine.g = touchHeld.tGas.size ? 1 : 0; mine.b = touchHeld.tBrake.size ? 1 : 0;
+  if (game && players.has('local')) game.input('local', { ...mine });
+}
+$('go').onclick = () => { if (screen === 'lobby' && players.size) startRace(); };
+document.querySelector('.results').onclick = () => { if (screen === 'results') toLobby(); };
