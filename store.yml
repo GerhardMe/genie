@@ -11,4 +11,5 @@ icon: G               # fallback: 1-2 characters drawn on the icon if there is n
 # Layered adaptive icon (432x432 PNGs, artwork inside the central 66%). Sources: branding/*.svg
 icon_foreground: branding/foreground.png
 icon_background: branding/background.png
+icon_monochrome: branding/monochrome.png   # themed icon: the logo without the smoke
 # site_url: https://example.com/   # only needed for a custom domain

@@ -224,13 +224,16 @@ public class MainActivity extends Activity {
         subtitle = label("");
         titles.addView(subtitle);
         header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView refresh = text("Refresh", 13, color(R.color.muted), 400);
+        // ↻ isn't in Literata, so this uses the system font
+        TextView refresh = new TextView(this);
+        refresh.setText("↻");
+        refresh.setTextSize(24);
+        refresh.setTextColor(color(R.color.accent));
         refresh.setGravity(Gravity.CENTER);
-        refresh.setPadding(dp(10), 0, dp(10), 0);
-        refresh.setMinHeight(dp(40));
+        refresh.setContentDescription("Refresh");
         refresh.setOnClickListener(v -> refresh());
         refresh.setBackground(ripple(frame(0, 0)));
-        header.addView(refresh);
+        header.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(48)));
         col.addView(header);
 
         View rule = new View(this);
@@ -256,7 +259,7 @@ public class MainActivity extends Activity {
         subtitle.setText(status);
         list.removeAllViews();
         if (index == null) {
-            list.addView(text(loading ? "Loading…" : "Couldn't reach the store. Check your connection and tap Refresh.",
+            list.addView(text(loading ? "Loading…" : "Couldn't reach the store. Check your connection and tap ↻.",
                     15, color(R.color.muted), 400));
             return;
         }
