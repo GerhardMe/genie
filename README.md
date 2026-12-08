@@ -2,6 +2,11 @@
 
 A personal app store for GrapheneOS (or any Android).
 
+## ⬇ [Download Genie (APK)](https://gerhardme.github.io/genie/genie.apk)
+
+Open that link on your Android phone, install the file, and open Genie.
+Store page with all apps: **https://gerhardme.github.io/genie/**
+
 Your own app store. Describe an app, have Claude (or anyone) write it into `apps/`, push, and a few
 minutes later it shows up in the store app on your phone, ready to install. Updates arrive the same way.
 
