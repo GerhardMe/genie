@@ -87,8 +87,23 @@ public class MainActivity extends Activity {
         // window.genie: lets the app check for its own updates and open its page in the store.
         web.addJavascriptInterface(new GenieBridge(), "genie");
 
-        // Needed for alert()/confirm()/prompt() to show dialogs at all.
-        web.setWebChromeClient(new WebChromeClient());
+        // Needed for alert()/confirm()/prompt() to show dialogs at all, and for <input type="file">.
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, android.webkit.ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    startActivityForResult(params.createIntent(), PICK_FILE);
+                } catch (ActivityNotFoundException e) {
+                    fileCallback = null;
+                    callback.onReceiveValue(null);
+                    return false;
+                }
+                return true;
+            }
+        });
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -366,5 +381,18 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    private static final int PICK_FILE = 41;
+    private android.webkit.ValueCallback<Uri[]> fileCallback;
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == PICK_FILE && fileCallback != null) {
+            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            fileCallback = null;
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 }

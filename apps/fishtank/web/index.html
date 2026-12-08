@@ -81,6 +81,9 @@
   <div class="row"><span>Bubble size</span><input id="sSize" type="range" min="0.6" max="1.8" step="0.05"></div>
   <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back.</small></button>
   <button id="sLabels">Labels: off</button>
+  <button id="sWall">Wallpaper<small>A picture behind the water</small></button>
+  <button id="sWallOff" style="display:none">Remove wallpaper</button>
+  <input id="wallFile" type="file" accept="image/*" hidden>
   <button id="sHome">Make Fishtank my home screen<small>Choose Fishtank under "Home app"</small></button>
   <button id="sReset">Reset usage<small>Apps you use often grow a little bigger</small></button>
   <button id="sClose">Close</button>
@@ -289,6 +292,7 @@ function resize() {
   SAND = H - Math.max(46, H * 0.07);
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   for (const p of fizz) if (p.x > W) p.x = Math.random() * W;
+  fitWall();
   staticBg = renderStatic();
   sizeBubbles();
 }
@@ -296,9 +300,11 @@ function resize() {
 function renderStatic() {
   const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
   const x = c.getContext('2d'); x.scale(DPR, DPR);
-  const g = x.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#0e7490'); g.addColorStop(0.45, '#075985'); g.addColorStop(1, '#03263f');
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (!wall) {
+    const g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0e7490'); g.addColorStop(0.45, '#075985'); g.addColorStop(1, '#03263f');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+  }
   // sand with pebbles
   const s = x.createLinearGradient(0, SAND - 8, 0, H);
   s.addColorStop(0, '#c8a46a'); s.addColorStop(1, '#7c5a2e');
@@ -315,6 +321,75 @@ function renderStatic() {
   v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,10,25,.45)');
   x.fillStyle = v; x.fillRect(0, 0, W, H);
   return c;
+}
+
+// ------------------------------------------------------------------ wallpaper
+// The owner's picture, seen through the water: it wobbles like it's under a moving surface,
+// ripples where you touch, churns when you stir or shake, and shifts a little as you tilt.
+let wall = null, wallFit = null, agit = 0, wallKnot = null;
+const WALL_KEY = 'ft-wallpaper';
+function loadWall() {
+  const url = localStorage.getItem(WALL_KEY);
+  wallBtns(!!url);
+  if (!url) { wall = wallFit = null; staticBg = renderStatic(); return; }
+  const img = new Image();
+  img.onload = () => { wall = img; fitWall(); staticBg = renderStatic(); };
+  img.src = url;
+}
+/** Scale the picture to cover the screen with a margin, so wobble and tilt never show an edge. */
+function fitWall() {
+  if (!wall) { wallFit = null; return; }
+  const m = 1.1, k = Math.max(W * m / wall.width, H * m / wall.height);
+  const c = document.createElement('canvas');
+  c.width = Math.round(wall.width * k * DPR); c.height = Math.round(wall.height * k * DPR);
+  c.getContext('2d').drawImage(wall, 0, 0, c.width, c.height);
+  wallFit = c;
+}
+function agitate(amount, y) {
+  agit = Math.min(1.6, agit + amount);
+  if (y != null) wallKnot = { y, a: Math.min(1, ((wallKnot && wallKnot.a) || 0) + amount * 3), t: performance.now() };
+}
+function drawWall() {
+  const c = wallFit, cw = c.width / DPR, ch = c.height / DPR;
+  const ox = (cw - W) / 2 - tilt.x * W * 0.035 - slosh.x * 40;   // parallax: tilting looks into the tank
+  const oy = (ch - H) / 2 - tilt.y * H * 0.02 - slosh.y * 40;
+  agit *= 0.985;
+  if (wallKnot) { wallKnot.a *= 0.96; if (wallKnot.a < 0.02) wallKnot = null; }
+  const amp = 2.2 + agit * 12, STRIP = 4, top = 0, bottom = Math.min(H, SAND + 14);
+  for (let y = top; y < bottom; y += STRIP) {
+    let dx = Math.sin(y * 0.022 + t * 0.0017) * amp + Math.sin(y * 0.057 - t * 0.0026) * amp * 0.5;
+    let dy = Math.sin(y * 0.031 + t * 0.0012) * amp * 0.35;
+    if (wallKnot) {                                     // a ripple travelling out from the touch
+      const d = y - wallKnot.y, age = (performance.now() - wallKnot.t) * 0.12;
+      dx += Math.sin(d * 0.09 - age * 0.25) * 14 * wallKnot.a * Math.exp(-(d * d) / (2 * (60 + age) ** 2));
+    }
+    const sx = Math.max(0, Math.min(cw - W, ox + dx)), sy = Math.max(0, Math.min(ch - STRIP, oy + y + dy));
+    ctx.drawImage(c, sx * DPR, sy * DPR, W * DPR, STRIP * DPR, 0, y, W, STRIP + 0.5);
+  }
+  // look underwater: tinted blue, deeper toward the bottom
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, 'rgba(14,116,144,.30)'); g.addColorStop(0.5, 'rgba(7,89,133,.42)'); g.addColorStop(1, 'rgba(3,38,63,.7)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function wallBtns(on) {
+  const off = document.getElementById('sWallOff');
+  if (off) off.style.display = on ? '' : 'none';
+}
+/** Shrink the chosen photo to about screen size and keep it. */
+function setWall(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const max = Math.round(Math.max(W, H) * Math.min(window.devicePixelRatio || 1, 2) * 1.1);
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    for (const q of [0.85, 0.7, 0.55]) {
+      try { localStorage.setItem(WALL_KEY, c.toDataURL('image/jpeg', q)); break; } catch (e) { /* too big: try smaller */ }
+    }
+    loadWall();
+  };
+  img.src = url;
 }
 
 /** Icon clipped into a glass bubble, rendered once per size. */
@@ -443,6 +518,7 @@ function step(dt) {
 // ------------------------------------------------------------------ drawing
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (wallFit) drawWall();
   ctx.drawImage(staticBg, 0, 0, W, H);
 
   // light rays from the surface
@@ -791,6 +867,7 @@ function endDrag() { clearTimeout(drag.timer); drag.b = null; drag.id = null; }
 function stir(e) {
   const now = performance.now(), dt = Math.max(8, now - swipe.lt);
   const vx = (e.clientX - swipe.lx) / dt * 16.67, vy = (e.clientY - swipe.ly) / dt * 16.67;
+  agitate(Math.min(0.06, Math.hypot(vx, vy) * 0.002), e.clientY);
   swipe.lx = e.clientX; swipe.ly = e.clientY; swipe.lt = now;
   for (const b of bubbles) {
     if (b.eaten) continue;
@@ -809,11 +886,13 @@ function wave(dir, strength) {
     setTimeout(() => { b.vx += dir * (6 + 10 * strength); b.vy -= 2 + Math.random() * 3; }, delay);
   }
   if (shark) shark.vx += dir * 3;
+  agitate(0.5 + strength * 0.5);
   for (let i = 0; i < 6; i++) ripples.push({ x: dir > 0 ? i * W / 6 : W - i * W / 6, y: 30 + Math.random() * (SAND - 60), r: 4 + i * 6, a: 0.5 });
 }
 
 function splash(x, y) {
   ripples.push({ x, y, r: 4, a: 0.7 });
+  agitate(0.12, y);
   for (const b of bubbles) {
     const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
     if (d < 160 && d > 0) { const f = (160 - d) / 160 * 7; b.vx += dx / d * f; b.vy += dy / d * f; }
@@ -874,6 +953,10 @@ document.getElementById('gear').onclick = () => sheet.classList.toggle('open');
 function closeSheet() { sheet.classList.remove('open'); }
 document.getElementById('sClose').onclick = closeSheet;
 document.getElementById('sHome').onclick = () => { closeSheet(); if (G) G.homeSettings(); };
+const wallFile = document.getElementById('wallFile');
+document.getElementById('sWall').onclick = () => { closeSheet(); wallFile.value = ''; wallFile.click(); };
+wallFile.onchange = () => { if (wallFile.files[0]) setWall(wallFile.files[0]); };
+document.getElementById('sWallOff').onclick = () => { closeSheet(); localStorage.removeItem(WALL_KEY); loadWall(); };
 const lbl = document.getElementById('sLabels');
 const setLbl = () => lbl.textContent = 'Labels: ' + (showLabels ? 'on' : 'off');
 setLbl();
@@ -1026,6 +1109,7 @@ for (const [id, grp] of [['mAlways', 'always'], ['mVisits', 'visits'], ['mHidden
 /** Throw every bubble around; small ones fly further. dx/dy bias the throw in the shake's direction. */
 function shake(power = 1, dx = 0, dy = 0) {
   const n = Math.hypot(dx, dy) || 1;
+  agitate(0.4 * power);
   for (const b of bubbles) {
     if (b.eaten) continue;
     const k = power * 34 / Math.sqrt(b.r / 30);
@@ -1051,6 +1135,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 resize();
+loadWall();
 loadApps();
 for (const b of bubbles) { b.y = 80 + Math.random() * (SAND - 160); b.vy = 0; } // first start: spread out
 updatePickInfo();
