@@ -3,8 +3,8 @@
 This repo is a personal app store. Every app in `apps/` is built into a signed APK by GitHub
 Actions and published to GitHub Pages together with `store.json`. The owner's phone (GrapheneOS)
 runs the store's own app (`store-app/`, branded from `store.yml`). It syncs only while open
-(on open, then every minute) and then installs updates for apps it manages; nothing runs in
-the background. The site is also a standard F-Droid repo, so Droid-ify works too.
+(on open, then every minute) and shows Update buttons; it never installs anything until the
+owner taps. Nothing runs in the background. The site is also a standard F-Droid repo, so Droid-ify works too.
 The typical request is "make me an app that…".
 
 ## Adding an app (the usual task)

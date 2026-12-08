@@ -26,7 +26,7 @@ you ──"make me a tip calculator"──▶ Claude ──push──▶ GitHub 
    Open the file and allow the browser to install it (once).
 2. Open the store app, allow it to install apps, and install what you like.
 3. New apps and updates appear by themselves when you open the store (and every minute while it's
-   open). Apps it installed are updated right away, without prompts. Nothing runs in the background:
+   open). Nothing installs until you tap **Install** or **Update**. Nothing runs in the background:
    no notifications permission, no battery use while closed.
 4. Apps can check for their own updates offline through `window.genie` and send you to the store.
 

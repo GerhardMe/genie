@@ -111,28 +111,12 @@ public class MainActivity extends Activity {
                 status = e != null ? e : "Up to date · checked " +
                         DateUtils.formatDateTime(this, System.currentTimeMillis(), DateUtils.FORMAT_SHOW_TIME);
                 render();
-                if (f != null) autoUpdate();
                 if (pendingDetails != null && index != null) {
                     for (Store.App a : index.apps) if (a.id.equals(pendingDetails)) showDetails(a);
                     pendingDetails = null;
                 }
             });
         });
-    }
-
-    /**
-     * Updates apps Genie installed itself. Android 12+ lets those go through without a
-     * confirmation dialog. Apps installed some other way show an Update button instead.
-     */
-    private void autoUpdate() {
-        if (!getPackageManager().canRequestPackageInstalls()) return;
-        for (Store.App a : index.apps) {
-            long have = Store.installedVersion(this, a.id);
-            if (have >= 0 && have < a.versionCode && Store.installedByUs(this, a.id)
-                    && !Store.busy.containsKey(a.id) && !Store.errors.containsKey(a.id)) {
-                install(a);
-            }
-        }
     }
 
     // ------------------------------------------------------------ actions
