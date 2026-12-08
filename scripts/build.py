@@ -174,13 +174,13 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
 
     fg.save(res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png")
     store_icon.resize((192, 192), Image.LANCZOS).save(res / "mipmap-xxxhdpi" / "ic_launcher.png")
-    (res / "mipmap-anydpi-v26" / "ic_launcher.xml").write_text(textwrap.dedent(f"""\
+    (res / "mipmap-anydpi-v26" / "ic_launcher.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
         <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
             <background android:drawable="@color/ic_launcher_background"/>
-            <foreground android:drawable="@mipmap/ic_launcher_foreground"/>{monochrome}
+            <foreground android:drawable="@mipmap/ic_launcher_foreground"/>MONOCHROME
         </adaptive-icon>
-        """))
+        """).replace("MONOCHROME", monochrome))
     return store_icon
 
 
@@ -205,9 +205,9 @@ def prepare_input(meta: dict) -> Image.Image:
         </resources>
         """))
     perm = '\n    <uses-permission android:name="android.permission.INTERNET" />' if meta["internet"] else ""
-    (inp / "AndroidManifest.xml").write_text(textwrap.dedent(f"""\
+    (inp / "AndroidManifest.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
-        <manifest xmlns:android="http://schemas.android.com/apk/res/android">{perm}
+        <manifest xmlns:android="http://schemas.android.com/apk/res/android">PERMISSIONS
             <application
                 android:label="@string/app_name"
                 android:icon="@mipmap/ic_launcher"
@@ -226,7 +226,7 @@ def prepare_input(meta: dict) -> Image.Image:
                 </activity>
             </application>
         </manifest>
-        """))
+        """).replace("PERMISSIONS", perm))
     shutil.copytree(meta["folder"] / "web", inp / "assets" / "www")
     return store_icon
 
