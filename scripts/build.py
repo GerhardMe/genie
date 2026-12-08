@@ -178,6 +178,10 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
               else Image.new("RGBA", (432, 432), color + (255,)))
         bg.save(res / "mipmap-xxxhdpi" / "ic_launcher_background.png")
         fg.save(res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png")
+        mono_file = meta.get("icon_monochrome")
+        if mono_file:  # dedicated themed-icon layer; otherwise the foreground's silhouette is used
+            Image.open(base / mono_file).convert("RGBA").resize((432, 432), Image.LANCZOS).save(
+                res / "mipmap-xxxhdpi" / "ic_launcher_monochrome.png")
         full = Image.alpha_composite(bg, fg).crop((50, 50, 382, 382)).resize((512, 512), Image.LANCZOS)
         mask = Image.new("L", (512, 512), 0)
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, 511, 511), radius=112, fill=255)
@@ -190,9 +194,10 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
             <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
                 <background android:drawable="BACKGROUND"/>
                 <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
-                <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>
+                <monochrome android:drawable="MONOCHROME"/>
             </adaptive-icon>
-            """).replace("BACKGROUND", background))
+            """).replace("BACKGROUND", background).replace(
+            "MONOCHROME", "@mipmap/ic_launcher_monochrome" if mono_file else "@mipmap/ic_launcher_foreground"))
         return store_icon
 
     if custom.is_file():
