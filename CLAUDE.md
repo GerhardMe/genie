@@ -38,7 +38,8 @@ The typical request is "make me an app that…".
      `versionCode()`, `versionName()`, `latestVersionCode()` (-1 if unknown), `updateAvailable()`,
      `openInStore()`. Works offline: "latest" is from the store app's last sync. If the owner wants an
      app to tell them about updates, show an in-app banner that calls `genie.openInStore()`
-     (see `apps/tally`). Apps that need fresh *data* should fetch it themselves (`internet: true`).
+     e.g. `if (window.genie && genie.updateAvailable()) banner.onclick = () => genie.openInStore();`.
+     Apps that need fresh *data* should fetch it themselves (`internet: true`).
    - Launcher apps (`launcher: true`) also get `genie.listApps()` (JSON `[{pkg, activity, label}]`),
      `genie.iconUrl(pkg)` (for `<img src>`), `genie.launch(pkg, activity)`, `genie.appInfo(pkg)`,
      `genie.homeSettings()`, `genie.expandNotifications()` (pull down the shade; false if not allowed), and window events `genie:resume` (reload the app list), `genie:home`

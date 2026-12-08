@@ -1,9 +1,0 @@
-id: io.github.gerhardme.tally
-name: Tally
-summary: Simple counters for anything you want to keep count of
-description: |
-  Create as many named counters as you like and tap to count up or down.
-  Everything is saved on the device. No internet access.
-categories: [Office]
-color: "#1d4ed8"
-icon: "+1"
