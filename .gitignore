@@ -5,3 +5,4 @@
 *.keystore
 __pycache__/
 /.signing/
+logo-options.png

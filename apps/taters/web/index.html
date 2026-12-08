@@ -102,6 +102,14 @@
   .fin span { padding: 0 10px; background: var(--paper); position: relative; }
   .fin.show { border-top: 1px solid var(--hair); margin-top: 38px; line-height: 0; }
 
+  /* ---- at-a-glance summary table */
+  .trn-wrap { margin: 0 -8px; }
+  .trn { display: grid; width: 100%; border-top: 2px solid var(--rule); border-left: 1px solid var(--rule); font-size: 12.5px; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
+  .trn > div { padding: 6px 6px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: flex; align-items: center; }
+  .trn .in { background: var(--white); }
+  .trn .op { background: color-mix(in srgb, var(--spot) 18%, var(--paper)); font-weight: 500; }
+  @media (min-width: 480px) { .trn { font-size: 13.5px; } .trn > div { padding: 7px 8px; } }
+
   /* ---- guide */
   .guide section { padding: 16px 0 18px; border-bottom: 1px solid var(--hair); }
   .guide section h3 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
@@ -424,6 +432,52 @@ function toggleFav(id) {
 }
 $('random').onclick = () => go('#r/' + RECIPES[Math.floor(Math.random() * RECIPES.length)].id);
 
+
+// ------------------------------------------------------------------ at a glance
+// Recipe summary tables in the style of Michael Chu's Cooking for Engineers: ingredients down the
+// left, each step a box spanning the things it combines, read left to right to the finished dish.
+const O = (t, ...c) => ({ t, c });
+const TRN = {
+  boiled: O('toss & serve', O('cold water, boil; simmer 15–20 min; drain, steam dry', 'potatoes, scrubbed', 'salt'), 'butter', 'parsley'),
+  mash: O('mash, beat in; season', O('simmer 15–20 min; drain, dry', O('peel, 4 cm chunks', 'floury potatoes'), 'cold salted water'), O('warm until melted', 'milk', 'butter'), 'salt & pepper'),
+  stew: O('simmer 25 min; season', O('cook 1 min', O('soften 5 min', O('brown, slice', 'sausages', 'oil'), 'onion', 'carrots'), 'flour'), 'potatoes, 3 cm', 'stock', 'thyme'),
+  baked: O('split, fill', O('bake 60–75 min at 200 °C fan', O('prick, rub', 'potatoes', 'oil', 'coarse salt')), 'butter', 'toppings'),
+  hashbrowns: O('fry 5 min, flip, 5 min', O('mix', O('grate, squeeze dry', 'potatoes', 'onion'), 'salt & pepper'), 'oil or butter'),
+  roast: O('roast 25 min, turn, 25 min', O('tip into hot fat', O('heat 10 min', 'fat'), O('shake rough, dry', O('parboil 8 min', 'potato chunks', 'salted water'))), 'rosemary', 'garlic'),
+  chips: O('drain, salt', O('fry at 190 °C, 3 min', O('rest 10 min', O('fry at 160 °C, 6 min', O('soak 30 min, dry', 'potato sticks, 1 cm'), 'oil'))), 'salt'),
+  wedges: O('bake 20 min, turn, 20 min', O('toss', 'potato wedges', 'oil', 'paprika', 'garlic powder', 'salt')),
+  rosti: O('cook 12 min, flip, 10 min', O('grate, squeeze', 'potatoes', 'salt'), 'butter', 'oil'),
+  hasselback: O('bake 30 min, brush, 25 min', O('slice thin to the chopsticks', 'potatoes'), 'butter', 'oil', 'salt', 'thyme'),
+  gratin: O('bake 60 min; rest 10', O('simmer 10 min', O('slice 3 mm', 'potatoes'), 'cream', 'milk', 'garlic', 'nutmeg', 'salt'), 'butter for the dish'),
+  salad: O('fold together', O('cool', O('toss while warm', O('boil 15 min, halve', 'new potatoes'), 'vinegar')), O('mix', 'mayonnaise', 'yoghurt', 'mustard'), 'spring onions', 'chives'),
+  latkes: O('fry 4 min, flip, 4 min; drain', O('mix', O('grate, squeeze', 'potatoes', 'onion'), 'egg', 'flour', 'salt'), 'oil'),
+  smashed: O('roast 25 min at 220 °C', O('flatten', O('boil 18 min, dry', 'baby potatoes')), 'olive oil', 'garlic', 'flaky salt'),
+  colcannon: O('mash, fold together', O('boil 18 min, drain', 'potatoes'), O('cook soft', 'cabbage', 'half the butter'), O('warm', 'milk', 'spring onions'), 'rest of the butter'),
+  gnocchi: O('toss', O('boil until they float', O('roll, cut', O('mix lightly', O('boil 25 min, peel, rice', 'potatoes'), 'flour', 'egg yolk', 'salt')), 'salted water'), O('brown', 'butter', 'sage'), 'parmesan'),
+  soup: O('blend, season', O('simmer 20 min', O('soften 10 min', 'leeks', 'onion', 'butter'), 'potatoes', 'stock'), 'cream'),
+};
+function glance(id) {
+  const root = TRN[id];
+  if (!root) return '';
+  const cells = [];
+  let row = 1;
+  const height = n => typeof n === 'string' ? 0 : 1 + Math.max(...n.c.map(height));
+  const cols = height(root) + 1;
+  // place(node, parentCol): returns [firstRow, lastRow+1]; each box stretches right to its parent
+  function place(n, until) {
+    if (typeof n === 'string') {
+      cells.push({ t: n, r0: row, r1: row + 1, c0: 1, c1: until, leaf: true }); row++;
+      return;
+    }
+    const start = row, col = height(n) + 1;
+    for (const ch of n.c) place(ch, col);
+    cells.push({ t: n.t, r0: start, r1: row, c0: col, c1: until });
+  }
+  place(root, cols + 1);
+  return `<div class="trn" style="grid-template-columns: minmax(0, 1.3fr) repeat(${cols - 1}, minmax(0, 1fr))">${cells.map(c =>
+    `<div class="${c.leaf ? 'in' : 'op'}" style="grid-row:${c.r0}/${c.r1};grid-column:${c.c0}/${c.c1}">${typo(c.t)}</div>`).join('')}</div>`;
+}
+
 // ------------------------------------------------------------------ recipe page
 let serves = 2, current = null;
 function fmtQty(q) {
@@ -456,6 +510,9 @@ function showRecipe(id) {
     <ol class="steps">${r.steps.map((s, i) => `<li data-i="${i}" class="${done.includes(i) ? 'done' : ''}"><span class="n">${i + 1}</span>
       <span class="t">${typo(s.t)}${s.timer ? `<br><button class="timer-link caps" data-timer="${i}">Set timer · ${s.timer} min</button>` : ''}</span></li>`).join('')}</ol>
     <p class="note"><span class="caps">Cook’s note</span>${typo(r.tip)}</p>
+    <h3 class="caps">At a glance</h3>
+    <div class="trn-wrap">${glance(r.id)}</div>
+    <p class="caps" style="color:var(--faint);font-size:10px;margin-top:6px">Read left to right · after Michael Chu’s Cooking for Engineers</p>
     <p class="fin" id="fin"></p>`;
   renderIng(); checkFin();
   $('minus').onclick = () => { serves = Math.max(1, serves - 1); renderIng(); };
