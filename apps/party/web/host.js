@@ -15,8 +15,10 @@ const conns = new Map();        // conn.id -> cid
 let game = null, screen = 'lobby', lastResults = null;
 
 // ---------------------------------------------------------------- the room
+// Inside the Genie app the page lives on a private address, so phones join through the website.
+const PUBLIC = 'https://gerhardme.github.io/genie/play/';
 function joinUrl() {
-  const base = location.href.split('#')[0];
+  const base = location.hostname === 'appassets.androidplatform.net' ? PUBLIC : location.href.split('#')[0];
   return base + '#join=' + code;
 }
 function showRoom() {
@@ -106,6 +108,13 @@ function show(which) {
 }
 show('lobby'); renderLobby();
 $('hostBot').onclick = addBot;
+// keep the screen (and so the cast) awake
+if (window.genie && genie.keepScreenOn) { genie.keepScreenOn(true); $('fs').hidden = true; }
+else {
+  let lock = null;
+  const wake = async () => { try { if (!lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } } catch (e) {} };
+  wake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+}
 $('fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 
 // ---------------------------------------------------------------- race

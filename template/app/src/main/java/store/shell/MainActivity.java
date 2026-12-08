@@ -17,6 +17,7 @@ import android.graphics.Canvas;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 import android.provider.Settings;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebChromeClient;
@@ -247,6 +248,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String versionName() {
             return self().versionName;
+        }
+
+        /** Keep the screen from sleeping while this app is in front (e.g. while casting a game). */
+        @JavascriptInterface
+        public void keepScreenOn(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
         }
 
         /** Newest version the store knows of, or -1 if the store isn't installed or hasn't synced. */

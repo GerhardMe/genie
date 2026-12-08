@@ -36,7 +36,7 @@ The typical request is "make me an app that…".
      Links to other hosts open in the system browser. `alert/confirm/prompt` work but prefer in-page UI.
    - `window.genie` (only inside the installed app, so always check `if (window.genie)`):
      `versionCode()`, `versionName()`, `latestVersionCode()` (-1 if unknown), `updateAvailable()`,
-     `openInStore()`. Works offline: "latest" is from the store app's last sync. If the owner wants an
+     `openInStore()`, `keepScreenOn(bool)`. Works offline: "latest" is from the store app's last sync. If the owner wants an
      app to tell them about updates, show an in-app banner that calls `genie.openInStore()`
      e.g. `if (window.genie && genie.updateAvailable()) banner.onclick = () => genie.openInStore();`.
      Apps that need fresh *data* should fetch it themselves (`internet: true`).

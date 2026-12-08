@@ -1,0 +1,18 @@
+id: io.github.gerhardme.party
+name: Genie Party
+summary: Party games on the TV, with everyone's phone as the controller.
+description: |
+  Cast your screen to a TV (Chromecast, Screen cast or AirPlay) and start a room.
+  Friends scan the QR code with their phone camera and play in the browser:
+  nothing to install. The phone running the game stays awake while you play.
+  First game: Joyride, a top-down race for up to 8 players, with bots to fill the grid.
+  Phones connect directly to the game screen over the internet (WebRTC).
+categories: [Games]
+color: "#1d2027"
+icon: "GP"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+internet: true
+background: "#14161b"
+web_path: play

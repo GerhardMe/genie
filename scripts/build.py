@@ -472,10 +472,18 @@ def render_site(store: dict, apps: list[dict], fingerprint: str) -> None:
     for k, v in values.items():
         tpl = tpl.replace("{{" + k + "}}", v)
     (SITE / "index.html").write_text(tpl)
-    # Static extras published as they are: fonts, and web pages like the party games in site/play/.
+    # Static extras published as they are (fonts, ...).
     for extra in sorted((ROOT / "site").iterdir()):
         if extra.is_dir():
             shutil.copytree(extra, SITE / extra.name, dirs_exist_ok=True)
+    # Apps with `web_path:` in app.yml are also a website at <site>/<web_path>/ (e.g. Genie Party:
+    # friends join from their phone's browser without installing anything).
+    for yml in sorted(APPS.glob("*/app.yml")):
+        path = str((yaml.safe_load(yml.read_text()) or {}).get("web_path", "")).strip("/")
+        if path:
+            if not re.fullmatch(r"[a-z0-9-]+", path) or path in {"repo", "fonts"}:
+                raise SystemExit(f"{yml}: bad web_path {path!r}")
+            shutil.copytree(yml.parent / "web", SITE / path, dirs_exist_ok=True)
 
 
 # ---------------------------------------------------------------- main
