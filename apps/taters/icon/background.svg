@@ -1,13 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fde9b0"/><stop offset="0.55" stop-color="#f6c97a"/><stop offset="1" stop-color="#e9a95a"/>
-    </linearGradient>
-  </defs>
-  <rect width="108" height="108" fill="url(#sky)"/>
-  <circle cx="78" cy="30" r="12" fill="#fff4d6" opacity="0.8"/>
-  <!-- rolling green hills of the Shire -->
-  <path d="M0 70 Q24 54 52 66 T108 62 V108 H0 Z" fill="#7fb069"/>
-  <path d="M0 82 Q30 68 62 80 T108 76 V108 H0 Z" fill="#5c9450"/>
-  <path d="M0 94 Q36 84 70 92 T108 90 V108 H0 Z" fill="#3f7d3a"/>
+  <rect width="108" height="108" fill="#f3ead6"/>
+  <rect width="108" height="42" fill="#d08a1e"/>
+  <rect y="66" width="108" height="42" fill="#d08a1e"/>
+  <rect y="41.3" width="108" height="1.4" fill="#1f1b15"/>
+  <rect y="65.3" width="108" height="1.4" fill="#1f1b15"/>
 </svg>

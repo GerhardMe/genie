@@ -8,10 +8,10 @@ description: |
   Difficulty runs from Shire to Mordor, and second breakfast is always an option.
   Works fully offline.
 categories: [Other]
-color: "#a16207"
+color: "#d08a1e"
 icon: "Ta"
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
 icon_monochrome: icon/monochrome.png
 internet: false
-background: "#c9a26b"
+background: "#f3ead6"
