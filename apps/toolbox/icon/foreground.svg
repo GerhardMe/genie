@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-<g transform="translate(47 58) rotate(-12)"><rect x="-17" y="-17" width="34" height="34" rx="7" fill="#fff"/><g fill="#0f766e"><circle cx="-8" cy="-8" r="3.4"/><circle cx="8" cy="-8" r="3.4"/><circle cx="0" cy="0" r="3.4"/><circle cx="-8" cy="8" r="3.4"/><circle cx="8" cy="8" r="3.4"/></g></g>
-<g transform="translate(66 41)"><circle r="11" fill="#fde68a"/><path d="M0-6.5V0l4 3" stroke="#0f766e" stroke-width="2.6" fill="none" stroke-linecap="round"/></g>
+<g transform="translate(33 64) rotate(-42)"><path d="M-2-4.5H33Q43-4.5 46 2L41 4.5H-2Z" fill="#e5e7eb" stroke="#9ca3af" stroke-width="1"/></g>
+<g transform="translate(75 64) rotate(-138)"><path d="M-2-3.6H22L26-1.2V-0.4H23V1.2H26V3.6H-2Z" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1"/></g>
+<g transform="translate(75 64) rotate(-98)"><path d="M-2-2.6H26L28 0L26 2.6H-2Z" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1"/><path d="M6 0H24" stroke="#94a3b8" stroke-width="1" stroke-dasharray="1.5 1.5"/></g>
+<rect x="22" y="57" width="64" height="15" rx="7.5" fill="#d62828"/>
+<rect x="22" y="57" width="64" height="5" rx="2.5" fill="#fff" opacity=".18"/>
+<circle cx="33" cy="64.5" r="2.2" fill="#e5e7eb"/><circle cx="75" cy="64.5" r="2.2" fill="#e5e7eb"/>
 </svg>

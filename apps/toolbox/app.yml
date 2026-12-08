@@ -7,7 +7,7 @@ description: |
   Chess clock: presets from bullet to classical, increments, move counts, pause, and the
   screen stays on while a game runs. A game survives closing the app.
 categories: [Other]
-color: "#0f766e"
+color: "#1f2a37"
 icon: "Tb"
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
