@@ -535,8 +535,10 @@ function stepShark(dt, now) {
   if (!shark) return;
   const s = shark;
   if (!s.target && !s.flee && s.meals === 0 && now - s.born > 1500) {
-    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b);
+    // only bubbles that fit in its mouth: big (often-used) apps are too large to eat
+    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && b.r <= biteSize(s));
     if (prey.length) s.target = prey[Math.floor(Math.random() * prey.length)];
+    else s.meals = -1; // nothing small enough: it just swims through, hungry
   }
   let speed = 1.6, mouthWant = 0;
   if (s.target && (s.target.eaten || s.target === drag.b || !bubbles.includes(s.target))) s.target = null;
@@ -564,6 +566,8 @@ function stepShark(dt, now) {
     }
   }
 }
+
+function biteSize(s) { return s.L * 0.28; }   // largest bubble radius the shark can swallow
 
 function eat(b) {
   const s = shark;
