@@ -45,6 +45,12 @@
   .panel input { margin: 10px 18px 4px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
                  color: #fff; font-size: 15px; padding: 0 16px; outline: none; }
   .panel input::placeholder { color: rgba(224,247,255,.55); }
+  #drawer.panel { display: flex; visibility: hidden; transform: translate3d(0,100%,0); will-change: transform;
+    transition: transform .38s cubic-bezier(.22,.9,.24,1), visibility 0s linear .38s; }
+  #drawer.panel.open { visibility: visible; transform: none; transition: transform .38s cubic-bezier(.22,.9,.24,1), visibility 0s; }
+  #drawer.panel.dragging { visibility: visible; transition: none; }
+  #drawer .grabber { width: 40px; height: 4px; border-radius: 2px; background: rgba(224,247,255,.35); margin: 8px auto -4px; flex: none; }
+  #drawerGrid { overscroll-behavior: contain; }
   ul.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 6px; padding: 14px 12px 32px; }
   ul.grid li { flex-direction: column; gap: 6px; padding: 0; font-size: 12px; text-align: center; }
   ul.grid li img { width: 54px; height: 54px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(225,250,255,.6), 0 4px 10px rgba(0,0,0,.3); }
@@ -84,6 +90,7 @@
   <ul id="pickList"></ul>
 </div>
 <div class="panel" id="drawer">
+  <div class="grabber"></div>
   <header><h2>All apps<small id="drawerCount"></small></h2><button id="drawerDone">Done</button></header>
   <input id="drawerFilter" type="search" placeholder="Filter…" autocomplete="off">
   <ul class="grid" id="drawerGrid"></ul>
@@ -742,7 +749,17 @@ cv.addEventListener('pointerdown', e => {
   }, 550);
 });
 cv.addEventListener('pointermove', e => {
-  if (swipe && e.pointerId === swipe.id) { stir(e); return; }
+  if (swipe && e.pointerId === swipe.id) {
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (!swipe.pull && dy < -14 && -dy > Math.abs(dx) * 1.2) { swipe.pull = true; prepareDrawer(); drawer.classList.add('dragging'); }
+    if (swipe.pull) {
+      const now = performance.now();
+      swipe.vy = (e.clientY - swipe.ly) / Math.max(8, now - swipe.lt); swipe.ly = e.clientY; swipe.lt = now;
+      drawerAt(Math.max(0, H + dy));
+      return;
+    }
+    stir(e); return;
+  }
   if (!drag.b || e.pointerId !== drag.id) return;
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 10) drag.moved = true;
   drag.b.x = e.clientX; drag.b.y = e.clientY;
@@ -753,7 +770,7 @@ let swipe = null;
 cv.addEventListener('pointerup', e => {
   if (swipe && e.pointerId === swipe.id) {            // swipe up on the water: all apps
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, quick = performance.now() - swipe.t < 800;
-    if (dy < -70 && Math.abs(dx) < -dy && quick) openDrawer();                    // up: all apps
+    if (swipe.pull) settleDrawer(dy < -H * 0.28 || (swipe.vy || 0) < -0.35);     // up: all apps, follows the finger
     else if (dy > 90 && Math.abs(dx) < dy && quick) {                             // down: notifications
       if (!(G && G.expandNotifications && G.expandNotifications())) document.getElementById('find').click();
     } else if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy)) wave(Math.sign(dx), Math.min(1, Math.abs(dx) / W));
@@ -767,7 +784,7 @@ cv.addEventListener('pointerup', e => {
   b.vy = Math.max(-30, Math.min(30, (z.y - a.y) / dtm * 16.67));
   endDrag();
 });
-cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('pointercancel', () => { if (swipe && swipe.pull) settleDrawer(false); swipe = null; endDrag(); });
 function endDrag() { clearTimeout(drag.timer); drag.b = null; drag.id = null; }
 
 /** Dragging a finger through the water sweeps bubbles along and leaves a trail of fizz. */
@@ -838,6 +855,19 @@ input.onkeydown = e => {
   if (e.key === 'Escape') closeSearch();
 };
 function closeSearch() { bar.classList.remove('searching'); query = ''; input.value = ''; input.blur(); searchVisitors(); }
+// Android hides the keyboard on Back without telling the page, so watch the window grow back instead.
+let fullH = innerHeight, fullW = innerWidth, kbUp = false;
+window.addEventListener('resize', () => {
+  if (innerWidth !== fullW) { fullW = innerWidth; fullH = innerHeight; kbUp = false; return; }   // rotated
+  if (innerHeight > fullH) fullH = innerHeight;
+  const up = innerHeight < fullH * 0.82;
+  if (kbUp && !up && document.activeElement === input) closeSearch();
+  if (kbUp && !up && document.activeElement === filter) filter.blur();
+  kbUp = up;
+});
+input.addEventListener('blur', () => setTimeout(() => {
+  if (bar.classList.contains('searching') && document.activeElement !== input && !query) closeSearch();
+}, 150));
 
 const sheet = document.getElementById('sheet');
 document.getElementById('gear').onclick = () => sheet.classList.toggle('open');
@@ -900,14 +930,55 @@ document.getElementById('pickDone').onclick = () => picker.classList.remove('ope
 
 // ---- all apps (swipe up)
 const drawer = document.getElementById('drawer'), grid = document.getElementById('drawerGrid'), filter = document.getElementById('drawerFilter');
-function openDrawer() {
+function prepareDrawer() {
+  if (drawer.classList.contains('open')) return;
   closeSheet(); closeMenu(); closeSearch();
   filter.value = '';
   renderDrawer();
-  drawer.classList.add('open');
   grid.scrollTop = 0;
 }
-function closeDrawer() { drawer.classList.remove('open'); filter.blur(); }
+function openDrawer() { prepareDrawer(); settleDrawer(true); }
+function closeDrawer() { settleDrawer(false); filter.blur(); }
+/** While a finger drags the drawer: its top edge sits at y. */
+function drawerAt(y) { drawer.style.transform = `translate3d(0,${Math.max(0, y)}px,0)`; }
+/** Let go: glide open or closed from wherever the finger left it. */
+function settleDrawer(open) {
+  drawer.classList.toggle('open', open);
+  drawer.classList.remove('dragging');
+  drawer.style.transform = '';
+}
+// pull the drawer back down: from the header anywhere, from the grid when it's scrolled to the top
+let pull = null;
+drawer.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1 || !drawer.classList.contains('open')) { pull = null; return; }
+  const t = e.touches[0];
+  pull = { x: t.clientX, y: t.clientY, ly: t.clientY, lt: performance.now(), vy: 0, on: false,
+           fromTop: !grid.contains(e.target) || grid.scrollTop <= 0, input: e.target.tagName === 'INPUT' };
+}, { passive: true });
+drawer.addEventListener('touchmove', e => {
+  if (!pull) return;
+  const t = e.touches[0], dx = t.clientX - pull.x, dy = t.clientY - pull.y;
+  if (!pull.on) {
+    if (pull.fromTop && dy > 6 && dy > Math.abs(dx) && grid.scrollTop <= 0) { pull.on = true; drawer.classList.add('dragging'); filter.blur(); }
+    else if (Math.abs(dy) > 6 || Math.abs(dx) > 6) { pull = null; return; }   // a normal scroll
+    else return;
+  }
+  e.preventDefault();
+  const now = performance.now();
+  pull.vy = (t.clientY - pull.ly) / Math.max(8, now - pull.lt); pull.ly = t.clientY; pull.lt = now;
+  drawerAt(dy);
+}, { passive: false });
+function endPull(e) {
+  if (!pull) return;
+  if (pull.on) {
+    const dy = pull.ly - pull.y;
+    settleDrawer(!(dy > 110 || pull.vy > 0.45));
+    if (e && e.cancelable) e.preventDefault();   // no click on whatever was under the finger
+  }
+  pull = null;
+}
+drawer.addEventListener('touchend', endPull);
+drawer.addEventListener('touchcancel', endPull);
 function renderDrawer() {
   const q = filter.value.trim().toLowerCase();
   grid.innerHTML = '';
