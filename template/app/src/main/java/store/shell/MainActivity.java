@@ -10,6 +10,13 @@ import android.os.Bundle;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.content.ComponentName;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.Drawable;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebChromeClient;
@@ -23,7 +30,13 @@ import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Hosts the app's web content (assets/www) in a WebView.
@@ -82,7 +95,11 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 if (!HOST.equals(url.getHost())) return null;
-                return serveAsset(url.getPath());
+                String path = url.getPath();
+                if (BuildConfig.LAUNCHER && path != null && path.startsWith("/__icon/")) {
+                    return serveIcon(path.substring("/__icon/".length()).replace(".png", ""));
+                }
+                return serveAsset(path);
             }
 
             @Override
@@ -138,6 +155,70 @@ public class MainActivity extends Activity {
         return t != null ? t : "application/octet-stream";
     }
 
+    // ------------------------------------------------------------ launcher support
+
+    private final Map<String, byte[]> iconCache = new HashMap<>();
+
+    /** Icon of an installed app as PNG, full-bleed (adaptive icons unmasked) so the page can shape it. */
+    private WebResourceResponse serveIcon(String pkg) {
+        byte[] png;
+        synchronized (iconCache) {
+            png = iconCache.get(pkg);
+        }
+        if (png == null) {
+            try {
+                Drawable d = getPackageManager().getApplicationIcon(pkg);
+                int size = 192;
+                Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(bmp);
+                if (d instanceof AdaptiveIconDrawable) {
+                    AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
+                    int inset = size / 4; // layers are 108dp, the visible part 72dp
+                    for (Drawable layer : new Drawable[]{a.getBackground(), a.getForeground()}) {
+                        if (layer == null) continue;
+                        layer.setBounds(-inset, -inset, size + inset, size + inset);
+                        layer.draw(c);
+                    }
+                } else {
+                    d.setBounds(0, 0, size, size);
+                    d.draw(c);
+                }
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+                png = out.toByteArray();
+                synchronized (iconCache) {
+                    iconCache.put(pkg, png);
+                }
+            } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+                return notFound();
+            }
+        }
+        return new WebResourceResponse("image/png", null, new ByteArrayInputStream(png));
+    }
+
+    private void dispatch(String event) {
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('" + event + "'))", null);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+        dispatch("genie:resume");
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (web != null) web.onPause(); // stop animations and timers while not on screen
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        dispatch("genie:home"); // Home pressed while already home
+    }
+
     /**
      * Exposed to JavaScript as window.genie. Works offline: the newest version comes from
      * the store app's last sync, via its content provider.
@@ -185,6 +266,67 @@ public class MainActivity extends Activity {
             }
         }
 
+        // ---- launcher apps only (app.yml: launcher: true) ----
+
+        /** JSON array of launchable apps: [{pkg, activity, label}], excluding this one. */
+        @JavascriptInterface
+        public String listApps() {
+            JSONArray arr = new JSONArray();
+            if (!BuildConfig.LAUNCHER) return arr.toString();
+            PackageManager pm = getPackageManager();
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
+            for (ResolveInfo ri : found) {
+                if (getPackageName().equals(ri.activityInfo.packageName)) continue;
+                try {
+                    arr.put(new JSONObject()
+                            .put("pkg", ri.activityInfo.packageName)
+                            .put("activity", ri.activityInfo.name)
+                            .put("label", String.valueOf(ri.loadLabel(pm))));
+                } catch (org.json.JSONException ignored) {
+                }
+            }
+            synchronized (iconCache) {
+                iconCache.clear(); // icons may have changed with app updates
+            }
+            return arr.toString();
+        }
+
+        /** URL the page can use in <img src> for an app's icon. */
+        @JavascriptInterface
+        public String iconUrl(String pkg) {
+            return "/__icon/" + pkg + ".png";
+        }
+
+        @JavascriptInterface
+        public boolean launch(String pkg, String activity) {
+            if (!BuildConfig.LAUNCHER) return false;
+            try {
+                startActivity(new Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setComponent(new ComponentName(pkg, activity))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** Opens Android's App info page (uninstall, permissions, storage…). */
+        @JavascriptInterface
+        public void appInfo(String pkg) {
+            if (!BuildConfig.LAUNCHER) return;
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+
+        /** Opens the system's "choose default home app" settings. */
+        @JavascriptInterface
+        public void homeSettings() {
+            if (!BuildConfig.LAUNCHER) return;
+            startActivity(new Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+
         private PackageInfo self() {
             try {
                 return getPackageManager().getPackageInfo(getPackageName(), 0);
@@ -205,6 +347,8 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (web.canGoBack()) {
             web.goBack();
+        } else if (BuildConfig.LAUNCHER) {
+            dispatch("genie:back"); // a home screen never closes on Back
         } else {
             super.onBackPressed();
         }

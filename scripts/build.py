@@ -103,6 +103,7 @@ def load_apps() -> list[dict]:
         meta.setdefault("color", "#4f46e5")
         meta.setdefault("background", "#121212")
         meta.setdefault("internet", False)
+        meta.setdefault("launcher", False)
         meta.setdefault("icon", meta["name"][:1].upper())
         app_id = meta.get("id", "")
         if not ID_RE.match(app_id):
@@ -232,6 +233,24 @@ def android_string(s: str) -> str:
     return ("\\" + s) if s.startswith(("@", "?")) else s
 
 
+# A launcher (app.yml: launcher: true) can be the Home app and may list/open all installed apps.
+LAUNCHER_QUERIES = """
+                <intent>
+                    <action android:name="android.intent.action.MAIN" />
+                    <category android:name="android.intent.category.LAUNCHER" />
+                </intent>"""
+LAUNCHER_ATTRS = """
+                    android:launchMode="singleTask"
+                    android:stateNotNeeded="true"
+                    android:clearTaskOnLaunch="true\""""
+LAUNCHER_FILTER = """
+                    <intent-filter>
+                        <action android:name="android.intent.action.MAIN" />
+                        <category android:name="android.intent.category.HOME" />
+                        <category android:name="android.intent.category.DEFAULT" />
+                    </intent-filter>"""
+
+
 def prepare_input(meta: dict, store: dict) -> Image.Image:
     inp = TEMPLATE / "app" / "build-input"
     shutil.rmtree(inp, ignore_errors=True)
@@ -251,7 +270,7 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">PERMISSIONS
             <!-- Lets the app see the store app, for window.genie update checks. -->
             <queries>
-                <package android:name="STORE_ID" />
+                <package android:name="STORE_ID" />LAUNCHER_QUERIES
             </queries>
             <application
                 android:label="@string/app_name"
@@ -261,17 +280,20 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
                 android:supportsRtl="true">
                 <activity
                     android:name="store.shell.MainActivity"
-                    android:exported="true"
+                    android:exported="true"LAUNCHER_ATTRS
                     android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
                     android:windowSoftInputMode="adjustResize">
                     <intent-filter>
                         <action android:name="android.intent.action.MAIN" />
                         <category android:name="android.intent.category.LAUNCHER" />
-                    </intent-filter>
+                    </intent-filter>LAUNCHER_FILTER
                 </activity>
             </application>
         </manifest>
-        """).replace("PERMISSIONS", perm).replace("STORE_ID", store["id"]))
+        """).replace("PERMISSIONS", perm).replace("STORE_ID", store["id"])
+        .replace("LAUNCHER_QUERIES", LAUNCHER_QUERIES if meta["launcher"] else "")
+        .replace("LAUNCHER_ATTRS", LAUNCHER_ATTRS if meta["launcher"] else "")
+        .replace("LAUNCHER_FILTER", LAUNCHER_FILTER if meta["launcher"] else ""))
     shutil.copytree(meta["folder"] / "web", inp / "assets" / "www")
     return store_icon
 
@@ -281,7 +303,8 @@ def build_apk(meta: dict, store: dict) -> Path:
          f"-PappId={meta['id']}",
          f"-PversionCode={meta['versionCode']}",
          f"-PversionName={meta['versionName']}",
-         f"-PstoreId={store['id']}"])
+         f"-PstoreId={store['id']}",
+         f"-Plauncher={'true' if meta['launcher'] else 'false'}"])
     out = TEMPLATE / "app" / "build" / "outputs" / "apk" / "release"
     apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
     if not apks:

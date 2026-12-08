@@ -17,6 +17,7 @@ android {
         versionCode = prop("versionCode", "1").toInt()
         versionName = prop("versionName", "1.0")
         buildConfigField("String", "STORE_ID", "\"" + prop("storeId", "") + "\"")
+        buildConfigField("boolean", "LAUNCHER", prop("launcher", "false"))
     }
 
     buildFeatures { buildConfig = true }

@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Fishtank</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #03263f; font-family: system-ui, sans-serif; user-select: none; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .bar { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+  .round { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25);
+           background: rgba(255,255,255,.12); color: #e0f7ff; font-size: 20px; display: flex; align-items: center; justify-content: center;
+           backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #search { pointer-events: auto; flex: 1; display: none; height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.3);
+            background: rgba(2,30,50,.55); color: #fff; font-size: 16px; padding: 0 18px; outline: none; backdrop-filter: blur(6px); }
+  #search::placeholder { color: rgba(224,247,255,.6); }
+  .bar.searching #search { display: block; }
+  .bar.searching #gear { display: none; }
+  #sheet { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 8px; border-radius: 22px; background: rgba(2,30,50,.88);
+           border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+           transform: translateY(120%); transition: transform .25s ease; color: #e0f7ff; }
+  #sheet.open { transform: none; }
+  #sheet h2 { margin: 10px 14px 6px; font-size: 17px; }
+  #sheet button { display: block; width: 100%; text-align: left; padding: 14px; border: 0; border-radius: 14px; background: none; color: inherit; font-size: 15px; }
+  #sheet button:active { background: rgba(255,255,255,.08); }
+  #sheet small { display: block; opacity: .65; margin-top: 2px; }
+  #hint { position: fixed; left: 0; right: 0; bottom: 84px; text-align: center; color: rgba(224,247,255,.75); font-size: 13px;
+          transition: opacity 1s; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<canvas id="tank"></canvas>
+<div class="bar" id="bar">
+  <button class="round" id="find" aria-label="Search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+  <input id="search" type="search" placeholder="Find an app…" autocomplete="off" enterkeyhint="go">
+  <button class="round" id="gear" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+</div>
+<div id="hint"></div>
+<div id="sheet">
+  <h2>Fishtank</h2>
+  <button id="sHome">Make Fishtank my home screen<small>Choose Fishtank under "Home app"</small></button>
+  <button id="sLabels">Labels: on</button>
+  <button id="sShake">Shake the tank</button>
+  <button id="sReset">Reset bubble sizes<small>Sizes grow with how often you use an app</small></button>
+  <button id="sClose">Close</button>
+</div>
+<script>
+'use strict';
+const G = window.genie && window.genie.listApps ? window.genie : null;
+const cv = document.getElementById('tank');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, SAND = 0;
+let t = 0, last = performance.now();
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('ft-' + k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem('ft-' + k, JSON.stringify(v)); },
+};
+let showLabels = store.get('labels', true);
+
+// ------------------------------------------------------------------ apps & usage
+let bubbles = [];          // {pkg, activity, label, img, x, y, vx, vy, r, phase, sprite, alpha, pop}
+let usage = store.get('usage', {});
+(function decay() {        // usage fades slowly so sizes follow current habits
+  const lastDecay = store.get('decayed', Date.now());
+  const days = (Date.now() - lastDecay) / 864e5;
+  if (days >= 1) {
+    for (const k in usage) usage[k] *= Math.pow(0.97, days);
+    store.set('usage', usage); store.set('decayed', Date.now());
+  } else if (!localStorage.getItem('ft-decayed')) store.set('decayed', Date.now());
+})();
+
+function mockApps() {      // browser preview without the Android shell
+  const names = ['Camera','Phone','Messages','Vanadium','Gallery','Clock','Calculator','Contacts','Files','Settings',
+    'Genie','Dice','Tally','Maps','Music','Notes','Weather','Calendar','Signal','Auditor','Keep','Podcasts'];
+  return names.map((n, i) => ({ pkg: 'app.' + n.toLowerCase(), activity: 'Main', label: n }));
+}
+function mockIcon(label, i) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = `hsl(${(i * 47) % 360} 65% 50%)`; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#fff'; x.font = 'bold 64px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(label[0], 64, 68);
+  return c;
+}
+
+function loadApps() {
+  let list;
+  try { list = G ? JSON.parse(G.listApps()) : mockApps(); } catch { list = []; }
+  list.sort((a, b) => a.label.localeCompare(b.label));
+  const old = new Map(bubbles.map(b => [b.pkg + '/' + b.activity, b]));
+  const next = [];
+  list.forEach((a, i) => {
+    const key = a.pkg + '/' + a.activity;
+    let b = old.get(key);
+    if (!b) {                // new app: rise from the sand
+      b = { ...a, home: hash(a.pkg), x: W * (0.15 + 0.7 * Math.random()), y: SAND - 10, vx: (Math.random() - .5) * 2, vy: -6 - Math.random() * 3,
+            phase: Math.random() * 1000, alpha: 0, pop: 0, sprite: null, spriteR: 0, img: null };
+      if (G) {
+        const img = new Image();
+        img.onload = () => { b.img = img; b.sprite = null; };
+        img.onerror = () => { b.img = mockIcon(b.label, i); b.sprite = null; };
+        img.src = G.iconUrl(a.pkg) + '?v=' + Date.now();
+      } else b.img = mockIcon(a.label, i);
+    } else {
+      b.label = a.label;
+    }
+    next.push(b);
+  });
+  bubbles = next;
+  sizeBubbles();
+}
+
+function hash(s) {        // stable 0..1 per app, so each bubble keeps its own favourite depth
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+function sizeBubbles() {
+  const n = Math.max(bubbles.length, 1);
+  const area = W * (SAND - 70) * 0.42;                    // fill ~42% of the water with bubbles
+  const base = Math.max(22, Math.min(58, Math.sqrt(area / (n * Math.PI))));
+  const max = Math.max(1, ...bubbles.map(b => usage[b.pkg] || 0));
+  for (const b of bubbles) {
+    const u = Math.sqrt((usage[b.pkg] || 0) / max);        // 0..1
+    b.targetR = base * (0.82 + 0.5 * u);
+    b.rank = u;
+    if (!b.r) b.r = b.targetR;
+  }
+}
+
+// ------------------------------------------------------------------ scenery
+const fizz = Array.from({ length: 34 }, () => newFizz(true));
+function newFizz(anywhere) {
+  return { x: Math.random() * (W || 400), y: anywhere ? Math.random() * (H || 800) : (SAND || 700) + 5,
+           r: 0.8 + Math.random() * 2.2, s: 0.3 + Math.random() * 0.9, p: Math.random() * 6 };
+}
+const weeds = Array.from({ length: 9 }, (_, i) => ({ x: 0.04 + i * 0.12 + Math.random() * 0.05, h: 70 + Math.random() * 110,
+  p: Math.random() * 6, hue: 130 + Math.random() * 40 }));
+const fish = [
+  { x: 0.2, y: 0.55, dir: 1, speed: 0.55, size: 15, color: '#fb923c', fin: '#fdba74', p: 0 },
+  { x: 0.8, y: 0.3, dir: -1, speed: 0.4, size: 11, color: '#38bdf8', fin: '#bae6fd', p: 2 },
+  { x: 0.5, y: 0.75, dir: 1, speed: 0.3, size: 9, color: '#facc15', fin: '#fef08a', p: 4 },
+];
+let staticBg = null;
+const ripples = [];
+const sparks = [];
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  SAND = H - Math.max(46, H * 0.07);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  for (const p of fizz) if (p.x > W) p.x = Math.random() * W;
+  staticBg = renderStatic();
+  sizeBubbles();
+}
+
+function renderStatic() {
+  const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0e7490'); g.addColorStop(0.45, '#075985'); g.addColorStop(1, '#03263f');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  // sand with pebbles
+  const s = x.createLinearGradient(0, SAND - 8, 0, H);
+  s.addColorStop(0, '#c8a46a'); s.addColorStop(1, '#7c5a2e');
+  x.fillStyle = s;
+  x.beginPath(); x.moveTo(0, SAND + 6);
+  for (let i = 0; i <= 12; i++) x.quadraticCurveTo(W * (i - .5) / 12, SAND - 6 + (i % 2) * 10, W * i / 12, SAND + (i % 3) * 3);
+  x.lineTo(W, H); x.lineTo(0, H); x.closePath(); x.fill();
+  for (let i = 0; i < 70; i++) {
+    x.fillStyle = `rgba(${60 + Math.random() * 80},${50 + Math.random() * 50},${30 + Math.random() * 30},.55)`;
+    x.beginPath(); x.ellipse(Math.random() * W, SAND + 8 + Math.random() * (H - SAND - 8), 1 + Math.random() * 3.5, 1 + Math.random() * 2.2, 0, 0, 7); x.fill();
+  }
+  // glass edge vignette
+  const v = x.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.3, W / 2, H * 0.45, Math.max(W, H) * 0.8);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,10,25,.45)');
+  x.fillStyle = v; x.fillRect(0, 0, W, H);
+  return c;
+}
+
+/** Icon clipped into a glass bubble, rendered once per size. */
+function makeSprite(b) {
+  const r = b.r, pad = 4, size = Math.ceil((r + pad) * 2 * DPR);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  const cx = r + pad, cy = r + pad;
+  x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.clip();
+  x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(0, 0, cx * 2, cy * 2);
+  if (b.img) x.drawImage(b.img, cx - r, cy - r, r * 2, r * 2);
+  // glass: darker rim, bright highlight
+  const rim = x.createRadialGradient(cx, cy, r * 0.6, cx, cy, r);
+  rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(0.85, 'rgba(180,235,255,.12)'); rim.addColorStop(1, 'rgba(200,245,255,.55)');
+  x.fillStyle = rim; x.fillRect(0, 0, cx * 2, cy * 2);
+  x.restore();
+  x.strokeStyle = 'rgba(225,250,255,.85)'; x.lineWidth = 1.6;
+  x.beginPath(); x.arc(cx, cy, r - .5, 0, 7); x.stroke();
+  x.fillStyle = 'rgba(255,255,255,.75)';
+  x.beginPath(); x.ellipse(cx - r * .38, cy - r * .45, r * .26, r * .13, -0.6, 0, 7); x.fill();
+  x.fillStyle = 'rgba(255,255,255,.5)';
+  x.beginPath(); x.arc(cx + r * .45, cy + r * .42, r * .06, 0, 7); x.fill();
+  b.sprite = c; b.spriteR = r;
+}
+
+// ------------------------------------------------------------------ physics
+let tilt = { x: 0, y: 0 };
+window.addEventListener('deviceorientation', e => {
+  if (e.gamma == null) return;
+  tilt.x = Math.max(-1, Math.min(1, e.gamma / 35));
+  tilt.y = Math.max(-1, Math.min(1, (e.beta - 40) / 45));
+});
+
+let query = '';
+const matches = b => !query || b.label.toLowerCase().includes(query);
+
+function step(dt) {
+  const top = 64, bottom = SAND;
+  for (const b of bubbles) {
+    if (Math.abs(b.r - b.targetR) > 0.3) { b.r += (b.targetR - b.r) * 0.08 * dt; }
+    if (!b.sprite || Math.abs(b.spriteR - b.r) > 1) makeSprite(b);
+    b.alpha = Math.min(1, b.alpha + 0.04 * dt);
+    if (b === drag.b) continue;
+    // buoyancy: favourites float higher; search matches rise to the top
+    const want = query ? (matches(b) ? top + b.r + 20 : bottom - b.r - 10)
+                       : top + b.r + (0.05 + 0.9 * b.home) * (1 - 0.75 * b.rank) * (bottom - top - 2 * b.r - 18);
+    b.vy += (want - b.y) * 0.0006 * dt;
+    // lazy wander + tilt
+    b.vx += (Math.sin(t * 0.0007 + b.phase) * 0.018 + tilt.x * 0.06) * dt;
+    b.vy += (Math.cos(t * 0.0009 + b.phase * 1.3) * 0.014 + tilt.y * 0.04) * dt;
+    const damp = Math.pow(0.975, dt);
+    b.vx *= damp; b.vy *= damp;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+  }
+  // soft collisions
+  for (let i = 0; i < bubbles.length; i++) {
+    const a = bubbles[i];
+    for (let j = i + 1; j < bubbles.length; j++) {
+      const b = bubbles[j];
+      if (query && matches(a) !== matches(b)) continue; // search results rise through the crowd
+      const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r + (showLabels ? 14 : 6);
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= min * min || d2 === 0) continue;
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, push = (min - d) * 0.5;
+      const ma = a === drag.b ? 0 : 1, mb = b === drag.b ? 0 : 1, m = ma + mb || 1;
+      a.x -= nx * push * 2 * ma / m; a.y -= ny * push * 2 * ma / m;
+      b.x += nx * push * 2 * mb / m; b.y += ny * push * 2 * mb / m;
+      const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rel < 0) {
+        const imp = rel * 0.9;
+        a.vx += nx * imp * ma / m; a.vy += ny * imp * ma / m;
+        b.vx -= nx * imp * mb / m; b.vy -= ny * imp * mb / m;
+      }
+    }
+  }
+  // tank walls
+  for (const b of bubbles) {
+    if (b === drag.b) continue;
+    if (b.x < b.r + 4) { b.x = b.r + 4; b.vx = Math.abs(b.vx) * 0.5; }
+    if (b.x > W - b.r - 4) { b.x = W - b.r - 4; b.vx = -Math.abs(b.vx) * 0.5; }
+    if (b.y < top + b.r) { b.y = top + b.r; b.vy = Math.abs(b.vy) * 0.4; }
+    if (b.y > bottom - b.r - 2) { b.y = bottom - b.r - 2; b.vy = -Math.abs(b.vy) * 0.4; }
+  }
+}
+
+// ------------------------------------------------------------------ drawing
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.drawImage(staticBg, 0, 0, W, H);
+
+  // light rays from the surface
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 5; i++) {
+    const x0 = W * (0.1 + i * 0.22) + Math.sin(t * 0.0003 + i) * 30;
+    const a = 0.035 + 0.025 * Math.sin(t * 0.0006 + i * 2);
+    const g = ctx.createLinearGradient(0, 0, 0, SAND);
+    g.addColorStop(0, `rgba(180,240,255,${a * 2})`); g.addColorStop(1, 'rgba(180,240,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0 + 50, 0); ctx.lineTo(x0 + 50 + W * .28, SAND); ctx.lineTo(x0 + W * .12, SAND); ctx.fill();
+  }
+  ctx.restore();
+
+  // water surface
+  ctx.fillStyle = 'rgba(200,245,255,.10)';
+  ctx.beginPath(); ctx.moveTo(0, 0);
+  for (let x = 0; x <= W; x += 12) ctx.lineTo(x, 8 + Math.sin(x * 0.03 + t * 0.002) * 3 + Math.sin(x * 0.011 - t * 0.0013) * 3);
+  ctx.lineTo(W, 0); ctx.fill();
+
+  // seaweed
+  for (const w of weeds) {
+    const bx = w.x * W;
+    ctx.strokeStyle = `hsl(${w.hue} 55% 32%)`; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(bx, SAND + 8);
+    const sway = Math.sin(t * 0.0012 + w.p) * 16 + tilt.x * 10;
+    ctx.bezierCurveTo(bx + sway * .3, SAND - w.h * .35, bx - sway * .6, SAND - w.h * .7, bx + sway, SAND - w.h);
+    ctx.stroke();
+    ctx.strokeStyle = `hsl(${w.hue} 60% 42%)`; ctx.lineWidth = 3; ctx.stroke();
+  }
+
+  // fish
+  for (const f of fish) drawFish(f);
+
+  // fizz
+  ctx.fillStyle = 'rgba(220,250,255,.35)';
+  for (const p of fizz) { ctx.beginPath(); ctx.arc(p.x + Math.sin(t * 0.003 + p.p) * 2, p.y, p.r, 0, 7); ctx.fill(); }
+
+  // ripples
+  for (const r of ripples) {
+    ctx.strokeStyle = `rgba(220,250,255,${r.a})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke();
+  }
+
+  // app bubbles
+  ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const b of bubbles) {
+    if (!b.sprite) continue;
+    const dim = matches(b) ? 1 : 0.22;
+    let s = 1 + Math.sin(t * 0.002 + b.phase) * 0.015, a = b.alpha * dim;
+    if (b.pop) { const k = Math.min(1, (performance.now() - b.pop) / 220); s *= 1 + k * 0.4; a *= 1 - k; }
+    if (b === drag.b) s *= 1.08;
+    const size = (b.r + 4) * 2 * s;
+    ctx.globalAlpha = a;
+    ctx.drawImage(b.sprite, b.x - size / 2, b.y - size / 2, size, size);
+  }
+  if (showLabels) {         // second pass so no bubble covers a label
+    for (const b of bubbles) {
+      if (!b.sprite || b.pop || b.r < 20) continue;
+      const y = b.y + b.r + 4, text = fit(b.label, b.r * 2 + 24);
+      ctx.globalAlpha = b.alpha * (matches(b) ? 1 : 0.22);
+      ctx.fillStyle = 'rgba(0,20,35,.6)'; ctx.fillText(text, b.x + 1, y + 1);
+      ctx.fillStyle = '#eafcff'; ctx.fillText(text, b.x, y);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // pop sparks
+  for (const p of sparks) {
+    ctx.fillStyle = `rgba(230,252,255,${p.a})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+  }
+}
+
+const fitCache = new Map();
+function fit(text, width) {
+  const key = text + '|' + Math.round(width);
+  if (fitCache.has(key)) return fitCache.get(key);
+  let s = text;
+  while (s.length > 1 && ctx.measureText(s).width > width) s = s.slice(0, -1);
+  if (s !== text) s = s.slice(0, -1) + '…';
+  fitCache.set(key, s);
+  return s;
+}
+
+function drawFish(f) {
+  const x = f.x * W, y = f.y * H + Math.sin(t * 0.0015 + f.p) * 10, s = f.size;
+  const wag = Math.sin(t * 0.012 + f.p) * 0.35;
+  ctx.save(); ctx.translate(x, y); ctx.scale(f.dir, 1);
+  ctx.fillStyle = f.fin;
+  ctx.beginPath(); ctx.moveTo(-s * .8, 0); ctx.lineTo(-s * 1.7, -s * .65 + wag * s); ctx.lineTo(-s * 1.55, wag * s * .3); ctx.lineTo(-s * 1.7, s * .65 + wag * s); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = f.color;
+  ctx.beginPath(); ctx.ellipse(0, 0, s, s * .58, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = f.fin;
+  ctx.beginPath(); ctx.moveTo(-s * .1, -s * .5); ctx.quadraticCurveTo(s * .1, -s * 1.05, s * .45, -s * .45); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s * .52, -s * .12, s * .18, 0, 7); ctx.fill();
+  ctx.fillStyle = '#0b1b2b'; ctx.beginPath(); ctx.arc(s * .57, -s * .12, s * .09, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+function animateScenery(dt) {
+  for (const p of fizz) {
+    p.y -= p.s * dt;
+    if (p.y < 6) Object.assign(p, newFizz(false));
+  }
+  for (const f of fish) {
+    f.x += f.dir * f.speed * 0.0012 * dt;
+    if (f.x > 1.08) { f.dir = -1; f.y = 0.2 + Math.random() * 0.55; }
+    if (f.x < -0.08) { f.dir = 1; f.y = 0.2 + Math.random() * 0.55; }
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i]; r.r += 2.2 * dt; r.a -= 0.018 * dt;
+    if (r.a <= 0) ripples.splice(i, 1);
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 0.05 * dt; p.a -= 0.03 * dt;
+    if (p.a <= 0) sparks.splice(i, 1);
+  }
+}
+
+let running = true;
+function frame(now) {
+  const dt = Math.min(3, (now - last) / 16.67);
+  last = now; t = now;
+  animateScenery(dt);
+  step(dt);
+  draw();
+  if (running) requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------------ touch
+const drag = { b: null, id: null, sx: 0, sy: 0, st: 0, moved: false, hist: [], timer: null };
+
+function hit(x, y) {
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    if ((x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 6) ** 2) return b;
+  }
+  return null;
+}
+
+cv.addEventListener('pointerdown', e => {
+  closeSheet();
+  const b = hit(e.clientX, e.clientY);
+  if (!b) { splash(e.clientX, e.clientY); return; }
+  cv.setPointerCapture(e.pointerId);
+  Object.assign(drag, { b, id: e.pointerId, sx: e.clientX, sy: e.clientY, st: performance.now(), moved: false,
+                        hist: [{ x: e.clientX, y: e.clientY, t: performance.now() }] });
+  b.vx = b.vy = 0;
+  drag.timer = setTimeout(() => {               // long press: App info
+    if (drag.b === b && !drag.moved) {
+      navigator.vibrate && navigator.vibrate(20);
+      const target = b; endDrag();
+      if (G) G.appInfo(target.pkg); else hintText('App info for ' + target.label);
+    }
+  }, 550);
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag.b || e.pointerId !== drag.id) return;
+  if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 10) drag.moved = true;
+  drag.b.x = e.clientX; drag.b.y = e.clientY;
+  drag.hist.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+  if (drag.hist.length > 6) drag.hist.shift();
+});
+cv.addEventListener('pointerup', e => {
+  if (!drag.b || e.pointerId !== drag.id) return;
+  const b = drag.b;
+  if (!drag.moved && performance.now() - drag.st < 450) { endDrag(); launch(b); return; }
+  const h = drag.hist, a = h[0], z = h[h.length - 1], dtm = Math.max(16, z.t - a.t);
+  b.vx = Math.max(-30, Math.min(30, (z.x - a.x) / dtm * 16.67));
+  b.vy = Math.max(-30, Math.min(30, (z.y - a.y) / dtm * 16.67));
+  endDrag();
+});
+cv.addEventListener('pointercancel', endDrag);
+function endDrag() { clearTimeout(drag.timer); drag.b = null; drag.id = null; }
+
+function splash(x, y) {
+  ripples.push({ x, y, r: 4, a: 0.7 });
+  for (const b of bubbles) {
+    const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
+    if (d < 160 && d > 0) { const f = (160 - d) / 160 * 7; b.vx += dx / d * f; b.vy += dy / d * f; }
+  }
+}
+
+function launch(b) {
+  if (b.pop) return;
+  b.pop = performance.now();
+  for (let i = 0; i < 12; i++) {
+    const a = Math.random() * 7;
+    sparks.push({ x: b.x + Math.cos(a) * b.r, y: b.y + Math.sin(a) * b.r, vx: Math.cos(a) * 2.2, vy: Math.sin(a) * 2.2, r: 1.5 + Math.random() * 2.5, a: 0.9 });
+  }
+  navigator.vibrate && navigator.vibrate(12);
+  usage[b.pkg] = (usage[b.pkg] || 0) + 1; store.set('usage', usage);
+  setTimeout(() => {
+    if (G) G.launch(b.pkg, b.activity); else hintText('Opening ' + b.label);
+    closeSearch();
+    setTimeout(() => { b.pop = 0; b.alpha = 0; sizeBubbles(); }, 400);
+  }, 170);
+}
+
+// ------------------------------------------------------------------ search & settings
+const bar = document.getElementById('bar'), input = document.getElementById('search');
+document.getElementById('find').onclick = () => {
+  if (bar.classList.contains('searching')) { closeSearch(); return; }
+  bar.classList.add('searching'); input.value = ''; query = ''; input.focus();
+};
+input.oninput = () => { query = input.value.trim().toLowerCase(); };
+input.onkeydown = e => {
+  if (e.key === 'Enter') { const m = bubbles.filter(matches); if (m.length) launch(m[0]); }
+  if (e.key === 'Escape') closeSearch();
+};
+function closeSearch() { bar.classList.remove('searching'); query = ''; input.value = ''; input.blur(); }
+
+const sheet = document.getElementById('sheet');
+document.getElementById('gear').onclick = () => sheet.classList.toggle('open');
+function closeSheet() { sheet.classList.remove('open'); }
+document.getElementById('sClose').onclick = closeSheet;
+document.getElementById('sHome').onclick = () => { closeSheet(); if (G) G.homeSettings(); else hintText('Opens Android\'s Home app setting'); };
+const lbl = document.getElementById('sLabels');
+const setLbl = () => lbl.textContent = 'Labels: ' + (showLabels ? 'on' : 'off');
+setLbl();
+lbl.onclick = () => { showLabels = !showLabels; store.set('labels', showLabels); setLbl(); };
+document.getElementById('sShake').onclick = () => { closeSheet(); shake(); };
+document.getElementById('sReset').onclick = () => { usage = {}; store.set('usage', usage); sizeBubbles(); closeSheet(); };
+function shake() { for (const b of bubbles) { b.vx += (Math.random() - .5) * 26; b.vy += (Math.random() - .5) * 26; } }
+
+let hintTimer;
+const hint = document.getElementById('hint');
+function hintText(s) { hint.textContent = s; hint.style.opacity = 1; clearTimeout(hintTimer); hintTimer = setTimeout(() => hint.style.opacity = 0, 2200); }
+
+// ------------------------------------------------------------------ lifecycle
+window.addEventListener('resize', resize);
+window.addEventListener('genie:resume', () => { loadApps(); for (const b of bubbles) b.pop = 0; });
+window.addEventListener('genie:home', () => { closeSearch(); closeSheet(); shake(); });
+window.addEventListener('genie:back', () => { closeSearch(); closeSheet(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) running = false;
+  else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); loadApps(); }
+});
+
+resize();
+loadApps();
+for (const b of bubbles) { b.y = 80 + Math.random() * (SAND - 160); b.vy = 0; } // first start: spread out
+if (!store.get('welcomed', false)) { hintText('Tap a bubble to open · drag to move · hold for App info'); store.set('welcomed', true); }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

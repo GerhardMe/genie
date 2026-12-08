@@ -1,0 +1,13 @@
+id: io.github.gerhardme.fishtank
+name: Fishtank
+summary: A home screen where your apps float as bubbles in an aquarium
+description: |
+  A launcher (home screen) that shows every app as a bubble drifting in a fish tank.
+  Tap a bubble to open the app, drag and fling bubbles around, long-press for App info.
+  Apps you use often grow bigger and float higher. Tilt the phone and the bubbles drift.
+  To use it as your home screen: open it, tap the gear, and choose Fishtank as Home app.
+categories: [Theming]
+color: "#0369a1"
+icon: "Fi"
+launcher: true
+background: "#03263f"

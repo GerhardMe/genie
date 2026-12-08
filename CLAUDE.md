@@ -23,6 +23,7 @@ The typical request is "make me an app that…".
    # icon_foreground: icon/foreground.png   # optional layered icon (432px PNGs, art in the central 66%)
    # icon_background: icon/background.png   # e.g. drawn as SVG and rendered with Playwright
    internet: false          # true adds the INTERNET permission; keep false unless the app needs the network
+   launcher: false          # true: can be the Home app and may list/open all apps (see apps/fishtank)
    background: "#121212"    # optional: color shown before the page paints
    ```
 3. Write the app in `apps/<slug>/web/` with `index.html` as the entry point. Rules:
@@ -38,6 +39,10 @@ The typical request is "make me an app that…".
      `openInStore()`. Works offline: "latest" is from the store app's last sync. If the owner wants an
      app to tell them about updates, show an in-app banner that calls `genie.openInStore()`
      (see `apps/tally`). Apps that need fresh *data* should fetch it themselves (`internet: true`).
+   - Launcher apps (`launcher: true`) also get `genie.listApps()` (JSON `[{pkg, activity, label}]`),
+     `genie.iconUrl(pkg)` (for `<img src>`), `genie.launch(pkg, activity)`, `genie.appInfo(pkg)`,
+     `genie.homeSettings()`, and window events `genie:resume` (reload the app list), `genie:home`
+     (Home pressed while home) and `genie:back` (Back never closes a home screen).
 4. Check it: render `web/index.html` with Playwright at ~412x860 in light and dark, click through the main
    flow, look at the screenshot, and fix any console errors.
 5. Commit and push to `main`. The workflow `.github/workflows/publish.yml` builds and deploys
