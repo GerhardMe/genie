@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{STORE_NAME}}</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --text: #16181d; --muted: #5d6470; --accent: #0f766e; --border: #e3e6ea; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f1114; --card: #1a1d22; --text: #eceef1; --muted: #9aa2ad; --accent: #2dd4bf; --border: #2a2e35; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+  header img { width: 64px; height: 64px; border-radius: 16px; }
+  h1 { margin: 0; font-size: 28px; }
+  h2 { font-size: 18px; margin: 32px 0 12px; }
+  h3 { margin: 0; font-size: 16px; }
+  p { margin: 4px 0; }
+  .muted, small { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+  .btn { display: block; text-align: center; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; padding: 14px; border-radius: 12px; margin: 12px 0 8px; }
+  @media (prefers-color-scheme: dark) { .btn { color: #042f2e; } }
+  ol { padding-left: 20px; margin: 0; } ol li { margin: 6px 0; }
+  .qr { background: #fff; padding: 8px; border-radius: 12px; width: 200px; margin: 12px auto 0; }
+  .qr svg { width: 100%; height: auto; display: block; }
+  code { font-size: 12px; word-break: break-all; }
+  ul.apps { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .app { display: flex; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; }
+  .app img { border-radius: 14px; flex: none; }
+  details { margin-top: 12px; } summary { cursor: pointer; color: var(--muted); }
+  footer { margin-top: 40px; font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.png" alt="">
+    <div>
+      <h1>{{STORE_NAME}}</h1>
+      <p class="muted">{{STORE_DESCRIPTION}}</p>
+    </div>
+  </header>
+
+  <h2>Install on your phone</h2>
+  <div class="card">
+    <ol>
+      <li>Install an F-Droid client: <a href="https://f-droid.org/packages/com.looker.droidify/">Droid-ify</a> (recommended) or <a href="https://f-droid.org/">F-Droid</a>.</li>
+      <li>On the phone, tap the button below and choose that app to add this store.</li>
+      <li>Pull down to refresh whenever a new app has been published.</li>
+    </ol>
+    <a class="btn" href="{{DEEP_LINK}}">Add {{STORE_NAME}} to my store app</a>
+    <details>
+      <summary>Add it by hand or scan from another screen</summary>
+      <p>Repository address:</p>
+      <p><code>{{REPO_LINK}}</code></p>
+      <p>Signing key fingerprint (SHA-256):</p>
+      <p><code>{{FINGERPRINT}}</code></p>
+      <div class="qr">{{QR_SVG}}</div>
+    </details>
+  </div>
+
+  <h2>Apps ({{APP_COUNT}})</h2>
+  <ul class="apps">
+{{APP_LIST}}
+  </ul>
+
+  <footer class="muted">
+    Updated {{UPDATED}} · <a href="{{SOURCE_URL}}">Source</a>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,4 @@
+pyyaml>=6
+pillow>=10.1
+qrcode>=7.4
+fdroidserver>=2.3

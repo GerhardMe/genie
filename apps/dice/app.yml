@@ -1,0 +1,9 @@
+id: io.github.gerhardme.dice
+name: Dice
+summary: Roll any number of dice with a tap
+description: |
+  Pick how many dice and how many sides (d4 to d100), then tap to roll.
+  Keeps a short history of your rolls. Works fully offline.
+categories: [Games]
+color: "#b91c1c"
+icon: "d6"

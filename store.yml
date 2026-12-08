@@ -1,0 +1,8 @@
+# Everything that makes this store *yours*. Fork the repo, edit this file, done.
+name: Genie
+description: Wish for an app and it appears. A personal app store for GrapheneOS.
+author: GerhardMe
+license: MIT          # default license for apps that don't set their own
+color: "#0f766e"      # store icon color
+icon: G               # 1-2 characters drawn on the store icon (or put an icon.png in the repo root)
+# site_url: https://example.com/   # only needed for a custom domain

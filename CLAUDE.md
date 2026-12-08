@@ -1,0 +1,49 @@
+# Working on this store
+
+This repo is a personal, F-Droid-compatible app store. Every app in `apps/` is built into a
+signed APK by GitHub Actions and published to GitHub Pages; the owner's phone (GrapheneOS)
+sees it in Droid-ify/F-Droid after a refresh. The typical request is "make me an app that…".
+
+## Adding an app (the usual task)
+
+1. Pick a short folder name: `apps/<slug>/` (lowercase, dashes).
+2. Write `apps/<slug>/app.yml`:
+   ```yaml
+   id: io.github.<owner>.<slug_with_underscores>   # Android package name. NEVER change it once published.
+   name: Display Name
+   summary: One line, max 80 chars
+   description: |
+     A few sentences for the store listing.
+   categories: [Games]      # e.g. Games, Office, Multimedia, Navigation, Science & Education, Internet, Other
+   color: "#hex"            # icon background
+   icon: "Ab"               # 1-2 ASCII characters drawn on the icon (no emoji). Or add apps/<slug>/icon.png (512px)
+   internet: false          # true adds the INTERNET permission; keep false unless the app needs the network
+   background: "#121212"    # optional: color shown before the page paints
+   ```
+3. Write the app in `apps/<slug>/web/` with `index.html` as the entry point. Rules:
+   - Plain HTML/CSS/JS, fully self-contained: **no CDNs or remote fonts** (offline apps have no network).
+     If a library is essential, vendor the file into `web/`.
+   - Mobile-first, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`,
+     touch-friendly (44px+ targets), supports light and dark via `prefers-color-scheme`.
+   - Persist state with `localStorage` / IndexedDB (they survive app restarts and updates).
+   - The page is served from `https://appassets.androidplatform.net/`; relative URLs and ES modules work.
+     Links to other hosts open in the system browser. `alert/confirm/prompt` work but prefer in-page UI.
+4. Check it: render `web/index.html` with Playwright at ~412x860 in light and dark, click through the main
+   flow, look at the screenshot, and fix any console errors.
+5. Commit and push to `main`. The workflow `.github/workflows/publish.yml` builds and deploys
+   (about 3–5 minutes). Watch it with
+   `gh api repos/<owner>/<repo>/actions/runs?per_page=1` and, if it fails, read the job log, fix and push again.
+   A broken app is reported in the run summary but does not block the other apps.
+6. Tell the owner the app is live and to pull-to-refresh in their store app.
+
+## Updating an app
+Edit its files and push. The version is the time of the last commit touching the app (or `template/`),
+so every change automatically becomes an update on the phone. Never change `id`.
+
+## Layout
+- `store.yml`: store name/description/author/colors.
+- `template/`: the one Android project (Java, WebView shell, no dependencies) that wraps each web app.
+  Changing it rebuilds and updates *every* app.
+- `scripts/build.py`: builds all apps, runs `fdroid update`, renders `site/index.html` into `_site/`.
+  `SKIP_ANDROID=1 python scripts/build.py` previews the site without an Android SDK.
+- Signing: secrets `KEYSTORE_BASE64` (base64 PKCS12, alias `store`) and `KEYSTORE_PASSWORD`. Never commit keys.

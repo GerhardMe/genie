@@ -1,0 +1,7 @@
+/build/
+/_site/
+*.p12
+*.jks
+*.keystore
+__pycache__/
+/.signing/
