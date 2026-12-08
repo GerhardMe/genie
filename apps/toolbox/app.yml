@@ -1,0 +1,16 @@
+id: io.github.gerhardme.toolbox
+name: Toolbox
+summary: Handy offline tools. Dice and a chess clock, with more to come.
+description: |
+  Small tools that work without internet.
+  Dice: d4 to d100, up to 12 at once, shake to roll, tap a die to keep it, and a history of rolls.
+  Chess clock: presets from bullet to classical, increments, move counts, pause, and the
+  screen stays on while a game runs. A game survives closing the app.
+categories: [Other]
+color: "#0f766e"
+icon: "Tb"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+internet: false
+background: "#f4f3ef"

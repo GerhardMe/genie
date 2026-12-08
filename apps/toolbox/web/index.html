@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Toolbox</title>
+<style>
+  :root {
+    --bg: #f4f3ef; --card: #ffffff; --ink: #1d1d1b; --muted: #6f6d66; --line: #e2e0d9;
+    --accent: #0f766e; --accent-ink: #ffffff; --die: #ffffff; --pip: #1d1d1b; --kept: #fde68a;
+    --clock: #e9e7e1; --clock-on: #0f766e; --clock-on-ink: #fff; --flag: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141513; --card: #1f201d; --ink: #eceae4; --muted: #9b998f; --line: #31322e;
+      --accent: #2dd4bf; --accent-ink: #062b27; --die: #2a2b27; --pip: #eceae4; --kept: #7c5e10;
+      --clock: #23241f; --clock-on: #14b8a6; --clock-on-ink: #042f2b;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .app { height: 100%; display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; position: relative; }
+  .tool { position: absolute; inset: 0; display: none; flex-direction: column; padding-top: env(safe-area-inset-top); }
+  .tool.on { display: flex; }
+  nav { display: flex; border-top: 1px solid var(--line); background: var(--card); padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; border: 0; background: none; padding: 10px 0 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 13px; color: var(--muted); }
+  nav button svg { width: 26px; height: 26px; }
+  nav button.on { color: var(--accent); font-weight: 600; }
+  body.clock-running nav { display: none; }
+
+  /* ---------------------------------------------------------------- dice */
+  .bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 14px 6px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; min-width: 50px; height: 40px; padding: 0 12px; font-weight: 600; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .count { display: flex; align-items: center; gap: 2px; margin-left: auto; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+  .count button { width: 44px; height: 40px; border: 0; background: none; font-size: 22px; }
+  .count b { min-width: 74px; text-align: center; font-variant-numeric: tabular-nums; }
+  .title { font-weight: 700; font-size: 20px; }
+  .table { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 14px; padding: 10px 18px; touch-action: manipulation; }
+  .die { --s: 84px; width: var(--s); height: var(--s); border-radius: 18%; background: var(--die); box-shadow: 0 1px 0 var(--line), 0 4px 14px rgba(0,0,0,.10); display: grid; place-items: center; position: relative; transition: transform .12s; border: 0; padding: 0; }
+  .die.kept { background: var(--kept); }
+  .die.kept::after { content: 'kept'; position: absolute; bottom: -18px; font-size: 11px; color: var(--muted); }
+  .die.roll { animation: tumble .5s ease-out; }
+  @keyframes tumble { 0% { transform: rotate(-25deg) scale(.85); } 40% { transform: rotate(18deg) scale(1.06); } 70% { transform: rotate(-6deg); } 100% { transform: none; } }
+  .die .num { font-size: calc(var(--s) * .42); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .die .kind { position: absolute; top: 6%; right: 9%; font-size: 10px; color: var(--muted); font-weight: 600; }
+  .pips { position: absolute; inset: 14%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+  .pips i { width: 62%; aspect-ratio: 1; border-radius: 50%; background: var(--pip); place-self: center; visibility: hidden; }
+  .pips i.p { visibility: visible; }
+  .result { text-align: center; padding: 4px 16px 0; min-height: 70px; }
+  .result .total { font-size: 44px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .result .sum { color: var(--muted); font-size: 14px; }
+  .rollbtn { margin: 10px 16px 6px; height: 58px; border: 0; border-radius: 16px; background: var(--accent); color: var(--accent-ink); font-size: 19px; font-weight: 700; }
+  .hint { text-align: center; color: var(--muted); font-size: 12px; padding-bottom: 8px; }
+  .history { display: flex; gap: 6px; overflow-x: auto; padding: 0 14px 10px; scrollbar-width: none; min-height: 34px; }
+  .history span { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .history span b { color: var(--ink); }
+
+  /* ---------------------------------------------------------------- chess clock */
+  #clock { padding: 0; }
+  .side { flex: 1; border: 0; margin: 8px; border-radius: 22px; background: var(--clock); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; touch-action: manipulation; }
+  .side.top { transform: rotate(180deg); margin-top: calc(8px + env(safe-area-inset-top)); }
+  .side.on { background: var(--clock-on); color: var(--clock-on-ink); }
+  .side.flag { background: var(--flag); color: #fff; }
+  .side .time { font-size: min(24vw, 15vh); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1; }
+  .side .meta { position: absolute; bottom: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between; font-size: 14px; opacity: .75; }
+  .mid { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 0 12px; }
+  .mid button { height: 48px; min-width: 56px; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 0 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .mid button svg { width: 22px; height: 22px; }
+  .mid .tc { flex: 1; max-width: 190px; }
+  /* time-control sheet */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; z-index: 10; }
+  .sheet { width: 100%; background: var(--card); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .sheet h2 { margin: 0 0 12px; font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .grid button { height: 54px; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+  .grid button small { font-weight: 500; color: var(--muted); font-size: 11px; }
+  .grid button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .custom { display: flex; gap: 10px; margin-top: 14px; align-items: center; }
+  .custom label { flex: 1; font-size: 13px; color: var(--muted); }
+  .custom input { display: block; width: 100%; margin-top: 4px; height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 18px; padding: 0 12px; }
+  .custom button { height: 46px; align-self: flex-end; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 0 18px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <main>
+    <!-- ============================================================ dice -->
+    <section class="tool" id="dice">
+      <div class="bar"><span class="title">Dice</span>
+        <div class="count"><button id="less" aria-label="Fewer dice">−</button><b id="countLabel"></b><button id="more" aria-label="More dice">+</button></div>
+      </div>
+      <div class="chips" id="kinds"></div>
+      <div class="table" id="table"></div>
+      <div class="result"><div class="total" id="total"></div><div class="sum" id="sum"></div></div>
+      <button class="rollbtn" id="roll">Roll</button>
+      <div class="hint" id="hint">Or shake the phone · Tap a die to keep it</div>
+      <div class="history" id="history"></div>
+    </section>
+
+    <!-- ============================================================ chess clock -->
+    <section class="tool" id="clock">
+      <button class="side top" id="sideB"><span class="time" id="timeB"></span><span class="meta"><span id="movesB"></span><span id="incB"></span></span></button>
+      <div class="mid">
+        <button id="reset" aria-label="Reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+        <button class="tc" id="tcBtn"></button>
+        <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+      </div>
+      <button class="side" id="sideA"><span class="time" id="timeA"></span><span class="meta"><span id="movesA"></span><span id="incA"></span></span></button>
+    </section>
+  </main>
+  <nav id="nav">
+    <button data-tool="dice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>Dice</button>
+    <button data-tool="clock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></svg>Chess clock</button>
+  </nav>
+</div>
+
+<div class="scrim" id="tcSheet" hidden>
+  <div class="sheet">
+    <h2>Time control</h2>
+    <div class="grid" id="presets"></div>
+    <div class="custom">
+      <label>Minutes<input id="cMin" type="number" inputmode="decimal" min="0.5" max="600" step="0.5"></label>
+      <label>Increment (s)<input id="cInc" type="number" inputmode="numeric" min="0" max="600"></label>
+      <button id="cSet">Set</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const store = {
+  get: (k, d) => { try { const v = JSON.parse(localStorage.getItem('tb-' + k)); return v ?? d; } catch (e) { return d; } },
+  set: (k, v) => localStorage.setItem('tb-' + k, JSON.stringify(v)),
+};
+const buzz = ms => navigator.vibrate && navigator.vibrate(ms);
+const awake = on => { if (window.genie && genie.keepScreenOn) genie.keepScreenOn(on); };
+
+// ---------------------------------------------------------------- tabs
+function openTool(name) {
+  for (const s of document.querySelectorAll('.tool')) s.classList.toggle('on', s.id === name);
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tool === name);
+  store.set('tool', name);
+}
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => openTool(b.dataset.tool);
+openTool(store.get('tool', 'dice'));
+
+// ---------------------------------------------------------------- dice
+const KINDS = [4, 6, 8, 10, 12, 20, 100];
+const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+let kind = store.get('kind', 6), count = store.get('count', 2), dice = [], history = store.get('history', []);
+const rand = n => { const a = new Uint32Array(1); const lim = Math.floor(2 ** 32 / n) * n; do crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % n + 1; };
+
+$('kinds').innerHTML = KINDS.map(k => `<button class="chip" data-k="${k}">d${k}</button>`).join('');
+for (const c of $('kinds').children) c.onclick = () => { kind = +c.dataset.k; store.set('kind', kind); reset(); };
+$('less').onclick = () => { if (count > 1) { count--; store.set('count', count); reset(); } };
+$('more').onclick = () => { if (count < 12) { count++; store.set('count', count); reset(); } };
+
+function reset() {
+  dice = Array.from({ length: count }, () => ({ v: null, kept: false }));
+  for (const c of $('kinds').children) c.classList.toggle('on', +c.dataset.k === kind);
+  $('countLabel').textContent = count + (count === 1 ? ' die' : ' dice');
+  drawDice(); $('total').textContent = ''; $('sum').textContent = '';
+}
+function faceHTML(d) {
+  if (kind === 6 && d.v) return `<span class="pips">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[d.v].includes(i) ? 'p' : ''}"></i>`).join('')}</span>`;
+  return `<span class="num">${d.v ?? '–'}</span>${kind === 6 ? '' : `<span class="kind">d${kind}</span>`}`;
+}
+function drawDice(rolled) {
+  const t = $('table');
+  const size = Math.max(54, Math.min(120, Math.floor(Math.sqrt((t.clientWidth * t.clientHeight) / Math.max(count, 1)) * .68)));
+  t.innerHTML = dice.map((d, i) => `<button class="die${d.kept ? ' kept' : ''}${rolled && !d.kept ? ' roll' : ''}" data-i="${i}" style="--s:${size}px">${faceHTML(d)}</button>`).join('');
+  for (const el of t.children) el.onclick = () => { const d = dice[+el.dataset.i]; if (d.v == null) return; d.kept = !d.kept; drawDice(); };
+}
+let rolling = false;
+function roll() {
+  if (rolling || dice.every(d => d.kept)) return;
+  rolling = true; buzz(20);
+  let n = 0;
+  const spin = setInterval(() => {   // flicker through faces, then land
+    for (const d of dice) if (!d.kept) d.v = rand(kind);
+    for (const [i, el] of [...$('table').children].entries()) if (!dice[i].kept) el.innerHTML = faceHTML(dice[i]);
+    if (++n >= 7) { clearInterval(spin); land(); }
+  }, 60);
+  drawDice(true);
+}
+function land() {
+  for (const d of dice) if (!d.kept) d.v = rand(kind);
+  drawDice();
+  const vals = dice.map(d => d.v), total = vals.reduce((a, b) => a + b, 0);
+  $('total').textContent = total;
+  $('sum').textContent = count > 1 ? vals.join(' + ') : '';
+  history.unshift({ k: kind, v: vals, t: total }); history = history.slice(0, 30); store.set('history', history);
+  drawHistory(); buzz([0, 15, 40, 25]); rolling = false;
+}
+function drawHistory() {
+  $('history').innerHTML = history.map(h => `<span>${h.v.length}d${h.k} <b>${h.t}</b></span>`).join('');
+}
+$('roll').onclick = roll;
+$('table').addEventListener('click', e => { if (e.target === $('table')) roll(); });
+// shake to roll
+let lastShake = 0;
+addEventListener('devicemotion', e => {
+  const a = e.acceleration && e.acceleration.x != null ? e.acceleration : null;
+  if (!a || !$('dice').classList.contains('on')) return;
+  const m = Math.hypot(a.x, a.y, a.z), now = Date.now();
+  if (m > 14 && now - lastShake > 900) { lastShake = now; roll(); }
+});
+addEventListener('resize', () => drawDice());
+reset(); drawHistory();
+
+// ---------------------------------------------------------------- chess clock
+const PRESETS = [[1, 0, 'Bullet'], [3, 0, 'Blitz'], [3, 2, 'Blitz'], [5, 0, 'Blitz'], [5, 3, 'Blitz'], [10, 0, 'Rapid'], [10, 5, 'Rapid'], [15, 10, 'Rapid'], [30, 0, 'Classical'], [60, 0, 'Classical'], [90, 30, 'Classical'], [0, 0, 'Custom…']];
+let tc = store.get('tc', { min: 5, inc: 3 });
+// state: left[ms] per side, who is running ('A' bottom, 'B' top, or null), since = when the running clock last started
+let C = freshClock();
+function freshClock() { return { left: { A: tc.min * 60000, B: tc.min * 60000 }, moves: { A: 0, B: 0 }, turn: null, since: 0, paused: false, flag: null }; }
+function remaining(s) { return C.turn === s && !C.paused && !C.flag ? C.left[s] - (Date.now() - C.since) : C.left[s]; }
+function fmt(ms) {
+  ms = Math.max(0, ms);
+  if (ms < 10000) return (Math.floor(ms / 100) / 10).toFixed(1);
+  const t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+const tcLabel = () => tc.min + (tc.inc ? ' | ' + tc.inc : ' min');
+function drawClock() {
+  for (const s of ['A', 'B']) {
+    const r = remaining(s);
+    $('time' + s).textContent = fmt(r);
+    const el = $('side' + s);
+    el.classList.toggle('on', C.turn === s && !C.flag);
+    el.classList.toggle('flag', C.flag === s);
+    $('moves' + s).textContent = C.moves[s] ? C.moves[s] + (C.moves[s] === 1 ? ' move' : ' moves') : '';
+    $('inc' + s).textContent = tc.inc ? '+' + tc.inc + 's' : '';
+  }
+  $('tcBtn').textContent = tcLabel();
+  const running = C.turn && !C.paused && !C.flag;
+  document.body.classList.toggle('clock-running', !!(C.turn && !C.flag));
+  $('pause').innerHTML = running
+    ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
+  $('pause').style.visibility = C.turn && !C.flag ? 'visible' : 'hidden';
+}
+function press(s) {   // the player on side s finished their move
+  if (C.flag) return;
+  const other = s === 'A' ? 'B' : 'A';
+  if (C.paused) { resume(); return; }
+  if (C.turn === null) { C.turn = other; C.since = Date.now(); awake(true); beep(660, .05); buzz(25); save(); drawClock(); return; }
+  if (C.turn !== s) return;   // not your clock
+  C.left[s] = remaining(s) + tc.inc * 1000; C.moves[s]++;
+  C.turn = other; C.since = Date.now();
+  beep(520, .04); buzz(25); save(); drawClock();
+}
+function pause() { if (!C.turn || C.paused || C.flag) return; C.left[C.turn] = remaining(C.turn); C.paused = true; awake(false); save(); drawClock(); }
+function resume() { if (!C.paused) return; C.paused = false; C.since = Date.now(); awake(true); save(); drawClock(); }
+$('sideA').addEventListener('pointerdown', e => { e.preventDefault(); press('A'); });
+$('sideB').addEventListener('pointerdown', e => { e.preventDefault(); press('B'); });
+$('pause').onclick = () => C.paused ? resume() : pause();
+$('reset').onclick = () => {
+  if (C.turn && !C.flag && !C.paused) { pause(); }
+  if (C.turn && !C.flag && !confirmReset()) return;
+  C = freshClock(); awake(false); save(); drawClock();
+};
+let resetArmed = 0;
+function confirmReset() {   // tap reset twice within 2 s while a game is on
+  if (Date.now() - resetArmed < 2000) return true;
+  resetArmed = Date.now(); $('reset').style.background = 'var(--flag)'; $('reset').style.color = '#fff';
+  setTimeout(() => { $('reset').style.background = ''; $('reset').style.color = ''; }, 2000);
+  return false;
+}
+function tick() {
+  if (C.turn && !C.paused && !C.flag && remaining(C.turn) <= 0) {
+    C.left[C.turn] = 0; C.flag = C.turn; awake(false);
+    buzz([0, 400, 150, 400]); beep(880, .6); save();
+  }
+  if ($('clock').classList.contains('on')) drawClock();
+  requestAnimationFrame(tick);
+}
+function save() { store.set('clockState', C); }
+// a game survives the app being closed; it comes back paused
+(() => { const s = store.get('clockState', null); if (s && s.left) { C = s; if (C.turn && !C.paused && !C.flag) { C.left[C.turn] = Math.max(0, C.left[C.turn] - (Date.now() - C.since)); C.paused = true; } } })();
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+addEventListener('genie:back', () => { if (C.turn && !C.paused) pause(); });
+
+// time-control picker
+$('presets').innerHTML = PRESETS.map(([m, i, n], k) => `<button data-k="${k}">${m ? m + (i ? ' | ' + i : ' min') : '⋯'}<small>${n}</small></button>`).join('');
+$('tcBtn').onclick = () => {
+  if (C.turn && !C.paused && !C.flag) return;
+  for (const b of $('presets').children) { const [m, i] = PRESETS[+b.dataset.k]; b.classList.toggle('on', m === tc.min && i === tc.inc); }
+  $('cMin').value = tc.min; $('cInc').value = tc.inc;
+  $('tcSheet').hidden = false;
+};
+for (const b of $('presets').children) b.onclick = () => {
+  const [m, i] = PRESETS[+b.dataset.k];
+  if (!m) { $('cMin').focus(); return; }
+  setTc(m, i);
+};
+$('cSet').onclick = () => setTc(Math.min(600, Math.max(.5, +$('cMin').value || 5)), Math.min(600, Math.max(0, Math.round(+$('cInc').value || 0))));
+$('tcSheet').onclick = e => { if (e.target === $('tcSheet')) $('tcSheet').hidden = true; };
+function setTc(min, inc) { tc = { min, inc }; store.set('tc', tc); C = freshClock(); save(); $('tcSheet').hidden = true; drawClock(); }
+
+// little beeps without any audio files
+let ac = null;
+function beep(freq, len) {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(.12, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len);
+    o.start(); o.stop(ac.currentTime + len);
+  } catch (e) {}
+}
+drawClock(); tick();
+</script>
+</body>
+</html>
