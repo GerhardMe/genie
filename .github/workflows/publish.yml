@@ -42,6 +42,7 @@ jobs:
 
       - id: pages
         uses: actions/configure-pages@v5
+        continue-on-error: true   # URL falls back to https://<owner>.github.io/<repo>/
 
       - name: Signing key
         env:
