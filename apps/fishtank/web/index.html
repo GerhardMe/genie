@@ -25,6 +25,29 @@
   #sheet button { display: block; width: 100%; text-align: left; padding: 14px; border: 0; border-radius: 14px; background: none; color: inherit; font-size: 15px; }
   #sheet button:active { background: rgba(255,255,255,.08); }
   #sheet small { display: block; opacity: .65; margin-top: 2px; }
+  #sheet .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 15px; }
+  #sheet .row span { flex: none; }
+  input[type=range] { flex: 1; accent-color: #67e8f9; }
+  .panel { position: fixed; inset: 0; background: rgba(2,24,40,.94); color: #e0f7ff; display: none; flex-direction: column;
+           backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding-top: env(safe-area-inset-top); }
+  .panel.open { display: flex; }
+  .panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .panel header h2 { margin: 0; font-size: 18px; }
+  .panel header small { display: block; opacity: .65; font-weight: 400; font-size: 13px; }
+  .panel header button { border: 0; background: #67e8f9; color: #042f3e; font-weight: 600; font-size: 15px; padding: 9px 16px; border-radius: 18px; }
+  .panel ul { list-style: none; margin: 0; padding: 6px 0 24px; overflow-y: auto; touch-action: pan-y; }
+  .panel li { display: flex; align-items: center; gap: 14px; padding: 9px 18px; font-size: 15px; }
+  .panel li img, .panel li canvas { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+  .panel li span { flex: 1; }
+  .panel li .tick { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); flex: none; display: flex; align-items: center; justify-content: center; }
+  .panel li.on .tick { background: #67e8f9; border-color: #67e8f9; }
+  .panel li.on .tick::after { content: ''; width: 10px; height: 6px; border: 2.5px solid #042f3e; border-top: 0; border-right: 0; transform: translate(0,-1px) rotate(-45deg); }
+  #menu { position: fixed; display: none; min-width: 190px; padding: 6px; border-radius: 16px; background: rgba(2,30,50,.94);
+          border: 1px solid rgba(255,255,255,.18); color: #e0f7ff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #menu.open { display: block; }
+  #menu b { display: block; padding: 8px 12px 4px; font-size: 13px; opacity: .7; font-weight: 600; }
+  #menu button { display: block; width: 100%; text-align: left; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; }
+  #menu button:active { background: rgba(255,255,255,.08); }
   #hint { position: fixed; left: 0; right: 0; bottom: 84px; text-align: center; color: rgba(224,247,255,.75); font-size: 13px;
           transition: opacity 1s; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 </style>
@@ -39,12 +62,20 @@
 <div id="hint"></div>
 <div id="sheet">
   <h2>Fishtank</h2>
-  <button id="sHome">Make Fishtank my home screen<small>Choose Fishtank under "Home app"</small></button>
-  <button id="sLabels">Labels: on</button>
+  <button id="sPick">Apps in the tank<small id="sPickInfo">Others swim by now and then</small></button>
+  <div class="row"><span>Bubble size</span><input id="sSize" type="range" min="0.6" max="1.8" step="0.05"></div>
+  <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back.</small></button>
+  <button id="sLabels">Labels: off</button>
   <button id="sShake">Shake the tank</button>
-  <button id="sReset">Reset bubble sizes<small>Sizes grow with how often you use an app</small></button>
+  <button id="sHome">Make Fishtank my home screen<small>Choose Fishtank under "Home app"</small></button>
+  <button id="sReset">Reset usage<small>Apps you use often grow a little bigger</small></button>
   <button id="sClose">Close</button>
 </div>
+<div class="panel" id="picker">
+  <header><h2>Apps in the tank<small id="pickCount"></small></h2><button id="pickDone">Done</button></header>
+  <ul id="pickList"></ul>
+</div>
+<div id="menu"><b id="menuTitle"></b><button id="mTank"></button><button id="mInfo">App info</button></div>
 <script>
 'use strict';
 const G = window.genie && window.genie.listApps ? window.genie : null;
@@ -59,8 +90,14 @@ const store = {
 let showLabels = store.get('labels', false);  // names off by default; toggle in settings
 
 // ------------------------------------------------------------------ apps & usage
-let bubbles = [];          // {pkg, activity, label, img, x, y, vx, vy, r, phase, sprite, alpha, pop}
+// allApps: everything installed. tank: the apps that live in the tank (residents).
+// bubbles: what's on screen: residents, plus visitors swimming by and search results.
+let allApps = [];
+let bubbles = [];          // {key, pkg, activity, label, kind, x, y, vx, vy, r, phase, sprite, alpha, pop, eaten}
+let tank = store.get('tank', null);
+let sizeScale = store.get('size', 1);
 let usage = store.get('usage', {});
+const icons = new Map();   // key -> image
 (function decay() {        // usage fades slowly so sizes follow current habits
   const lastDecay = store.get('decayed', Date.now());
   const days = (Date.now() - lastDecay) / 864e5;
@@ -75,40 +112,73 @@ function mockApps() {      // browser preview without the Android shell
     'Genie','Dice','Tally','Maps','Music','Notes','Weather','Calendar','Signal','Auditor','Keep','Podcasts'];
   return names.map((n, i) => ({ pkg: 'app.' + n.toLowerCase(), activity: 'Main', label: n }));
 }
-function mockIcon(label, i) {
+function mockIcon(label) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d');
-  x.fillStyle = `hsl(${(i * 47) % 360} 65% 50%)`; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = `hsl(${Math.round(hash(label) * 360)} 65% 50%)`; x.fillRect(0, 0, 128, 128);
   x.fillStyle = '#fff'; x.font = 'bold 64px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText(label[0], 64, 68);
   return c;
 }
+function iconFor(app, onReady) {
+  const key = app.pkg + '/' + app.activity;
+  if (icons.has(key)) return icons.get(key);
+  let img;
+  if (G) {
+    img = new Image();
+    img.onload = () => onReady && onReady(img);
+    img.onerror = () => { const m = mockIcon(app.label); icons.set(key, m); onReady && onReady(m); };
+    img.src = G.iconUrl(app.pkg) + '?v=' + Date.now();
+  } else img = mockIcon(app.label);
+  icons.set(key, img);
+  return img;
+}
+const keyOf = a => a.pkg + '/' + a.activity;
+const inTank = a => tank.includes(keyOf(a));
 
 function loadApps() {
   let list;
   try { list = G ? JSON.parse(G.listApps()) : mockApps(); } catch { list = []; }
   list.sort((a, b) => a.label.localeCompare(b.label));
-  const old = new Map(bubbles.map(b => [b.pkg + '/' + b.activity, b]));
-  const next = [];
-  list.forEach((a, i) => {
-    const key = a.pkg + '/' + a.activity;
-    let b = old.get(key);
-    if (!b) {                // new app: rise from the sand
-      b = { ...a, home: hash(a.pkg), x: W * (0.15 + 0.7 * Math.random()), y: SAND - 10, vx: (Math.random() - .5) * 2, vy: -6 - Math.random() * 3,
-            phase: Math.random() * 1000, alpha: 0, pop: 0, sprite: null, spriteR: 0, img: null };
-      if (G) {
-        const img = new Image();
-        img.onload = () => { b.img = img; b.sprite = null; };
-        img.onerror = () => { b.img = mockIcon(b.label, i); b.sprite = null; };
-        img.src = G.iconUrl(a.pkg) + '?v=' + Date.now();
-      } else b.img = mockIcon(a.label, i);
-    } else {
-      b.label = a.label;
+  allApps = list;
+  icons.clear();
+  const installed = new Set(list.map(keyOf));
+  if (!tank) {               // first start: the 12 most used apps (alphabetical when there's no history yet)
+    tank = [...list].sort((a, b) => (usage[b.pkg] || 0) - (usage[a.pkg] || 0)).slice(0, 12).map(keyOf);
+    store.set('tank', tank);
+  }
+  tank = tank.filter(k => installed.has(k));
+  bubbles = bubbles.filter(b => installed.has(b.key));
+  for (const b of bubbles) { const a = list.find(x => keyOf(x) === b.key); b.label = a.label; b.img = iconFor(a, i => { b.img = i; b.sprite = null; }); b.sprite = null; }
+  syncResidents();
+}
+
+function makeBubble(app, kind, x, y, vx, vy) {
+  const b = { ...app, key: keyOf(app), kind, home: hash(app.pkg), x, y, vx, vy, phase: Math.random() * 1000,
+              alpha: 0, pop: 0, eaten: 0, sprite: null, spriteR: 0 };
+  b.img = iconFor(app, i => { b.img = i; b.sprite = null; });
+  bubbles.push(b);
+  return b;
+}
+
+/** Make the bubbles on screen match the tank roster. Apps leaving the tank swim away. */
+function syncResidents() {
+  for (const a of allApps) {
+    const key = keyOf(a), b = bubbles.find(x => x.key === key);
+    if (inTank(a)) {
+      if (!b) makeBubble(a, 'resident', W * (0.15 + 0.7 * Math.random()), SAND - 10, (Math.random() - .5) * 2, -6 - Math.random() * 3);
+      else b.kind = 'resident';
+    } else if (b && b.kind === 'resident') {
+      leave(b);
     }
-    next.push(b);
-  });
-  bubbles = next;
+  }
   sizeBubbles();
+}
+
+function leave(b) {        // swim out of the nearest side
+  b.kind = 'visitor';
+  b.dir = b.x < W / 2 ? -1 : 1;
+  b.cruise = 2.4;
 }
 
 function hash(s) {        // stable 0..1 per app, so each bubble keeps its own favourite depth
@@ -118,16 +188,48 @@ function hash(s) {        // stable 0..1 per app, so each bubble keeps its own f
 }
 
 function sizeBubbles() {
-  const n = Math.max(bubbles.length, 1);
-  const area = W * (SAND - 70) * 0.42;                    // fill ~42% of the water with bubbles
-  const base = Math.max(22, Math.min(58, Math.sqrt(area / (n * Math.PI))));
-  const max = Math.max(1, ...bubbles.map(b => usage[b.pkg] || 0));
+  const n = Math.max(bubbles.filter(b => b.kind === 'resident').length, 1);
+  const fitMax = Math.sqrt(W * (SAND - 70) * 0.6 / (n * Math.PI)); // never more than the tank can hold
+  const base = Math.max(16, Math.min(30 * sizeScale, fitMax));
+  const max = Math.max(1, ...allApps.map(a => usage[a.pkg] || 0));
   for (const b of bubbles) {
     const u = Math.sqrt((usage[b.pkg] || 0) / max);        // 0..1
-    b.targetR = base * (0.82 + 0.5 * u);
+    b.targetR = base * (0.9 + 0.3 * u);
     b.rank = u;
     if (!b.r) b.r = b.targetR;
   }
+}
+
+// ------------------------------------------------------------------ visitors
+let nextVisit = performance.now() + 8000;
+function maybeVisit(now) {
+  if (now < nextVisit || query || !allApps.length) return;
+  nextVisit = now + 12000 + Math.random() * 23000;
+  if (bubbles.filter(b => b.kind === 'visitor').length >= 2) return;
+  const shown = new Set(bubbles.map(b => b.key));
+  const pool = allApps.filter(a => !shown.has(keyOf(a)));
+  if (!pool.length) return;
+  const a = pool[Math.floor(Math.random() * pool.length)];
+  const dir = Math.random() < .5 ? 1 : -1, r = 30 * sizeScale;
+  const b = makeBubble(a, 'visitor', dir > 0 ? -r - 10 : W + r + 10, 90 + Math.random() * (SAND - 220), dir * 1.4, 0);
+  b.dir = dir; b.cruise = 0.9 + Math.random() * 0.6; b.alpha = 1;
+  sizeBubbles();
+}
+
+/** Search: matching apps that aren't on screen swim in; they leave again when the search closes. */
+function searchVisitors() {
+  for (const b of bubbles) if (b.kind === 'search' && !matches(b)) leave(b);
+  if (!query) return;
+  const shown = new Set(bubbles.map(b => b.key));
+  let added = 0;
+  for (const a of allApps) {
+    if (added >= 6) break;
+    if (shown.has(keyOf(a)) || !a.label.toLowerCase().includes(query)) continue;
+    const fromLeft = Math.random() < .5;
+    makeBubble(a, 'search', fromLeft ? -30 : W + 30, 120 + Math.random() * 160, fromLeft ? 7 : -7, 0).alpha = 1;
+    added++;
+  }
+  sizeBubbles();
 }
 
 // ------------------------------------------------------------------ scenery
@@ -217,11 +319,28 @@ const matches = b => !query || b.label.toLowerCase().includes(query);
 
 function step(dt) {
   const top = 64, bottom = SAND;
+  const now = performance.now();
   for (const b of bubbles) {
+    if (b.eaten) {           // inside the shark; pops back out of the sand later
+      if (now - b.eaten > 15000) {
+        Object.assign(b, { eaten: 0, alpha: 0, x: W * (0.15 + 0.7 * Math.random()), y: SAND - 10, vx: 0, vy: -7 });
+      }
+      continue;
+    }
     if (Math.abs(b.r - b.targetR) > 0.3) { b.r += (b.targetR - b.r) * 0.08 * dt; }
     if (!b.sprite || Math.abs(b.spriteR - b.r) > 1) makeSprite(b);
     b.alpha = Math.min(1, b.alpha + 0.04 * dt);
     if (b === drag.b) continue;
+    if (shark && shark.target !== b) {  // keep away from the shark
+      const dx = b.x - shark.x, dy = b.y - shark.y, d = Math.hypot(dx, dy);
+      if (d < 120 && d > 0) { b.vx += dx / d * 0.25 * dt; b.vy += dy / d * 0.25 * dt; }
+    }
+    if (b.kind === 'visitor') {         // swim across at a steady pace, then out of the tank
+      b.vx += (b.dir * b.cruise - b.vx) * 0.03 * dt;
+      b.vy += (Math.sin(t * 0.0015 + b.phase) * 0.6 - b.vy) * 0.03 * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      continue;
+    }
     // buoyancy: favourites float higher; search matches rise to the top
     const want = query ? (matches(b) ? top + b.r + 20 : bottom - b.r - 10)
                        : top + b.r + (0.05 + 0.9 * b.home) * (1 - 0.75 * b.rank) * (bottom - top - 2 * b.r - 18);
@@ -238,6 +357,7 @@ function step(dt) {
     const a = bubbles[i];
     for (let j = i + 1; j < bubbles.length; j++) {
       const b = bubbles[j];
+      if (a.eaten || b.eaten) continue;
       if (query && matches(a) !== matches(b)) continue; // search results rise through the crowd
       const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r + (showLabels ? 14 : 6);
       const d2 = dx * dx + dy * dy;
@@ -254,9 +374,16 @@ function step(dt) {
       }
     }
   }
-  // tank walls
-  for (const b of bubbles) {
-    if (b === drag.b) continue;
+  // tank walls (visitors may leave sideways)
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    if (b === drag.b || b.eaten) continue;
+    if (b.kind === 'visitor') {
+      if ((b.dir < 0 && b.x < -b.r - 20) || (b.dir > 0 && b.x > W + b.r + 20)) bubbles.splice(i, 1);
+      if (b.y < top + b.r) b.y = top + b.r;
+      if (b.y > bottom - b.r - 2) b.y = bottom - b.r - 2;
+      continue;
+    }
     if (b.x < b.r + 4) { b.x = b.r + 4; b.vx = Math.abs(b.vx) * 0.5; }
     if (b.x > W - b.r - 4) { b.x = W - b.r - 4; b.vx = -Math.abs(b.vx) * 0.5; }
     if (b.y < top + b.r) { b.y = top + b.r; b.vy = Math.abs(b.vy) * 0.4; }
@@ -314,7 +441,7 @@ function draw() {
   // app bubbles
   ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const b of bubbles) {
-    if (!b.sprite) continue;
+    if (!b.sprite || b.eaten) continue;
     const dim = matches(b) ? 1 : 0.22;
     let s = 1 + Math.sin(t * 0.002 + b.phase) * 0.015, a = b.alpha * dim;
     if (b.pop) { const k = Math.min(1, (performance.now() - b.pop) / 220); s *= 1 + k * 0.4; a *= 1 - k; }
@@ -325,7 +452,7 @@ function draw() {
   }
   if (showLabels) {         // second pass so no bubble covers a label
     for (const b of bubbles) {
-      if (!b.sprite || b.pop || b.r < 20) continue;
+      if (!b.sprite || b.pop || b.eaten || b.r < 16) continue;
       const y = b.y + b.r + 4, text = fit(b.label, b.r * 2 + 24);
       ctx.globalAlpha = b.alpha * (matches(b) ? 1 : 0.22);
       ctx.fillStyle = 'rgba(0,20,35,.6)'; ctx.fillText(text, b.x + 1, y + 1);
@@ -333,6 +460,8 @@ function draw() {
     }
   }
   ctx.globalAlpha = 1;
+
+  if (shark) drawShark(shark);
 
   // pop sparks
   for (const p of sparks) {
@@ -387,11 +516,131 @@ function animateScenery(dt) {
   }
 }
 
+// ------------------------------------------------------------------ the shark
+// Swims in now and then, hunts one bubble and gulps it. Eaten apps come back out of the
+// sand after 15 s. Tap the shark to scare it away.
+let shark = null;
+let sharkMode = store.get('shark', 'rare');           // off | rare | often
+const SHARK_GAP = { rare: [60000, 150000], often: [20000, 45000] };
+let nextShark = performance.now() + 30000 + Math.random() * 30000;
+
+function maybeShark(now) {
+  if (shark || sharkMode === 'off' || now < nextShark || query || sheet.classList.contains('open')) return;
+  const dir = Math.random() < .5 ? 1 : -1, L = 120;
+  shark = { x: dir > 0 ? -L : W + L, y: 110 + Math.random() * (SAND - 260), vx: dir * 1.6, vy: 0, L,
+            target: null, meals: 0, mouth: 0, flee: false, born: now };
+}
+
+function stepShark(dt, now) {
+  if (!shark) return;
+  const s = shark;
+  if (!s.target && !s.flee && s.meals === 0 && now - s.born > 1500) {
+    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b);
+    if (prey.length) s.target = prey[Math.floor(Math.random() * prey.length)];
+  }
+  let speed = 1.6, mouthWant = 0;
+  if (s.target && (s.target.eaten || s.target === drag.b || !bubbles.includes(s.target))) s.target = null;
+  if (s.target) {
+    const dx = s.target.x - s.x, dy = s.target.y - s.y, d = Math.hypot(dx, dy) || 1;
+    speed = 2.6;
+    s.vx += (dx / d * speed - s.vx) * 0.035 * dt;
+    s.vy += (dy / d * speed - s.vy) * 0.035 * dt;
+    if (d < 150) mouthWant = 1;
+    if (d < s.target.r + s.L * 0.32) eat(s.target);
+  } else {
+    const dir = s.vx >= 0 ? 1 : -1;
+    speed = s.flee ? 7 : 1.8;
+    s.vx += (dir * speed - s.vx) * (s.flee ? 0.15 : 0.03) * dt;
+    s.vy += (Math.sin(now * 0.001) * 0.3 - s.vy) * 0.03 * dt;
+  }
+  s.mouth += (mouthWant - s.mouth) * 0.15 * dt;
+  s.x += s.vx * dt; s.y += s.vy * dt;
+  s.y = Math.max(80, Math.min(SAND - 40, s.y));
+  if ((s.vx > 0 && s.x > W + s.L * 1.5) || (s.vx < 0 && s.x < -s.L * 1.5)) {
+    if (now - s.born > 2000) {
+      shark = null;
+      const [lo, hi] = SHARK_GAP[sharkMode] || SHARK_GAP.rare;
+      nextShark = now + lo + Math.random() * (hi - lo);
+    }
+  }
+}
+
+function eat(b) {
+  const s = shark;
+  b.eaten = performance.now();
+  s.target = null; s.meals++;
+  if (drag.b === b) endDrag();
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * 7;
+    sparks.push({ x: b.x, y: b.y, vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 1.6, r: 1.5 + Math.random() * 2, a: 0.8 });
+  }
+  if (b.kind !== 'resident') bubbles.splice(bubbles.indexOf(b), 1);
+  hintText('The shark ate ' + b.label + '. It\'ll be back soon.');
+}
+
+function hitShark(x, y) {
+  if (!shark) return false;
+  const dx = (x - shark.x) / (shark.L * 0.6), dy = (y - shark.y) / (shark.L * 0.3);
+  return dx * dx + dy * dy <= 1;
+}
+
+function drawShark(s) {
+  const L = s.L, dir = s.vx >= 0 ? 1 : -1, tilt = Math.max(-0.35, Math.min(0.35, s.vy / 4));
+  const wag = Math.sin(t * 0.01) * 0.18, m = s.mouth;
+  ctx.save();
+  ctx.translate(s.x, s.y); ctx.scale(dir, 1); ctx.rotate(tilt * dir);
+  // tail
+  ctx.fillStyle = '#56677c';
+  ctx.save(); ctx.translate(-L * 0.42, 0); ctx.rotate(wag);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-L * 0.1, -L * 0.12, -L * 0.2, -L * 0.3);
+  ctx.quadraticCurveTo(-L * 0.12, -L * 0.04, -L * 0.15, L * 0.2); ctx.quadraticCurveTo(-L * 0.08, L * 0.06, 0, 0); ctx.fill();
+  ctx.restore();
+  // dorsal fin
+  ctx.beginPath(); ctx.moveTo(-L * 0.08, -L * 0.13); ctx.quadraticCurveTo(L * 0.02, -L * 0.3, -L * 0.02, -L * 0.37);
+  ctx.quadraticCurveTo(L * 0.08, -L * 0.2, L * 0.14, -L * 0.13); ctx.fill();
+  // body: grey back, pale belly
+  const g = ctx.createLinearGradient(0, -L * 0.16, 0, L * 0.14);
+  g.addColorStop(0, '#6b7d92'); g.addColorStop(0.55, '#8597aa'); g.addColorStop(0.62, '#e5ebf0'); g.addColorStop(1, '#cfd8e0');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.5, -L * 0.01);
+  ctx.bezierCurveTo(L * 0.42, -L * 0.16, L * 0.1, -L * 0.17, -L * 0.2, -L * 0.1);
+  ctx.quadraticCurveTo(-L * 0.36, -L * 0.05, -L * 0.44, 0);
+  ctx.quadraticCurveTo(-L * 0.36, L * 0.06, -L * 0.2, L * 0.1);
+  ctx.bezierCurveTo(L * 0.05, L * 0.15, L * 0.3, L * 0.13, L * 0.4, L * 0.06 + m * L * 0.03);
+  ctx.lineTo(L * 0.5, -L * 0.01);
+  ctx.fill();
+  // mouth (opens while hunting) with teeth
+  if (m > 0.05) {
+    ctx.fillStyle = '#3b1720';
+    ctx.beginPath(); ctx.moveTo(L * 0.47, L * 0.02); ctx.lineTo(L * 0.22, L * 0.06); ctx.lineTo(L * 0.42, L * 0.06 + m * L * 0.1); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 4; i++) {
+      const x = L * (0.26 + i * 0.05);
+      ctx.beginPath(); ctx.moveTo(x, L * 0.05); ctx.lineTo(x + L * 0.02, L * 0.05); ctx.lineTo(x + L * 0.01, L * (0.065 + m * 0.02)); ctx.fill();
+    }
+  } else {
+    ctx.strokeStyle = 'rgba(40,30,40,.5)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(L * 0.44, L * 0.045); ctx.quadraticCurveTo(L * 0.36, L * 0.08, L * 0.27, L * 0.06); ctx.stroke();
+  }
+  // pectoral fin, gills, eye
+  ctx.fillStyle = '#5d6f84';
+  ctx.beginPath(); ctx.moveTo(L * 0.12, L * 0.08); ctx.quadraticCurveTo(L * 0.02, L * 0.22, -L * 0.06, L * 0.26); ctx.quadraticCurveTo(L * 0.04, L * 0.12, -L * 0.02, L * 0.08); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,52,68,.55)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) { const x = L * (0.2 - i * 0.035); ctx.beginPath(); ctx.moveTo(x, -L * 0.06); ctx.quadraticCurveTo(x - L * 0.015, 0, x, L * 0.05); ctx.stroke(); }
+  ctx.fillStyle = '#0b1320'; ctx.beginPath(); ctx.arc(L * 0.33, -L * 0.05, L * 0.022, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(L * 0.336, -L * 0.056, L * 0.007, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
 let running = true;
 function frame(now) {
   const dt = Math.min(3, (now - last) / 16.67);
   last = now; t = now;
   animateScenery(dt);
+  maybeVisit(now);
+  maybeShark(now);
+  stepShark(dt, now);
   step(dt);
   draw();
   if (running) requestAnimationFrame(frame);
@@ -403,13 +652,21 @@ const drag = { b: null, id: null, sx: 0, sy: 0, st: 0, moved: false, hist: [], t
 function hit(x, y) {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
+    if (b.eaten) continue;
     if ((x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 6) ** 2) return b;
   }
   return null;
 }
 
 cv.addEventListener('pointerdown', e => {
-  closeSheet();
+  closeSheet(); closeMenu();
+  if (hitShark(e.clientX, e.clientY)) {      // shoo!
+    shark.target = null; shark.flee = true; shark.mouth = 0;
+    shark.vx = (shark.x < W / 2 ? -1 : 1) * 5;
+    ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 0.8 });
+    navigator.vibrate && navigator.vibrate(15);
+    return;
+  }
   const b = hit(e.clientX, e.clientY);
   if (!b) { splash(e.clientX, e.clientY); return; }
   cv.setPointerCapture(e.pointerId);
@@ -420,7 +677,7 @@ cv.addEventListener('pointerdown', e => {
     if (drag.b === b && !drag.moved) {
       navigator.vibrate && navigator.vibrate(20);
       const target = b; endDrag();
-      if (G) G.appInfo(target.pkg); else hintText('App info for ' + target.label);
+      openMenu(target);
     }
   }, 550);
 });
@@ -473,12 +730,12 @@ document.getElementById('find').onclick = () => {
   if (bar.classList.contains('searching')) { closeSearch(); return; }
   bar.classList.add('searching'); input.value = ''; query = ''; input.focus();
 };
-input.oninput = () => { query = input.value.trim().toLowerCase(); };
+input.oninput = () => { query = input.value.trim().toLowerCase(); searchVisitors(); };
 input.onkeydown = e => {
-  if (e.key === 'Enter') { const m = bubbles.filter(matches); if (m.length) launch(m[0]); }
+  if (e.key === 'Enter') { const m = bubbles.filter(b => matches(b) && !b.eaten); if (m.length) launch(m[0]); }
   if (e.key === 'Escape') closeSearch();
 };
-function closeSearch() { bar.classList.remove('searching'); query = ''; input.value = ''; input.blur(); }
+function closeSearch() { bar.classList.remove('searching'); query = ''; input.value = ''; input.blur(); searchVisitors(); }
 
 const sheet = document.getElementById('sheet');
 document.getElementById('gear').onclick = () => sheet.classList.toggle('open');
@@ -491,6 +748,68 @@ setLbl();
 lbl.onclick = () => { showLabels = !showLabels; store.set('labels', showLabels); setLbl(); };
 document.getElementById('sShake').onclick = () => { closeSheet(); shake(); };
 document.getElementById('sReset').onclick = () => { usage = {}; store.set('usage', usage); sizeBubbles(); closeSheet(); };
+const sizeInput = document.getElementById('sSize');
+sizeInput.value = sizeScale;
+sizeInput.oninput = () => { sizeScale = +sizeInput.value; store.set('size', sizeScale); sizeBubbles(); };
+const sharkBtn = document.getElementById('sShark');
+const setSharkLbl = () => sharkBtn.firstChild.textContent = 'Shark: ' + sharkMode;
+setSharkLbl();
+sharkBtn.onclick = () => {
+  sharkMode = { off: 'rare', rare: 'often', often: 'off' }[sharkMode];
+  store.set('shark', sharkMode); setSharkLbl();
+  if (sharkMode === 'off' && shark) { shark.flee = true; shark.target = null; }
+  const [lo, hi] = SHARK_GAP[sharkMode] || [0, 0];
+  nextShark = performance.now() + 4000 + Math.random() * Math.min(hi - lo, 8000);  // show it off soon
+};
+document.getElementById('sPick').onclick = () => { closeSheet(); openPicker(); };
+const updatePickInfo = () => document.getElementById('sPickInfo').textContent =
+  (tank ? tank.length : 0) + ' apps live here · the others swim by now and then';
+
+// ---- picker: which apps live in the tank
+const picker = document.getElementById('picker'), pickList = document.getElementById('pickList');
+function openPicker() {
+  pickList.innerHTML = '';
+  for (const a of allApps) {
+    const li = document.createElement('li');
+    const icon = iconFor(a);
+    const el = icon instanceof HTMLCanvasElement ? (() => { const c = document.createElement('img'); c.src = icon.toDataURL(); return c; })() : icon.cloneNode();
+    li.append(el, Object.assign(document.createElement('span'), { textContent: a.label }),
+              Object.assign(document.createElement('div'), { className: 'tick' }));
+    const refresh = () => li.classList.toggle('on', inTank(a));
+    refresh();
+    li.onclick = () => {
+      const k = keyOf(a);
+      tank = inTank(a) ? tank.filter(x => x !== k) : [...tank, k];
+      store.set('tank', tank); refresh(); countPick(); syncResidents();
+    };
+    pickList.append(li);
+  }
+  countPick();
+  picker.classList.add('open');
+}
+function countPick() { document.getElementById('pickCount').textContent = tank.length + ' of ' + allApps.length + ' apps'; updatePickInfo(); }
+document.getElementById('pickDone').onclick = () => picker.classList.remove('open');
+
+// ---- long-press menu
+const menu = document.getElementById('menu');
+let menuFor = null;
+function openMenu(b) {
+  menuFor = b;
+  document.getElementById('menuTitle').textContent = b.label;
+  document.getElementById('mTank').textContent = b.kind === 'resident' ? 'Remove from tank' : 'Keep in tank';
+  menu.classList.add('open');
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(10, Math.min(W - w - 10, b.x - w / 2)) + 'px';
+  menu.style.top = Math.max(60, Math.min(H - h - 10, b.y + b.r + 8)) + 'px';
+}
+function closeMenu() { menu.classList.remove('open'); menuFor = null; }
+document.getElementById('mInfo').onclick = () => { const b = menuFor; closeMenu(); if (G) G.appInfo(b.pkg); else hintText('App info for ' + b.label); };
+document.getElementById('mTank').onclick = () => {
+  const b = menuFor; closeMenu();
+  if (b.kind === 'resident') { tank = tank.filter(k => k !== b.key); hintText(b.label + ' will swim by now and then'); }
+  else { tank = [...tank, b.key]; b.kind = 'resident'; hintText(b.label + ' lives in the tank now'); }
+  store.set('tank', tank); syncResidents(); updatePickInfo();
+};
 function shake() { for (const b of bubbles) { b.vx += (Math.random() - .5) * 26; b.vy += (Math.random() - .5) * 26; } }
 
 let hintTimer;
@@ -501,7 +820,7 @@ function hintText(s) { hint.textContent = s; hint.style.opacity = 1; clearTimeou
 window.addEventListener('resize', resize);
 window.addEventListener('genie:resume', () => { loadApps(); for (const b of bubbles) b.pop = 0; });
 window.addEventListener('genie:home', () => { closeSearch(); closeSheet(); shake(); });
-window.addEventListener('genie:back', () => { closeSearch(); closeSheet(); });
+window.addEventListener('genie:back', () => { closeSearch(); closeSheet(); closeMenu(); picker.classList.remove('open'); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) running = false;
   else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); loadApps(); }
@@ -510,7 +829,8 @@ document.addEventListener('visibilitychange', () => {
 resize();
 loadApps();
 for (const b of bubbles) { b.y = 80 + Math.random() * (SAND - 160); b.vy = 0; } // first start: spread out
-if (!store.get('welcomed', false)) { hintText('Tap a bubble to open · drag to move · hold for App info'); store.set('welcomed', true); }
+updatePickInfo();
+if (!store.get('welcomed2', false)) { hintText('Tap to open · drag to move · hold for options · choose tank apps in settings'); store.set('welcomed2', true); }
 requestAnimationFrame(frame);
 </script>
 </body>
