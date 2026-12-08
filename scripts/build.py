@@ -185,7 +185,7 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
                 res / "mipmap-xxxhdpi" / "ic_launcher_monochrome.png")
         full = Image.alpha_composite(bg, fg).crop((50, 50, 382, 382)).resize((512, 512), Image.LANCZOS)
         mask = Image.new("L", (512, 512), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, 511, 511), radius=112, fill=255)
+        ImageDraw.Draw(mask).rectangle((0, 0, 511, 511), fill=255)  # square; pages round it by 2px
         store_icon = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
         store_icon.paste(full, (0, 0), mask)
         store_icon.resize((192, 192), Image.LANCZOS).save(res / "mipmap-xxxhdpi" / "ic_launcher.png")
@@ -211,7 +211,7 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
         draw_glyph(fg, meta["icon"], 150 if len(meta["icon"]) > 1 else 190, (255, 255, 255, 255))
         monochrome = '\n    <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>'
         store_icon = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
-        ImageDraw.Draw(store_icon).rounded_rectangle((0, 0, 511, 511), radius=112, fill=color + (255,))
+        ImageDraw.Draw(store_icon).rectangle((0, 0, 511, 511), fill=color + (255,))
         draw_glyph(store_icon, meta["icon"], 200 if len(meta["icon"]) > 1 else 260, (255, 255, 255, 255))
 
     fg.save(res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png")
@@ -318,25 +318,28 @@ def build_store_app(store: dict) -> Path:
     shutil.rmtree(inp, ignore_errors=True)
     res = inp / "res"
     make_icons(store, res)
-    r, g, b = hex_rgb(store["color"])
-    on_accent = "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 160 else "#FFFFFF"
+    accent = store.get("accent", store["color"])
+    r, g, b = hex_rgb(accent)
+    on_accent = "#1F2328" if (0.299 * r + 0.587 * g + 0.114 * b) > 160 else "#FFFFFF"
+    if store.get("accent_dark"):
+        accent_dark = store["accent_dark"]
+    else:  # lighten so it stays readable on a dark background
+        accent_dark = "#" + "".join(f"{round(c + (255 - c) * 0.35):02X}" for c in (r, g, b))
     (res / "values" / "generated.xml").write_text(textwrap.dedent(f"""\
         <?xml version="1.0" encoding="utf-8"?>
         <resources>
             <string name="app_name">{android_string(store["name"])}</string>
             <color name="ic_launcher_background">{store["color"]}</color>
-            <color name="accent">{store["color"]}</color>
+            <color name="accent">{accent}</color>
             <color name="on_accent">{on_accent}</color>
         </resources>
         """))
-    # Dark theme: lighten the accent so it stays readable on a dark background.
-    lr, lg, lb = (round(c + (255 - c) * 0.45) for c in (r, g, b))
     (res / "values-night").mkdir(parents=True, exist_ok=True)
     (res / "values-night" / "generated.xml").write_text(textwrap.dedent(f"""\
         <?xml version="1.0" encoding="utf-8"?>
         <resources>
-            <color name="accent">#{lr:02X}{lg:02X}{lb:02X}</color>
-            <color name="on_accent">#000000</color>
+            <color name="accent">{accent_dark}</color>
+            <color name="on_accent">#101216</color>
         </resources>
         """))
     run(["gradle", "--console=plain", "-p", str(STORE_APP), ":app:assembleRelease",
@@ -467,6 +470,7 @@ def render_site(store: dict, apps: list[dict], fingerprint: str) -> None:
     for k, v in values.items():
         tpl = tpl.replace("{{" + k + "}}", v)
     (SITE / "index.html").write_text(tpl)
+    shutil.copytree(ROOT / "site" / "fonts", SITE / "fonts", dirs_exist_ok=True)
 
 
 # ---------------------------------------------------------------- main

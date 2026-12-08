@@ -194,7 +194,11 @@ public class MainActivity extends Activity {
         return getColor(res);
     }
 
+    // Look and feel follows I-author / gerhard.page: Literata, hairline borders, 2dp corners.
+    private Typeface literata;
+
     private void buildLayout() {
+        literata = getResources().getFont(R.font.literata);
         FrameLayout root = new FrameLayout(this);
         if (Build.VERSION.SDK_INT >= 35) { // edge-to-edge: keep clear of system bars
             root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -206,34 +210,40 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(20), dp(16), dp(24));
+        col.setPadding(dp(20), dp(24), dp(20), dp(32));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
-        header.addView(logo, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        header.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(12), 0, 0, 0);
-        TextView title = text(getString(R.string.app_name), 26, color(R.color.text), true);
-        subtitle = text("", 13, color(R.color.muted), false);
-        titles.addView(title);
+        titles.addView(text(getString(R.string.app_name), 24, color(R.color.text), 600));
+        subtitle = label("");
         titles.addView(subtitle);
         header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView refresh = text("↻", 26, color(R.color.accent), false);
+        TextView refresh = text("Refresh", 13, color(R.color.muted), 400);
         refresh.setGravity(Gravity.CENTER);
-        refresh.setContentDescription("Refresh");
+        refresh.setPadding(dp(10), 0, dp(10), 0);
+        refresh.setMinHeight(dp(40));
         refresh.setOnClickListener(v -> refresh());
-        refresh.setBackground(ripple(0, dp(24)));
-        header.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        refresh.setBackground(ripple(frame(0, 0)));
+        header.addView(refresh);
         col.addView(header);
+
+        View rule = new View(this);
+        rule.setBackgroundColor(color(R.color.line));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        rp.topMargin = dp(18);
+        col.addView(rule, rp);
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(16);
+        lp.topMargin = dp(18);
         col.addView(list, lp);
 
         scroll.addView(col);
@@ -246,15 +256,15 @@ public class MainActivity extends Activity {
         subtitle.setText(status);
         list.removeAllViews();
         if (index == null) {
-            list.addView(text(loading ? "Loading…" : "Couldn't reach the store. Check your connection and tap ↻.",
-                    15, color(R.color.muted), false));
+            list.addView(text(loading ? "Loading…" : "Couldn't reach the store. Check your connection and tap Refresh.",
+                    15, color(R.color.muted), 400));
             return;
         }
 
         // Genie itself has an update
         Store.App self = index.self;
         if (self != null && Store.installedVersion(this, getPackageName()) < self.versionCode) {
-            list.addView(banner("A new version of " + getString(R.string.app_name) + " is available",
+            list.addView(banner("A new version of " + getString(R.string.app_name) + " is available.",
                     label(self, "Update"), () -> install(self)));
         }
 
@@ -264,13 +274,30 @@ public class MainActivity extends Activity {
             if (have >= 0 && have < a.versionCode) updates.add(a);
         }
         if (updates.size() > 1) {
-            list.addView(banner(updates.size() + " updates available", "Update all", this::updateAll));
+            list.addView(banner(updates.size() + " updates available.", "Update all", this::updateAll));
         }
 
+        TextView section = label("Apps · " + index.apps.size());
+        section.setPadding(0, 0, 0, dp(8));
+        list.addView(section);
+
         if (index.apps.isEmpty()) {
-            list.addView(text("No apps yet. Ask for one!", 15, color(R.color.muted), false));
+            list.addView(text("No apps yet. Ask for one.", 15, color(R.color.muted), 400));
+            return;
         }
-        for (Store.App a : index.apps) list.addView(card(a));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(frame(color(R.color.card), color(R.color.line)));
+        box.setPadding(dp(1), dp(1), dp(1), dp(1));
+        for (int i = 0; i < index.apps.size(); i++) {
+            if (i > 0) {
+                View hair = new View(this);
+                hair.setBackgroundColor(color(R.color.line));
+                box.addView(hair, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            }
+            box.addView(row(index.apps.get(i)));
+        }
+        list.addView(box);
     }
 
     private String label(Store.App a, String fallback) {
@@ -278,29 +305,29 @@ public class MainActivity extends Activity {
         return b != null ? b : fallback;
     }
 
-    private View card(Store.App app) {
+    private View row(Store.App app) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(12), dp(12), dp(12));
-        row.setBackground(ripple(color(R.color.card), dp(18)));
+        row.setPadding(dp(14), dp(14), dp(14), dp(14));
+        row.setBackground(ripple(frame(0, 0)));
         row.setOnClickListener(v -> showDetails(app));
 
         ImageView icon = new ImageView(this);
-        icon.setBackground(rounded(color(R.color.line), dp(14)));
+        icon.setBackground(frame(color(R.color.line), 0));
         icon.setClipToOutline(true);
         loadIcon(app, icon);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPadding(dp(14), 0, dp(10), 0);
-        texts.addView(text(app.name, 17, color(R.color.text), true));
-        TextView summary = text(app.summary, 14, color(R.color.muted), false);
+        texts.setPadding(dp(14), 0, dp(12), 0);
+        texts.addView(text(app.name, 16, color(R.color.text), 600));
+        TextView summary = text(app.summary, 14, color(R.color.muted), 400);
         summary.setMaxLines(2);
         summary.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(summary);
         String err = Store.errors.get(app.id);
-        if (err != null) texts.addView(text(err, 13, 0xFFDC2626, false));
+        if (err != null) texts.addView(text(err, 13, color(R.color.danger), 400));
         row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         long have = Store.installedVersion(this, app.id);
@@ -309,6 +336,7 @@ public class MainActivity extends Activity {
         if (busy != null) {
             btn = button(busy, false);
             btn.setEnabled(false);
+            btn.setTextColor(color(R.color.muted));
         } else if (have < 0) {
             btn = button("Install", true);
             btn.setOnClickListener(v -> install(app));
@@ -320,11 +348,6 @@ public class MainActivity extends Activity {
             btn.setOnClickListener(v -> open(app));
         }
         row.addView(btn);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
-        row.setLayoutParams(lp);
         return row;
     }
 
@@ -332,49 +355,60 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(10), dp(10), dp(10));
-        row.setBackground(rounded(color(R.color.card), dp(18)));
-        row.addView(text(message, 15, color(R.color.text), true),
+        int accent = color(R.color.accent);
+        row.setBackground(frame((accent & 0x00FFFFFF) | 0x14000000, accent));
+        row.addView(text(message, 15, color(R.color.text), 400),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView b = button(action, true);
         b.setOnClickListener(v -> onClick.run());
         row.addView(b);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
+        lp.bottomMargin = dp(18);
         row.setLayoutParams(lp);
         return row;
     }
 
-    private TextView text(String s, float sp, int color, boolean bold) {
+    private TextView text(String s, float sp, int color, int weight) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        t.setTypeface(literata);
+        if (weight != 400) t.setFontVariationSettings("'wght' " + weight);
+        t.setLineSpacing(0, 1.15f);
+        return t;
+    }
+
+    /** Small uppercase, letter-spaced, muted: the I-author field-label style. */
+    private TextView label(String s) {
+        TextView t = text(s, 11, color(R.color.muted), 500);
+        t.setAllCaps(true);
+        t.setLetterSpacing(0.08f);
         return t;
     }
 
     private TextView button(String label, boolean primary) {
-        TextView b = text(label, 14, primary ? color(R.color.on_accent) : color(R.color.accent), true);
+        TextView b = text(label, 14, primary ? color(R.color.on_accent) : color(R.color.text), 500);
         b.setGravity(Gravity.CENTER);
-        b.setMinWidth(dp(84));
-        b.setMinHeight(dp(40));
+        b.setMinWidth(dp(76));
+        b.setMinHeight(dp(36));
         b.setPadding(dp(14), 0, dp(14), 0);
-        b.setBackground(ripple(primary ? color(R.color.accent) : color(R.color.line), dp(20)));
+        b.setBackground(ripple(primary ? frame(color(R.color.accent), 0) : frame(0, color(R.color.line))));
         return b;
     }
 
-    private GradientDrawable rounded(int fill, int radius) {
+    /** 2dp corners, optional 1dp hairline. 0 = none. */
+    private GradientDrawable frame(int fill, int stroke) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
-        g.setCornerRadius(radius);
+        g.setCornerRadius(dp(2));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
         return g;
     }
 
-    private RippleDrawable ripple(int fill, int radius) {
-        GradientDrawable mask = rounded(0xFFFFFFFF, radius);
-        return new RippleDrawable(ColorStateList.valueOf(0x33888888),
-                fill == 0 ? null : rounded(fill, radius), mask);
+    private RippleDrawable ripple(GradientDrawable content) {
+        return new RippleDrawable(ColorStateList.valueOf(0x22888888), content, frame(0xFFFFFFFF, 0));
     }
 
     /** Icons are cached on disk per app version. */
