@@ -7,412 +7,252 @@
 <style>
   :root {
     --bg: #f4f3ef; --card: #ffffff; --ink: #1d1d1b; --muted: #6f6d66; --line: #e2e0d9;
-    --accent: #0f766e; --accent-ink: #ffffff; --die: #ffffff; --pip: #1d1d1b; --kept: #fde68a;
-    --clock: #e9e7e1; --clock-on: #0f766e; --clock-on-ink: #fff; --flag: #dc2626;
+    --accent: #0f766e; --accent-ink: #ffffff; --red: #dc2626;
+    --p1: #2563eb; --p2: #dc2626;   /* player colours in games */
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #141513; --card: #1f201d; --ink: #eceae4; --muted: #9b998f; --line: #31322e;
-      --accent: #2dd4bf; --accent-ink: #062b27; --die: #2a2b27; --pip: #eceae4; --kept: #7c5e10;
-      --clock: #23241f; --clock-on: #14b8a6; --clock-on-ink: #042f2b;
+      --accent: #2dd4bf; --accent-ink: #062b27; --p1: #60a5fa; --p2: #f87171;
     }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
   body { background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; }
   button { font: inherit; color: inherit; cursor: pointer; }
+  input, textarea, select { user-select: text; -webkit-user-select: text; }
   [hidden] { display: none !important; }
 
-  .app { height: 100%; display: flex; flex-direction: column; }
-  main { flex: 1; min-height: 0; position: relative; }
-  .tool { position: absolute; inset: 0; display: none; flex-direction: column; padding-top: env(safe-area-inset-top); }
-  .tool.on { display: flex; }
-  nav { display: flex; border-top: 1px solid var(--line); background: var(--card); padding-bottom: env(safe-area-inset-bottom); }
-  nav button { flex: 1; border: 0; background: none; padding: 10px 0 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 13px; color: var(--muted); }
-  nav button svg { width: 26px; height: 26px; }
-  nav button.on { color: var(--accent); font-weight: 600; }
-  body.clock-running nav { display: none; }
+  /* ---------------------------------------------------------------- home */
+  #home { position: absolute; inset: 0; overflow-y: auto; padding: calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
+  #home h1 { margin: 4px 2px 12px; font-size: 28px; letter-spacing: -.01em; }
+  .search { position: relative; margin-bottom: 8px; }
+  .search input { width: 100%; height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; padding: 0 14px 0 42px; outline: none; }
+  .search input:focus { border-color: var(--accent); }
+  .search svg { position: absolute; left: 13px; top: 13px; width: 22px; height: 22px; color: var(--muted); }
+  .sect { margin: 18px 2px 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .sect small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+  .tile { border: 0; background: var(--card); border-radius: 16px; padding: 14px 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 1px 0 var(--line); min-height: 104px; }
+  .tile:active { transform: scale(.97); }
+  .tile .ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: var(--c); }
+  .tile .ic svg { width: 28px; height: 28px; }
+  .tile span { font-size: 13px; font-weight: 600; text-align: center; line-height: 1.2; }
+  .none { color: var(--muted); padding: 20px 4px; }
 
-  /* ---------------------------------------------------------------- dice */
-  .bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; }
-  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 14px 6px; scrollbar-width: none; }
-  .chips::-webkit-scrollbar { display: none; }
+  /* ---------------------------------------------------------------- a tool's page */
+  #page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+  #page > header { display: flex; align-items: center; gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 6px 6px; min-height: 56px; }
+  #page.full > header { display: none; }
+  #page > header .title { flex: 1; font-size: 19px; font-weight: 700; padding-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hb { border: 0; background: none; min-width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; padding: 0 8px; font-weight: 600; font-size: 15px; }
+  .hb:active { background: var(--line); }
+  .hb svg { width: 24px; height: 24px; }
+  #root { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+  #page.full #root { padding: 0; }
+
+  /* ---------------------------------------------------------------- shared pieces for tools and games */
+  .btn { height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 0 20px; }
+  .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
   .chip { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; min-width: 50px; height: 40px; padding: 0 12px; font-weight: 600; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .count { display: flex; align-items: center; gap: 2px; margin-left: auto; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
-  .count button { width: 44px; height: 40px; border: 0; background: none; font-size: 22px; }
-  .count b { min-width: 74px; text-align: center; font-variant-numeric: tabular-nums; }
-  .title { font-weight: 700; font-size: 20px; }
-  .table { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 14px; padding: 10px 18px; touch-action: manipulation; }
-  .die { --s: 84px; width: var(--s); height: var(--s); border-radius: 18%; background: var(--die); box-shadow: 0 1px 0 var(--line), 0 4px 14px rgba(0,0,0,.10); display: grid; place-items: center; position: relative; transition: transform .12s; border: 0; padding: 0; }
-  .die.kept { background: var(--kept); }
-  .die.kept::after { content: 'kept'; position: absolute; bottom: -18px; font-size: 11px; color: var(--muted); }
-  .die.roll { animation: tumble .5s ease-out; }
-  @keyframes tumble { 0% { transform: rotate(-25deg) scale(.85); } 40% { transform: rotate(18deg) scale(1.06); } 70% { transform: rotate(-6deg); } 100% { transform: none; } }
-  .die .num { font-size: calc(var(--s) * .42); font-weight: 800; font-variant-numeric: tabular-nums; }
-  .die .kind { position: absolute; top: 6%; right: 9%; font-size: 10px; color: var(--muted); font-weight: 600; }
-  .pips { position: absolute; inset: 14%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
-  .pips i { width: 62%; aspect-ratio: 1; border-radius: 50%; background: var(--pip); place-self: center; visibility: hidden; }
-  .pips i.p { visibility: visible; }
-  .result { text-align: center; padding: 4px 16px 0; min-height: 70px; }
-  .result .total { font-size: 44px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .result .sum { color: var(--muted); font-size: 14px; }
-  .rollbtn { margin: 10px 16px 6px; height: 58px; border: 0; border-radius: 16px; background: var(--accent); color: var(--accent-ink); font-size: 19px; font-weight: 700; }
-  .hint { text-align: center; color: var(--muted); font-size: 12px; padding-bottom: 8px; }
-  .history { display: flex; gap: 6px; overflow-x: auto; padding: 0 14px 10px; scrollbar-width: none; min-height: 34px; }
-  .history span { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .history span b { color: var(--ink); }
-
-  /* ---------------------------------------------------------------- chess clock */
-  #clock { padding: 0; }
-  .side { flex: 1; border: 0; margin: 8px; border-radius: 22px; background: var(--clock); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; touch-action: manipulation; }
-  .side.top { transform: rotate(180deg); margin-top: calc(8px + env(safe-area-inset-top)); }
-  .side.on { background: var(--clock-on); color: var(--clock-on-ink); }
-  .side.flag { background: var(--flag); color: #fff; }
-  .side .time { font-size: min(24vw, 15vh); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1; }
-  .side .meta { position: absolute; bottom: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between; font-size: 14px; opacity: .75; }
-  .mid { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 0 12px; }
-  .mid button { height: 48px; min-width: 56px; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 0 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
-  .mid button svg { width: 22px; height: 22px; }
-  .mid .tc { flex: 1; max-width: 190px; }
-  /* time-control sheet */
-  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; z-index: 10; }
-  .sheet { width: 100%; background: var(--card); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
-  .sheet h2 { margin: 0 0 12px; font-size: 18px; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .grid button { height: 54px; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
-  .grid button small { font-weight: 500; color: var(--muted); font-size: 11px; }
-  .grid button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .custom { display: flex; gap: 10px; margin-top: 14px; align-items: center; }
-  .custom label { flex: 1; font-size: 13px; color: var(--muted); }
-  .custom input { display: block; width: 100%; margin-top: 4px; height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 18px; padding: 0 12px; }
-  .custom button { height: 46px; align-self: flex-end; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 0 18px; }
-
-  /* ---------------------------------------------------------------- qr */
-  #qr { overflow-y: auto; }
-  .seg { display: flex; gap: 6px; padding: 0 14px 8px; }
-  .seg .chip { flex: 1; }
-  .form { padding: 0 14px; display: flex; flex-direction: column; gap: 8px; }
-  .form textarea, .form input, .form select { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; padding: 12px; user-select: text; -webkit-user-select: text; }
-  .form textarea { min-height: 88px; resize: none; }
-  .form input, .form select { height: 50px; }
-  .form .row { display: flex; gap: 8px; }
-  .form label.check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
-  .form label.check input { width: 20px; height: 20px; }
-  .qrbox { margin: 14px auto 6px; width: min(78vw, 46vh); aspect-ratio: 1; background: #fff; border-radius: 16px; padding: 10px; display: grid; place-items: center; border: 0; }
-  .qrbox svg { width: 100%; height: 100%; display: block; }
-  .qrbox .empty { color: #8a877e; font-size: 14px; text-align: center; padding: 20px; }
-  .qrnote { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 16px; }
-  .big { position: fixed; inset: 0; background: #fff; z-index: 20; display: grid; place-items: center; padding: 6vmin; }
-  .big svg { width: 100%; height: 100%; max-width: 92vmin; max-height: 92vmin; }
-  .big p { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: #555; font-size: 14px; margin: 0; padding: 0 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* two players, one screen: the top status line faces the player across the table */
+  .duo { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .duo .stat { flex: none; min-height: 46px; margin: 6px 10px; border-radius: 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: 16px; padding: 6px 12px; background: var(--card); color: var(--muted); transition: background .12s, color .12s; }
+  .duo .stat.top { transform: rotate(180deg); }
+  .duo .stat.on { background: var(--pc, var(--accent)); color: #fff; }
+  .duo .stat.win { background: #f59e0b; color: #1b1b1b; }
+  .duo .board { flex: 1; min-height: 0; display: grid; place-items: center; padding: 4px 10px; position: relative; }
+  .sheet-scrim { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
+  .sheet-box { background: var(--card); border-radius: 20px; padding: 18px; width: min(380px, 100%); }
+  .sheet-box h2 { margin: 0 0 12px; font-size: 18px; }
+  .sheet-box .opts { display: flex; flex-direction: column; gap: 8px; }
+  .sheet-box .opts button { min-height: 50px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-weight: 600; text-align: left; padding: 8px 14px; }
+  .sheet-box .opts button small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  .sheet-box .opts button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 </style>
 </head>
 <body>
-<div class="app">
-  <main>
-    <!-- ============================================================ dice -->
-    <section class="tool" id="dice">
-      <div class="bar"><span class="title">Dice</span>
-        <div class="count"><button id="less" aria-label="Fewer dice">−</button><b id="countLabel"></b><button id="more" aria-label="More dice">+</button></div>
-      </div>
-      <div class="chips" id="kinds"></div>
-      <div class="table" id="table"></div>
-      <div class="result"><div class="total" id="total"></div><div class="sum" id="sum"></div></div>
-      <button class="rollbtn" id="roll">Roll</button>
-      <div class="hint" id="hint">Or shake the phone · Tap a die to keep it</div>
-      <div class="history" id="history"></div>
-    </section>
 
-    <!-- ============================================================ chess clock -->
-    <section class="tool" id="clock">
-      <button class="side top" id="sideB"><span class="time" id="timeB"></span><span class="meta"><span id="movesB"></span><span id="incB"></span></span></button>
-      <div class="mid">
-        <button id="reset" aria-label="Reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
-        <button class="tc" id="tcBtn"></button>
-        <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
-      </div>
-      <button class="side" id="sideA"><span class="time" id="timeA"></span><span class="meta"><span id="movesA"></span><span id="incA"></span></span></button>
-    </section>
-    <!-- ============================================================ qr -->
-    <section class="tool" id="qr">
-      <div class="bar"><span class="title">QR code</span></div>
-      <div class="seg" id="qrModes">
-        <button class="chip" data-m="text">Text / link</button>
-        <button class="chip" data-m="wifi">Wi-Fi</button>
-        <button class="chip" data-m="contact">Contact</button>
-      </div>
-      <div class="form" id="fText"><textarea id="qText" placeholder="Type or paste text or a link"></textarea></div>
-      <div class="form" id="fWifi">
-        <input id="wSsid" placeholder="Network name" autocomplete="off">
-        <input id="wPass" placeholder="Password" autocomplete="off">
-        <div class="row"><select id="wSec"><option value="WPA">WPA / WPA2 / WPA3</option><option value="WEP">WEP</option><option value="nopass">No password</option></select></div>
-        <label class="check"><input type="checkbox" id="wHidden"> Hidden network</label>
-      </div>
-      <div class="form" id="fContact">
-        <input id="cName" placeholder="Name" autocomplete="off">
-        <input id="cTel" placeholder="Phone" inputmode="tel" autocomplete="off">
-        <input id="cMail" placeholder="Email" inputmode="email" autocomplete="off">
-      </div>
-      <button class="qrbox" id="qrBox" aria-label="Show large"></button>
-      <div class="qrnote" id="qrNote"></div>
-    </section>
-  </main>
-  <nav id="nav">
-    <button data-tool="dice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>Dice</button>
-    <button data-tool="clock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></svg>Chess clock</button>
-    <button data-tool="qr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5" /></svg>QR code</button>
-  </nav>
-<div class="big" id="qrBig" hidden></div>
-</div>
+<section id="home">
+  <h1>Toolbox</h1>
+  <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Find a tool or game" autocomplete="off"></div>
+  <div id="menu"></div>
+</section>
 
-<div class="scrim" id="tcSheet" hidden>
-  <div class="sheet">
-    <h2>Time control</h2>
-    <div class="grid" id="presets"></div>
-    <div class="custom">
-      <label>Minutes<input id="cMin" type="number" inputmode="decimal" min="0.5" max="600" step="0.5"></label>
-      <label>Increment (s)<input id="cInc" type="number" inputmode="numeric" min="0" max="600"></label>
-      <button id="cSet">Set</button>
-    </div>
-  </div>
-</div>
+<section id="page" hidden>
+  <header>
+    <button class="hb" id="backBtn" aria-label="Back to all tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="title" id="title"></div>
+    <div id="actions" style="display:flex;gap:2px"></div>
+  </header>
+  <div id="root"></div>
+</section>
 
-<script src="qrcode.js"></script>
 <script>
 'use strict';
+/*
+  Toolbox is a launcher for small offline tools and same-screen games.
+  Each one lives in tools/<id>.js, is listed in CATALOG below, and is loaded the first time it opens.
+  A tool file calls  TB.def('<id>', (root, ctx) => { ...; return cleanup })  where ctx gives:
+    ctx.store.get(key, default) / ctx.store.set(key, value)   saved per tool
+    ctx.actions([{ icon | label, title, onClick }])            buttons in the header
+    ctx.awake(on)  keep the screen on    ctx.buzz(ms)  vibrate    ctx.beep(freq, seconds)
+    ctx.home()     back to the menu      ctx.duo(root)  a two-player layout (see below)
+    ctx.ask(title, [{ label, sub, on, value }]) -> Promise of the chosen value (or undefined)
+*/
+const I = {   // tiny line icons, 24x24
+  dice: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor"/>',
+  clock: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/>',
+  qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5"/>',
+  chooser: '<path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5V4a1.5 1.5 0 0 1 3 0v7m0-4.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3.3 14.6a1.6 1.6 0 0 1 2.6-1.9L9 15"/>',
+  score: '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
+  chess: '<path d="M8 21h8M9 18h6l-1-6h-4zM9 12h6M12 3v3M10.5 4.5h3M9.5 9a2.5 2.5 0 1 1 5 0"/>',
+  checkers: '<ellipse cx="12" cy="9" rx="7" ry="3.5"/><path d="M5 9v4c0 1.9 3.1 3.5 7 3.5s7-1.6 7-3.5V9"/><path d="M5 13v3c0 1.9 3.1 3.5 7 3.5s7-1.6 7-3.5v-3"/>',
+  four: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="16" cy="9" r="1.6"/><circle cx="8" cy="15" r="1.6" fill="currentColor"/><circle cx="12" cy="15" r="1.6" fill="currentColor"/><circle cx="16" cy="15" r="1.6"/>',
+  ttt: '<path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',
+  reversi: '<circle cx="8" cy="8" r="3.5"/><circle cx="16" cy="8" r="3.5" fill="currentColor"/><circle cx="8" cy="16" r="3.5" fill="currentColor"/><circle cx="16" cy="16" r="3.5"/>',
+  dots: '<circle cx="5" cy="5" r="1.4" fill="currentColor"/><circle cx="12" cy="5" r="1.4" fill="currentColor"/><circle cx="19" cy="5" r="1.4" fill="currentColor"/><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/><circle cx="5" cy="19" r="1.4" fill="currentColor"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/><circle cx="19" cy="19" r="1.4" fill="currentColor"/><path d="M5 5h7v7H5z"/>',
+  memory: '<rect x="3" y="5" width="8" height="12" rx="1.5"/><rect x="13" y="7" width="8" height="12" rx="1.5"/><path d="M17 11l1.5 2-1.5 2-1.5-2z"/>',
+  paddle: '<path d="M4 4v6M20 14v6"/><circle cx="12" cy="12" r="2"/>',
+};
+const CATALOG = [
+  { id: 'dice', name: 'Dice', cat: 'tools', icon: I.dice, color: '#0f766e', words: 'roll d6 d20 random terning' },
+  { id: 'clock', name: 'Chess clock', cat: 'tools', icon: I.clock, color: '#334155', full: true, words: 'timer sjakkur' },
+  { id: 'qr', name: 'QR code', cat: 'tools', icon: I.qr, color: '#1d4ed8', words: 'wifi contact link share' },
+  { id: 'chooser', name: 'Who starts?', cat: 'tools', icon: I.chooser, color: '#c2410c', full: true, words: 'finger chooser pick random first' },
+  { id: 'score', name: 'Score counter', cat: 'tools', icon: I.score, color: '#7c3aed', words: 'points tally counter poeng' },
+  { id: 'chess', name: 'Chess', cat: 'games', icon: I.chess, color: '#854d0e', words: 'sjakk board' },
+  { id: 'checkers', name: 'Checkers', cat: 'games', icon: I.checkers, color: '#9f1239', words: 'draughts dam' },
+  { id: 'four', name: 'Four in a row', cat: 'games', icon: I.four, color: '#1e40af', words: 'connect four fire på rad' },
+  { id: 'ttt', name: 'Tic-tac-toe', cat: 'games', icon: I.ttt, color: '#0e7490', words: 'noughts crosses tre på rad bondesjakk' },
+  { id: 'reversi', name: 'Reversi', cat: 'games', icon: I.reversi, color: '#166534', words: 'othello flip' },
+  { id: 'dots', name: 'Dots and boxes', cat: 'games', icon: I.dots, color: '#a16207', words: 'boxes lines prikker' },
+  { id: 'memory', name: 'Memory', cat: 'games', icon: I.memory, color: '#be185d', words: 'pairs cards concentration' },
+  { id: 'paddle', name: 'Paddle duel', cat: 'games', icon: I.paddle, color: '#4338ca', full: true, words: 'ping pong tennis ball' },
+];
+const SECTIONS = [['tools', 'Tools', ''], ['games', 'Games for two', ' · one phone, face to face']];
+const byId = Object.fromEntries(CATALOG.map(t => [t.id, t]));
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const svg = (inner, sw = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 const store = {
   get: (k, d) => { try { const v = JSON.parse(localStorage.getItem('tb-' + k)); return v ?? d; } catch (e) { return d; } },
   set: (k, v) => localStorage.setItem('tb-' + k, JSON.stringify(v)),
 };
-const buzz = ms => navigator.vibrate && navigator.vibrate(ms);
-const awake = on => { if (window.genie && genie.keepScreenOn) genie.keepScreenOn(on); };
 
-// ---------------------------------------------------------------- tabs
-function openTool(name) {
-  for (const s of document.querySelectorAll('.tool')) s.classList.toggle('on', s.id === name);
-  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tool === name);
-  store.set('tool', name);
-}
-for (const b of document.querySelectorAll('nav button')) b.onclick = () => openTool(b.dataset.tool);
-openTool(store.get('tool', 'dice'));
-
-// ---------------------------------------------------------------- dice
-const KINDS = [4, 6, 8, 10, 12, 20, 100];
-const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-let kind = store.get('kind', 6), count = store.get('count', 2), dice = [], rolls = store.get('history', []);
-const rand = n => { const a = new Uint32Array(1); const lim = Math.floor(2 ** 32 / n) * n; do crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % n + 1; };
-
-$('kinds').innerHTML = KINDS.map(k => `<button class="chip" data-k="${k}">d${k}</button>`).join('');
-for (const c of $('kinds').children) c.onclick = () => { kind = +c.dataset.k; store.set('kind', kind); reset(); };
-$('less').onclick = () => { if (count > 1) { count--; store.set('count', count); reset(); } };
-$('more').onclick = () => { if (count < 12) { count++; store.set('count', count); reset(); } };
-
-function reset() {
-  dice = Array.from({ length: count }, () => ({ v: null, kept: false }));
-  for (const c of $('kinds').children) c.classList.toggle('on', +c.dataset.k === kind);
-  $('countLabel').textContent = count + (count === 1 ? ' die' : ' dice');
-  drawDice(); $('total').textContent = ''; $('sum').textContent = '';
-}
-function faceHTML(d) {
-  if (kind === 6 && d.v) return `<span class="pips">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[d.v].includes(i) ? 'p' : ''}"></i>`).join('')}</span>`;
-  return `<span class="num">${d.v ?? '–'}</span>${kind === 6 ? '' : `<span class="kind">d${kind}</span>`}`;
-}
-function drawDice(rolled) {
-  const t = $('table');
-  const size = Math.max(54, Math.min(120, Math.floor(Math.sqrt((t.clientWidth * t.clientHeight) / Math.max(count, 1)) * .68)));
-  t.innerHTML = dice.map((d, i) => `<button class="die${d.kept ? ' kept' : ''}${rolled && !d.kept ? ' roll' : ''}" data-i="${i}" style="--s:${size}px">${faceHTML(d)}</button>`).join('');
-  for (const el of t.children) el.onclick = () => { const d = dice[+el.dataset.i]; if (d.v == null) return; d.kept = !d.kept; drawDice(); };
-}
-let rolling = false;
-function roll() {
-  if (rolling || dice.every(d => d.kept)) return;
-  rolling = true; buzz(20);
-  let n = 0;
-  const spin = setInterval(() => {   // flicker through faces, then land
-    for (const d of dice) if (!d.kept) d.v = rand(kind);
-    for (const [i, el] of [...$('table').children].entries()) if (!dice[i].kept) el.innerHTML = faceHTML(dice[i]);
-    if (++n >= 7) { clearInterval(spin); land(); }
-  }, 60);
-  drawDice(true);
-}
-function land() {
-  for (const d of dice) if (!d.kept) d.v = rand(kind);
-  drawDice();
-  const vals = dice.map(d => d.v), total = vals.reduce((a, b) => a + b, 0);
-  $('total').textContent = total;
-  $('sum').textContent = count > 1 ? vals.join(' + ') : '';
-  rolls.unshift({ k: kind, v: vals, t: total }); rolls = rolls.slice(0, 30); store.set('history', rolls);
-  drawHistory(); buzz([0, 15, 40, 25]); rolling = false;
-}
-function drawHistory() {
-  $('history').innerHTML = rolls.map(h => `<span>${h.v.length}d${h.k} <b>${h.t}</b></span>`).join('');
-}
-$('roll').onclick = roll;
-$('table').addEventListener('click', e => { if (e.target === $('table')) roll(); });
-// shake to roll
-let lastShake = 0;
-addEventListener('devicemotion', e => {
-  const a = e.acceleration && e.acceleration.x != null ? e.acceleration : null;
-  if (!a || !$('dice').classList.contains('on')) return;
-  const m = Math.hypot(a.x, a.y, a.z), now = Date.now();
-  if (m > 14 && now - lastShake > 900) { lastShake = now; roll(); }
-});
-addEventListener('resize', () => drawDice());
-reset(); drawHistory();
-
-// ---------------------------------------------------------------- chess clock
-const PRESETS = [[1, 0, 'Bullet'], [3, 0, 'Blitz'], [3, 2, 'Blitz'], [5, 0, 'Blitz'], [5, 3, 'Blitz'], [10, 0, 'Rapid'], [10, 5, 'Rapid'], [15, 10, 'Rapid'], [30, 0, 'Classical'], [60, 0, 'Classical'], [90, 30, 'Classical'], [0, 0, 'Custom…']];
-let tc = store.get('tc', { min: 5, inc: 3 });
-// state: left[ms] per side, who is running ('A' bottom, 'B' top, or null), since = when the running clock last started
-let C = freshClock();
-function freshClock() { return { left: { A: tc.min * 60000, B: tc.min * 60000 }, moves: { A: 0, B: 0 }, turn: null, since: 0, paused: false, flag: null }; }
-function remaining(s) { return C.turn === s && !C.paused && !C.flag ? C.left[s] - (Date.now() - C.since) : C.left[s]; }
-function fmt(ms) {
-  ms = Math.max(0, ms);
-  if (ms < 10000) return (Math.floor(ms / 100) / 10).toFixed(1);
-  const t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
-  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
-}
-const tcLabel = () => tc.min + (tc.inc ? ' | ' + tc.inc : ' min');
-function drawClock() {
-  for (const s of ['A', 'B']) {
-    const r = remaining(s);
-    $('time' + s).textContent = fmt(r);
-    const el = $('side' + s);
-    el.classList.toggle('on', C.turn === s && !C.flag);
-    el.classList.toggle('flag', C.flag === s);
-    $('moves' + s).textContent = C.moves[s] ? C.moves[s] + (C.moves[s] === 1 ? ' move' : ' moves') : '';
-    $('inc' + s).textContent = tc.inc ? '+' + tc.inc + 's' : '';
+// ---------------------------------------------------------------- menu
+function tileHTML(t) { return `<button class="tile" data-id="${t.id}" style="--c:${t.color}"><span class="ic">${svg(t.icon)}</span><span>${esc(t.name)}</span></button>`; }
+function drawMenu() {
+  const q = $('q').value.trim().toLowerCase();
+  let html = '';
+  if (q) {
+    const hits = CATALOG.filter(t => (t.name + ' ' + t.words + ' ' + t.cat).toLowerCase().includes(q));
+    html = hits.length ? `<div class="tiles">${hits.map(tileHTML).join('')}</div>` : '<p class="none">Nothing called that yet.</p>';
+  } else {
+    const recent = store.get('recent', []).map(id => byId[id]).filter(Boolean).slice(0, 4);
+    if (recent.length) html += `<div class="sect">Recent</div><div class="tiles">${recent.map(tileHTML).join('')}</div>`;
+    for (const [cat, label, sub] of SECTIONS) html += `<div class="sect">${label}<small>${sub}</small></div><div class="tiles">${CATALOG.filter(t => t.cat === cat).map(tileHTML).join('')}</div>`;
   }
-  $('tcBtn').textContent = tcLabel();
-  const running = C.turn && !C.paused && !C.flag;
-  document.body.classList.toggle('clock-running', !!(C.turn && !C.flag));
-  $('pause').innerHTML = running
-    ? '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
-    : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
-  $('pause').style.visibility = C.turn && !C.flag ? 'visible' : 'hidden';
+  $('menu').innerHTML = html;
 }
-function press(s) {   // the player on side s finished their move
-  if (C.flag) return;
-  const other = s === 'A' ? 'B' : 'A';
-  if (C.paused) { resume(); return; }
-  if (C.turn === null) { C.turn = other; C.since = Date.now(); awake(true); beep(660, .05); buzz(25); save(); drawClock(); return; }
-  if (C.turn !== s) return;   // not your clock
-  C.left[s] = remaining(s) + tc.inc * 1000; C.moves[s]++;
-  C.turn = other; C.since = Date.now();
-  beep(520, .04); buzz(25); save(); drawClock();
-}
-function pause() { if (!C.turn || C.paused || C.flag) return; C.left[C.turn] = remaining(C.turn); C.paused = true; awake(false); save(); drawClock(); }
-function resume() { if (!C.paused) return; C.paused = false; C.since = Date.now(); awake(true); save(); drawClock(); }
-$('sideA').addEventListener('pointerdown', e => { e.preventDefault(); press('A'); });
-$('sideB').addEventListener('pointerdown', e => { e.preventDefault(); press('B'); });
-$('pause').onclick = () => C.paused ? resume() : pause();
-$('reset').onclick = () => {
-  if (C.turn && !C.flag && !C.paused) { pause(); }
-  if (C.turn && !C.flag && !confirmReset()) return;
-  C = freshClock(); awake(false); save(); drawClock();
-};
-let resetArmed = 0;
-function confirmReset() {   // tap reset twice within 2 s while a game is on
-  if (Date.now() - resetArmed < 2000) return true;
-  resetArmed = Date.now(); $('reset').style.background = 'var(--flag)'; $('reset').style.color = '#fff';
-  setTimeout(() => { $('reset').style.background = ''; $('reset').style.color = ''; }, 2000);
-  return false;
-}
-function tick() {
-  if (C.turn && !C.paused && !C.flag && remaining(C.turn) <= 0) {
-    C.left[C.turn] = 0; C.flag = C.turn; awake(false);
-    buzz([0, 400, 150, 400]); beep(880, .6); save();
-  }
-  if ($('clock').classList.contains('on')) drawClock();
-  requestAnimationFrame(tick);
-}
-function save() { store.set('clockState', C); }
-// a game survives the app being closed; it comes back paused
-(() => { const s = store.get('clockState', null); if (s && s.left) { C = s; if (C.turn && !C.paused && !C.flag) { C.left[C.turn] = Math.max(0, C.left[C.turn] - (Date.now() - C.since)); C.paused = true; } } })();
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-addEventListener('genie:back', () => { if (C.turn && !C.paused) pause(); });
+$('menu').onclick = e => { const b = e.target.closest('.tile'); if (b) location.hash = '#t/' + b.dataset.id; };
+$('q').oninput = drawMenu;
 
-// time-control picker
-$('presets').innerHTML = PRESETS.map(([m, i, n], k) => `<button data-k="${k}">${m ? m + (i ? ' | ' + i : ' min') : '⋯'}<small>${n}</small></button>`).join('');
-$('tcBtn').onclick = () => {
-  if (C.turn && !C.paused && !C.flag) return;
-  for (const b of $('presets').children) { const [m, i] = PRESETS[+b.dataset.k]; b.classList.toggle('on', m === tc.min && i === tc.inc); }
-  $('cMin').value = tc.min; $('cInc').value = tc.inc;
-  $('tcSheet').hidden = false;
+// ---------------------------------------------------------------- opening a tool
+const TB = {
+  defs: {},
+  def(id, mount) { this.defs[id] = mount; },
+  css(id, text) { if (!document.getElementById('css-' + id)) { const s = document.createElement('style'); s.id = 'css-' + id; s.textContent = text; document.head.append(s); } },
 };
-for (const b of $('presets').children) b.onclick = () => {
-  const [m, i] = PRESETS[+b.dataset.k];
-  if (!m) { $('cMin').focus(); return; }
-  setTc(m, i);
-};
-$('cSet').onclick = () => setTc(Math.min(600, Math.max(.5, +$('cMin').value || 5)), Math.min(600, Math.max(0, Math.round(+$('cInc').value || 0))));
-$('tcSheet').onclick = e => { if (e.target === $('tcSheet')) $('tcSheet').hidden = true; };
-function setTc(min, inc) { tc = { min, inc }; store.set('tc', tc); C = freshClock(); save(); $('tcSheet').hidden = true; drawClock(); }
+const loading = {};
+function load(id) {
+  if (TB.defs[id]) return Promise.resolve();
+  return loading[id] ||= new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'tools/' + id + '.js'; s.onload = ok; s.onerror = fail; document.head.append(s); });
+}
+let current = null;   // { id, cleanup }
+function close() {
+  if (!current) return;
+  try { current.cleanup && current.cleanup(); } catch (e) { console.error(e); }
+  current = null; awake(false);
+  $('root').innerHTML = ''; $('actions').innerHTML = '';
+  document.querySelectorAll('.sheet-scrim').forEach(n => n.remove());
+}
+async function route() {
+  const m = location.hash.match(/^#t\/([a-z0-9]+)/), t = m && byId[m[1]];
+  if (current && (!t || current.id !== t.id)) close();
+  if (!t) { $('page').hidden = true; $('home').hidden = false; drawMenu(); return; }
+  if (current) return;
+  $('home').hidden = true; $('page').hidden = false;
+  $('page').classList.toggle('full', !!t.full);
+  $('title').textContent = t.name;
+  store.set('recent', [t.id, ...store.get('recent', []).filter(x => x !== t.id)].slice(0, 8));
+  current = { id: t.id };
+  try { await load(t.id); } catch (e) { $('root').innerHTML = '<p class="none" style="padding:20px">Couldn’t open this tool.</p>'; return; }
+  if (!current || current.id !== t.id) return;
+  current.cleanup = TB.defs[t.id]($('root'), makeCtx(t.id));
+}
+$('backBtn').onclick = home;
+function home() { if (history.length > 1 && location.hash) history.back(); else location.hash = ''; }
+addEventListener('hashchange', route);
 
-// little beeps without any audio files
+// ---------------------------------------------------------------- what tools get
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+function awake(on) { if (window.genie && genie.keepScreenOn) genie.keepScreenOn(!!on); }
 let ac = null;
-function beep(freq, len) {
+function beep(freq = 660, len = .06, vol = .12) {
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     const o = ac.createOscillator(), g = ac.createGain();
     o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
-    g.gain.setValueAtTime(.12, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len);
+    g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + len);
     o.start(); o.stop(ac.currentTime + len);
   } catch (e) {}
 }
-drawClock(); tick();
-
-// ---------------------------------------------------------------- qr code maker
-qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
-let qMode = store.get('qrMode', 'text');
-const qFields = ['qText', 'wSsid', 'wPass', 'wSec', 'cName', 'cTel', 'cMail'];
-const qSaved = store.get('qrFields', {});
-for (const id of qFields) if (qSaved[id] != null) $(id).value = qSaved[id];
-$('wHidden').checked = !!qSaved.wHidden;
-const wifiEsc = v => v.replace(/([\;,:"])/g, '\\$1');
-function qrPayload() {
-  if (qMode === 'text') return $('qText').value;
-  if (qMode === 'wifi') {
-    const ssid = $('wSsid').value; if (!ssid) return '';
-    const sec = $('wSec').value;
-    return `WIFI:T:${sec};S:${wifiEsc(ssid)};${sec !== 'nopass' ? 'P:' + wifiEsc($('wPass').value) + ';' : ''}${$('wHidden').checked ? 'H:true;' : ''};`;
-  }
-  const n = $('cName').value.trim(), t = $('cTel').value.trim(), m = $('cMail').value.trim();
-  if (!n && !t && !m) return '';
-  const e = v => v.replace(/([\;,])/g, '\\$1');
-  return ['BEGIN:VCARD', 'VERSION:3.0', `N:${e(n)};;;;`, `FN:${e(n)}`, t && `TEL:${e(t)}`, m && `EMAIL:${e(m)}`, 'END:VCARD'].filter(Boolean).join('\n');
+function makeCtx(id) {
+  return {
+    store: { get: (k, d) => store.get(id + '-' + k, d), set: (k, v) => store.set(id + '-' + k, v) },
+    actions(list) {
+      $('actions').innerHTML = '';
+      for (const a of list) {
+        const b = document.createElement('button'); b.className = 'hb'; b.title = a.title || a.label || '';
+        b.setAttribute('aria-label', b.title); b.innerHTML = a.icon ? svg(a.icon, 2) : esc(a.label); b.onclick = a.onClick;
+        $('actions').append(b);
+      }
+    },
+    awake, buzz, beep, home, esc, svg,
+    // Two players on one screen. say(bottomText, topText, turn) - turn: 1 bottom, 2 top, 0 nobody, 'win1'/'win2'
+    duo(root) {
+      root.innerHTML = '<div class="duo"><div class="stat top"></div><div class="board"></div><div class="stat bottom"></div></div>';
+      const [top, board, bottom] = root.firstChild.children;
+      return {
+        board, top, bottom,
+        say(b, t, turn, c1 = 'var(--p1)', c2 = 'var(--p2)') {
+          bottom.textContent = b; top.textContent = t ?? b;
+          bottom.className = 'stat bottom' + (turn === 1 ? ' on' : turn === 'win1' || turn === 'draw' ? ' win' : '');
+          top.className = 'stat top' + (turn === 2 ? ' on' : turn === 'win2' || turn === 'draw' ? ' win' : '');
+          bottom.style.setProperty('--pc', c1); top.style.setProperty('--pc', c2);
+        },
+      };
+    },
+    ask(title, opts) {
+      return new Promise(done => {
+        const s = document.createElement('div'); s.className = 'sheet-scrim';
+        s.innerHTML = `<div class="sheet-box"><h2>${esc(title)}</h2><div class="opts">${opts.map((o, i) => `<button data-i="${i}" class="${o.on ? 'on' : ''}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div></div>`;
+        s.onclick = e => { const b = e.target.closest('button'); if (b || e.target === s) { s.remove(); done(b ? opts[+b.dataset.i].value : undefined); } };
+        document.body.append(s);
+      });
+    },
+  };
 }
-function qrSvg(text) {
-  const q = qrcode(0, text.length > 600 ? 'L' : 'M'); q.addData(text); q.make();
-  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-}
-function drawQr() {
-  for (const b of $('qrModes').children) b.classList.toggle('on', b.dataset.m === qMode);
-  $('fText').hidden = qMode !== 'text'; $('fWifi').hidden = qMode !== 'wifi'; $('fContact').hidden = qMode !== 'contact';
-  $('wPass').disabled = $('wSec').value === 'nopass';
-  const text = qrPayload();
-  const saved = { wHidden: $('wHidden').checked }; for (const id of qFields) saved[id] = $(id).value; store.set('qrFields', saved);
-  if (!text) { $('qrBox').innerHTML = '<span class="empty">' + (qMode === 'wifi' ? 'Enter the network name' : qMode === 'contact' ? 'Enter a name, phone or email' : 'Type something to make a code') + '</span>'; $('qrNote').textContent = ''; return; }
-  try {
-    $('qrBox').innerHTML = qrSvg(text);
-    $('qrNote').textContent = (qMode === 'wifi' ? 'Scan with the camera to join the network. ' : '') + 'Tap the code to show it large.';
-  } catch (e) { $('qrBox').innerHTML = '<span class="empty">Too long for a QR code. Try shorter text.</span>'; $('qrNote').textContent = ''; }
-}
-for (const b of $('qrModes').children) b.onclick = () => { qMode = b.dataset.m; store.set('qrMode', qMode); drawQr(); };
-for (const id of [...qFields, 'wHidden']) $(id).addEventListener('input', drawQr);
-$('wSec').addEventListener('change', drawQr);
-$('qrBox').onclick = () => {
-  const text = qrPayload(); if (!text || !$('qrBox').querySelector('svg')) return;
-  $('qrBig').innerHTML = $('qrBox').innerHTML + `<p>${qMode === 'wifi' ? 'Wi-Fi: ' + $('wSsid').value.replace(/</g, '&lt;') : qMode === 'contact' ? 'Contact' : text.replace(/</g, '&lt;').slice(0, 80)}</p>`;
-  $('qrBig').hidden = false; awake(true); history.pushState({ big: 1 }, '');
+const ICONS = {
+  newGame: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  rotate: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
 };
-function closeBig() { if ($('qrBig').hidden) return; $('qrBig').hidden = true; awake(false); }
-$('qrBig').onclick = () => history.state && history.state.big ? history.back() : closeBig();
-addEventListener('popstate', closeBig);
-drawQr();
+TB.ICONS = ICONS;
+route();
 </script>
 </body>
 </html>

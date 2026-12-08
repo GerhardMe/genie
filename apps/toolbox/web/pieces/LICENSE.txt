@@ -1,0 +1,2 @@
+Chess pieces "cburnett" by Colin M.L. Burnett, licensed CC BY-SA 3.0 (also GPLv2+).
+Taken from the lichess.org project (github.com/lichess-org/lila, public/piece/cburnett).
