@@ -124,3 +124,7 @@ nav button.on { color: var(--fg); font-weight: 600; }
 #v-watch .face { flex: 0 0 auto; height: 34vh; min-height: 0; }
 #v-watch .laps { flex: 1; min-height: 0; overflow-y: auto; }
 #v-watch .row { flex: none; }
+
+.grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 14px 0 6px; }
+.grid button { aspect-ratio: 1; min-height: 40px; border-radius: 3px; border: 1px solid var(--line); }
+.grid button.on { outline: 2px solid var(--fg); outline-offset: 2px; }
