@@ -271,14 +271,22 @@ function flash(text) {
   f.textContent = text; f.style.opacity = 1;
   clearTimeout(flashTimer); flashTimer = setTimeout(() => f.style.opacity = 0, 2200);
 }
+// Alarms and timers ring through a full-screen notification, which Android only shows with these allowed.
+// Shown under the alarms and under the timer (a timer alone needs them just as much).
 function renderAccess() {
-  const box = $('#access');
-  box.replaceChildren();
-  if (!G || !S.alarms.some(a => a.on) && !S.settings.sleep.remind) return;
+  const boxes = [$('#access'), $('#t-access')];
+  for (const b of boxes) b.replaceChildren();
+  if (!G || !S.alarms.some(a => a.on) && !S.settings.sleep.remind && !S.timer.end) return;
   const acc = G.alarms.access();
-  const why = { notifications: 'Allow notifications, or alarms cannot ring', fullScreen: 'Allow full-screen alarms, so they open over the lock screen', exact: 'Allow alarms and reminders' };
-  for (const k of Object.keys(why)) if (acc[k] === false) box.append(el('button', { onclick: () => G.alarms.fix(k) }, why[k] + ' →'));
-  if (S.alarms.some(a => a.on && (a.sound === 'nrk' || a.sound === 'url')) && !netOk()) box.append(netButton().firstChild);
+  const why = { notifications: 'Allow notifications, or alarms and timers cannot ring', fullScreen: 'Allow full-screen alarms, so they open over the lock screen', exact: 'Allow alarms and reminders' };
+  for (const b of boxes)
+    for (const k of Object.keys(why)) if (acc[k] === false) b.append(el('button', { onclick: () => G.alarms.fix(k) }, why[k] + ' →'));
+  if (S.alarms.some(a => a.on && (a.sound === 'nrk' || a.sound === 'url')) && !netOk()) boxes[0].append(netButton().firstChild);
+}
+// Starting a timer: ask for notifications right away (Android shows its prompt once), then show what else is missing.
+function timerAccess() {
+  if (G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
+  renderAccess();
 }
 $('#add-alarm').onclick = () => {
   const last = S.alarms[S.alarms.length - 1];
@@ -653,6 +661,7 @@ function typedMs() {
   return (+t.slice(0, 2) * 3600 + +t.slice(2, 4) * 60 + +t.slice(4, 6)) * 1000;
 }
 function renderTimer(full) {
+  if (full) renderAccess();
   const T = S.timer, now = Date.now();
   const running = T.end > 0, paused = !running && T.left > 0, idle = !running && !paused;
   if (idle && typed) {
@@ -674,13 +683,13 @@ function renderTimer(full) {
   if (idle) ctl.append(el('button', { class: 'main', onclick: () => {
     if (typed) { T.dur = typedMs(); typed = ''; }
     if (T.dur <= 0) return;
-    T.end = Date.now() + T.dur; sync(); refreshSchedule(); renderTimer(true);
+    T.end = Date.now() + T.dur; sync(); refreshSchedule(); renderTimer(true); timerAccess();
   } }, 'Start'));
   if (running) ctl.append(
     el('button', { onclick: () => { T.left = T.end - Date.now(); T.end = 0; sync(); renderTimer(true); } }, 'Pause'),
     el('button', { onclick: () => { T.end += MIN; sync(); refreshSchedule(); renderTimer(true); } }, '+1 min'));
   if (paused) ctl.append(
-    el('button', { class: 'main', onclick: () => { T.end = Date.now() + T.left; T.left = 0; sync(); refreshSchedule(); renderTimer(true); } }, 'Resume'));
+    el('button', { class: 'main', onclick: () => { T.end = Date.now() + T.left; T.left = 0; sync(); refreshSchedule(); renderTimer(true); timerAccess(); } }, 'Resume'));
   if (!idle) ctl.append(el('button', { onclick: () => { T.end = 0; T.left = 0; sync(); renderTimer(true); } }, 'Reset'));
 }
 function timerTick() {
@@ -875,7 +884,7 @@ function handleIntent() {
     else { show('alarm'); editAlarm(null, a); }
   } else if (it.action === 'SET_TIMER' && it.length > 0) {
     S.timer.dur = it.length * 1000; S.timer.left = 0; typed = '';
-    S.timer.end = Date.now() + S.timer.dur; sync(); refreshSchedule(); show('timer'); renderTimer(true);
+    S.timer.end = Date.now() + S.timer.dur; sync(); refreshSchedule(); show('timer'); renderTimer(true); timerAccess();
   } else if (it.action === 'SET_TIMER' || it.action === 'SHOW_TIMERS') show('timer');
   else if (it.action === 'SHOW_ALARMS' || it.action === 'SET_ALARM') show('alarm');
 }
