@@ -1542,7 +1542,7 @@ const drag = { b: null, id: null, sx: 0, sy: 0, st: 0, moved: false, hist: [], t
 function hit(x, y) {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
-    if (b.eaten) continue;
+    if (b.eaten || !matches(b)) continue;     // greyed out by a search: not tappable
     if ((x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 6) ** 2) return b;
   }
   return null;
@@ -1576,6 +1576,11 @@ cv.addEventListener('pointerdown', e => {
     return;
   }
   const b = hit(e.clientX, e.clientY);
+  if (!b && bar.classList.contains('searching')) {   // tapped beside the results: never mind, close the search
+    closeSearch();
+    splash(e.clientX, e.clientY);
+    return;
+  }
   if (!b) {
     splash(e.clientX, e.clientY);
     swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), lx: e.clientX, ly: e.clientY, lt: performance.now() };
