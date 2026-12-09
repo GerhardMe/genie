@@ -54,6 +54,7 @@ final class StoreApi {
         a = activity;
         index = Store.cached(a);
         checked = Store.prefs(a).getLong("fetched", 0);
+        Store.IO.execute(() -> Installer.abandonStale(a));
         handle(a.getIntent());
     }
 
@@ -117,7 +118,8 @@ final class StoreApi {
     /**
      * Everything the page shows, JSON: {id (Genie's own), name, description, loading, error, checked, self, apps: [...]}
      * where each app is {id, name, summary, description, versionName, versionCode, size, internet,
-     * capabilities, installed (versionCode or -1), busy (progress text or null), error, icon (URL)}
+     * capabilities, installed (versionCode or -1), notes ([{versionCode, versionName, text}], newest first),
+     * busy (progress text or null), error, icon (URL)}
      * and self is Genie's own entry (null if the store doesn't list it).
      */
     @JavascriptInterface
@@ -148,6 +150,7 @@ final class StoreApi {
                 .put("versionCode", app.versionCode).put("size", app.size).put("internet", app.internet)
                 .put("capabilities", new JSONArray(app.capabilities))
                 .put("installed", Store.installedVersion(a, app.id))
+                .put("notes", app.notes)
                 .put("busy", busy == null ? JSONObject.NULL : busy)
                 .put("error", err == null ? JSONObject.NULL : err)
                 .put("icon", ICON_PATH + app.id + "_" + app.versionCode + ".png");

@@ -46,7 +46,7 @@ NATIVE = r"""
     window['__genie_' + area] = o;
     return o;
   };
-  api('app', { capabilities: JSON.stringify(caps), versionCode: 1, versionName: 'check', latest: 1,
+  api('app', { capabilities: JSON.stringify(caps), versionCode: 1, versionName: 'check', latest: 1, notes: '[]',
                openStore: true, networkAllowed: caps.includes('internet'), openSettings: undefined });
   api('screen', { keepOn: undefined, brightness: undefined, showKeyboard: undefined, fullscreen: undefined,
                   statusBar: undefined, underStatusBar: undefined, insetTop: 0, barColor: undefined, autoBarColor: undefined });
@@ -62,7 +62,8 @@ NATIVE = r"""
     // A sample store: tests may replace window.__storeState and dispatch genie:store.
     const app = (id, name, summary, installed, versionCode, extra) => Object.assign({ id: 'org.example.' + id, name, summary,
       description: summary + '. A longer description for the details sheet.', versionName: '2026.12.09-2040', versionCode,
-      size: 1834000, internet: false, capabilities: [], installed, busy: null, error: null, icon: '/__store/icon/' + id + '.png' }, extra);
+      size: 1834000, internet: false, capabilities: [], installed, busy: null, error: null, icon: '/__store/icon/' + id + '.png',
+      notes: versionCode > Math.max(installed, 0) ? [{ versionCode, versionName: '2026.12.09-2040', text: 'What this release is about.' }] : [] }, extra);
     window.__storeState = { id: 'org.example.genie', name: 'Genie', description: 'A personal app store', loading: false, error: null,
       checked: Date.now(), self: app('genie', 'Genie', 'The store', 5, 6),
       apps: [app('time', 'Time', 'A quiet clock', 10, 10), app('toolbox', 'Toolbox', 'Offline tools and games for two', 8, 9),

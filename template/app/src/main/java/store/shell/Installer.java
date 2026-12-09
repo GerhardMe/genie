@@ -29,29 +29,93 @@ import java.util.Set;
  *  1. the file's SHA-256 equals the one in the store index, and
  *  2. the APK is signed by exactly the same certificate(s) as Genie itself.
  * (2) means a compromised website still cannot get a foreign app onto the phone.
+ *
+ * The install session is opened before the download and told how far along it is, because the
+ * launcher draws the app's icon with a progress ring from exactly that: without it the ring sits
+ * still until the very end. Download is 0-80%, handing the verified APK to Android 80-100%.
+ * A refused or failed download abandons the session, and the ring disappears.
  */
 final class Installer {
     static final String EXTRA_ID = "store.genie.ID";
+
+    private static final float DOWNLOAD_SHARE = 0.8f;
+    /** Sessions this process is filling right now. */
+    private static final Set<Integer> ACTIVE = java.util.Collections.synchronizedSet(new HashSet<>());
+
+    /**
+     * Abandons Genie's own sessions that nothing works on any more (Genie was closed or killed in the
+     * middle of a download), so the launcher doesn't keep showing a ring that never moves.
+     */
+    static void abandonStale(Context ctx) {
+        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+        synchronized (ACTIVE) {   // a session being created right now is already in ACTIVE
+            for (PackageInstaller.SessionInfo info : pi.getMySessions()) {
+                if (info.isCommitted() || ACTIVE.contains(info.getSessionId())) continue;
+                try {
+                    pi.abandonSession(info.getSessionId());
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+    }
 
     /** Run on a background thread. Returns when the install has been handed to Android. */
     static void install(Context ctx, Store.App app) {
         Context c = ctx.getApplicationContext();
         File dir = new File(c.getCacheDir(), "apks");
         File apk = new File(dir, app.id + "_" + app.versionCode + ".apk");
+        PackageInstaller pi = c.getPackageManager().getPackageInstaller();
+        int sessionId = -1;
         try {
             dir.mkdirs();
-            download(app, apk);
-            Store.setBusy(app.id, "Verifying…");
-            verify(c, apk, app);
-            Store.setBusy(app.id, "Installing…");
-            commit(c, apk, app);
+            PackageInstaller.SessionParams params = params(c, app);
+            synchronized (ACTIVE) {
+                sessionId = pi.createSession(params);
+                ACTIVE.add(sessionId);
+            }
+            try (PackageInstaller.Session session = pi.openSession(sessionId)) {
+                download(app, apk, session);
+                Store.setBusy(app.id, "Verifying…");
+                verify(c, apk, app);
+                Store.setBusy(app.id, "Installing…");
+                commit(c, apk, app, session, sessionId);
+            }
         } catch (Exception e) {
-            apk.delete();
+            if (sessionId >= 0) {
+                try {
+                    pi.abandonSession(sessionId);
+                } catch (RuntimeException ignored) {   // already committed or gone
+                }
+            }
             Store.setError(app.id, e instanceof java.io.IOException ? Net.explain(c, e) : (e.getMessage() != null ? e.getMessage() : e.toString()));
+        } finally {
+            ACTIVE.remove(sessionId);
+            apk.delete();
         }
     }
 
-    private static void download(Store.App app, File out) throws IOException {
+    private static PackageInstaller.SessionParams params(Context c, Store.App app) {
+        PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(app.id);
+        params.setInstallReason(PackageManager.INSTALL_REASON_USER);
+        params.setAppLabel(app.name);   // a first install: the launcher shows this name and icon with the ring
+        File icon = new File(new File(c.getCacheDir(), "icons"), app.id + "_" + app.versionCode + ".png");
+        if (icon.exists()) {
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(icon.getPath());
+            if (bmp != null) params.setAppIcon(bmp);
+        }
+        if (app.size > 0) params.setSize(app.size);
+        if (Build.VERSION.SDK_INT >= 31) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        }
+        if (Build.VERSION.SDK_INT >= 34 && !app.isStore()) {
+            params.setRequestUpdateOwnership(true);
+        }
+        return params;
+    }
+
+    private static void download(Store.App app, File out, PackageInstaller.Session session) throws IOException {
         MessageDigest sha;
         try {
             sha = MessageDigest.getInstance("SHA-256");
@@ -68,10 +132,11 @@ final class Installer {
                 os.write(buf, 0, n);
                 sha.update(buf, 0, n);
                 done += n;
-                int pct = total > 0 ? (int) (done * 100 / total) : -1;
+                int pct = total > 0 ? (int) Math.min(100, done * 100 / total) : -1;
                 if (pct != lastPct) {
                     lastPct = pct;
                     Store.setBusy(app.id, pct >= 0 ? "Downloading " + pct + "%" : "Downloading…");
+                    if (pct >= 0) session.setStagingProgress(DOWNLOAD_SHARE * pct / 100f);
                 }
             }
         } finally {
@@ -119,38 +184,24 @@ final class Installer {
         return out;
     }
 
-    private static void commit(Context ctx, File apk, Store.App app) throws IOException {
-        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams params =
-                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName(app.id);
-        params.setSize(apk.length());
-        params.setInstallReason(PackageManager.INSTALL_REASON_USER);
-        if (Build.VERSION.SDK_INT >= 31) {
-            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-        }
-        if (Build.VERSION.SDK_INT >= 34 && !app.isStore()) {
-            params.setRequestUpdateOwnership(true);
-        }
-        int sessionId = pi.createSession(params);
-        try (PackageInstaller.Session session = pi.openSession(sessionId)) {
-            try (InputStream in = new FileInputStream(apk);
-                 OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
-                byte[] buf = new byte[65536];
-                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-                session.fsync(out);
+    private static void commit(Context ctx, File apk, Store.App app, PackageInstaller.Session session, int sessionId)
+            throws IOException {
+        long total = Math.max(1, apk.length()), done = 0;
+        try (InputStream in = new FileInputStream(apk);
+             OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                out.write(buf, 0, n);
+                done += n;
+                session.setStagingProgress(DOWNLOAD_SHARE + (1 - DOWNLOAD_SHARE) * done / total);
             }
-            Intent result = new Intent(ctx, InstallReceiver.class)
-                    .putExtra(EXTRA_ID, app.id);
-            PendingIntent pending = PendingIntent.getBroadcast(ctx, sessionId, result,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-            session.commit(pending.getIntentSender());
-        } catch (IOException | RuntimeException e) {
-            pi.abandonSession(sessionId);
-            throw e;
-        } finally {
-            apk.delete(); // already copied into the session
+            session.fsync(out);
         }
+        Intent result = new Intent(ctx, InstallReceiver.class)
+                .putExtra(EXTRA_ID, app.id);
+        PendingIntent pending = PendingIntent.getBroadcast(ctx, sessionId, result,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        session.commit(pending.getIntentSender());
     }
 
     static String hex(byte[] b) {

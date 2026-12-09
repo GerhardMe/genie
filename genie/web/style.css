@@ -38,6 +38,10 @@ h1 { font-size: 24px; font-weight: 600; line-height: 1.2; }
           border: 1px solid var(--accent); border-radius: 2px;
           background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .banner span { flex: 1; }
+.banner .note-line { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.news { border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; margin-bottom: 12px; }
+.news .label { margin-bottom: 4px; }
+.news p { margin-bottom: 4px; }
 
 .apps { background: var(--card); border: 1px solid var(--line); border-radius: 2px; }
 .app { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px; width: 100%; text-align: left; }

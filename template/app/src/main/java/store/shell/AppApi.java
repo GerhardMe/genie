@@ -50,13 +50,28 @@ final class AppApi {
     /** The newest version the store knows of, or -1. Asking also lets the store refresh its list if it is stale. */
     @JavascriptInterface
     public long latest() {
-        if (BuildConfig.STORE_ID.isEmpty()) return -1;
+        String[] row = ask();
+        return row == null ? -1 : Long.parseLong(row[0]);
+    }
+
+    /** Release notes of the versions newer than this one, JSON [{versionCode, versionName, text}], newest first. */
+    @JavascriptInterface
+    public String notes() {
+        String[] row = ask();
+        return row == null || row[2] == null ? "[]" : row[2];
+    }
+
+    /** The store's answer about this app: {versionCode, versionName, notes}, or null (no store, not listed). */
+    private String[] ask() {
+        if (BuildConfig.STORE_ID.isEmpty()) return null;
         Uri uri = Uri.parse("content://" + BuildConfig.STORE_ID + ".versions/");
         try (Cursor c = a.getContentResolver().query(uri, null, null, null, null)) {
-            if (c != null && c.moveToFirst()) return c.getLong(0);
+            if (c == null || !c.moveToFirst()) return null;
+            int notes = c.getColumnIndex("notes");   // a Genie from before release notes has no such column
+            return new String[]{String.valueOf(c.getLong(0)), c.getString(1), notes < 0 ? null : c.getString(notes)};
         } catch (RuntimeException ignored) {
+            return null;
         }
-        return -1;
     }
 
     /** Opens the store on this app's page (details, with an Update button if there is one), or just its list. */

@@ -27,6 +27,8 @@ function load() {
 
 const installed = a => a.installed >= 0;
 const hasUpdate = a => installed(a) && a.installed < a.versionCode;
+/** Release notes newer than what is installed (all of them for an app that isn't installed yet). */
+const newNotes = a => (a.notes || []).filter(n => n.versionCode > a.installed && n.versionCode <= a.versionCode);
 const fmtTime = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const fmtSize = b => b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' kB';
 
@@ -74,7 +76,10 @@ function details(id, refreshOnly) {
     : hasUpdate(a) ? ['Update', () => install(a), true, false, true]
     : ['Open', () => G && G.store.open(a.id), true];
   const actions = [installed(a) ? ['Uninstall', () => G && G.store.uninstall(a.id)] : null, 'spacer', ['Close'], main].filter(Boolean);
-  const body = [el('p', {}, (a.description || a.summary || '').trim()), el('p', { class: 'facts' }, facts.join('\n')),
+  const news = installed(a) ? newNotes(a) : [];
+  const body = [el('p', {}, (a.description || a.summary || '').trim()),
+    news.length ? el('div', { class: 'news' }, el('div', { class: 'label' }, 'What’s new'), news.map(n => el('p', {}, n.text))) : null,
+    el('p', { class: 'facts' }, facts.join('\n')),
     a.error ? el('p', { class: 'error', style: 'color: var(--danger)' }, a.error) : null];
   sheet(a.name, body, actions, refreshOnly);
 }
@@ -154,7 +159,8 @@ function render() {
   }
   const out = [];
   if (S.self && S.self.installed < S.self.versionCode)
-    out.push(el('div', { class: 'banner' }, el('span', {}, `A new version of ${S.name || 'Genie'} is available.`),
+    out.push(el('div', { class: 'banner' }, el('span', {}, `A new version of ${S.name || 'Genie'} is available.`,
+        newNotes(S.self).map(n => el('small', { class: 'note-line' }, n.text))),
       el('button', { class: 'btn primary', disabled: !!S.self.busy, onclick: () => install(S.self) }, S.self.busy || 'Update')));
   if (S.self && S.self.error) out.push(el('p', { class: 'note', style: 'color: var(--danger); margin: -8px 0 18px' }, S.self.error));
   const updates = S.apps.filter(hasUpdate);

@@ -143,6 +143,47 @@ def version_for(folder: Path, shared: list[str] | None = None) -> tuple[int, str
     return ts // 60, when.strftime("%Y.%m.%d-%H%M")
 
 
+# ---------------------------------------------------------------- release notes
+# A release may tell its users what changed: a line `Update-note: <text>` in the commit message.
+# Apps then show an update banner (the shell's, see genie.js) with the notes of every release newer
+# than the installed one, and Genie lists them under "What's new". Without a note, no banner.
+# A note belongs to the apps whose folders the commit touches; a commit touching no app folder
+# (the shell, Genie) speaks for every app. Genie's own notes come from commits touching genie/,
+# store.yml or template/.
+
+NOTE_RE = re.compile(r"^Update-note:[ \t]*(.+?)[ \t]*$", re.M | re.I)
+MAX_NOTES = 10
+
+
+def release_notes() -> list[tuple[int, str, set[str]]]:
+    """Every commit with an Update-note, newest first: (commit time, note, files it touched)."""
+    try:
+        out = subprocess.run(["git", "log", "--format=%x1e%ct%x1f%B%x1f", "--name-only"],
+                             cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return []
+    notes = []
+    for rec in out.split("\x1e")[1:]:
+        ts, body, files = (rec.split("\x1f") + ["", ""])[:3]
+        found = NOTE_RE.findall(body)
+        if found:
+            notes.append((int(ts), " ".join(found), {f for f in files.split("\n") if f.strip()}))
+    return notes
+
+
+def notes_for(notes: list, folder: str, shared: list[str]) -> list[dict]:
+    """The notes that speak for one app (folder like "apps/time") as [{versionCode, versionName, text}]."""
+    out = []
+    for ts, text, files in notes:
+        in_app = lambda f, d: f == d or f.startswith(d + "/")
+        mine = any(in_app(f, folder) for f in files)
+        general = any(in_app(f, d) for f in files for d in shared) and not any(f.startswith("apps/") for f in files)
+        if mine or general:
+            when = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
+            out.append({"versionCode": ts // 60, "versionName": when.strftime("%Y.%m.%d-%H%M"), "text": text})
+    return out[:MAX_NOTES]
+
+
 # ---------------------------------------------------------------- icons
 
 def hex_rgb(c: str) -> tuple[int, int, int]:
@@ -560,6 +601,7 @@ def qr_svg(data: str) -> str:
 
 def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
     """store.json: what the Genie app reads. Paths are relative to the site root."""
+    notes = release_notes()
     entries = []
     for a in apps:
         entry = {
@@ -567,6 +609,7 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "description": a["description"].strip(), "versionCode": a["versionCode"],
             "versionName": a["versionName"], "icon": f"icons/{a['id']}.png",
             "internet": a["internet"], "capabilities": a["capabilities"], "kind": "app",
+            "notes": notes_for(notes, f"apps/{a['slug']}", ["template"]),
         }
         if "apk" in a:
             entry.update(apk=a["apk"], sha256=a["sha256"], size=a["size"])
@@ -576,6 +619,7 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "id": store["id"], "name": store["name"], "summary": store["description"],
             "versionCode": store["versionCode"], "versionName": store["versionName"],
             "icon": "icon.png", "kind": "store", **store_apk,
+            "notes": notes_for(notes, "genie", ["store.yml", "template"]),
         })
     (SITE / "store.json").write_text(json.dumps({
         "name": store["name"], "description": store["description"],

@@ -7,9 +7,10 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 
 /**
- * Read-only: content://<genie id>.versions returns one row (versionCode, versionName) with the
- * newest version Genie knows of for the CALLING app, from its last sync. Callers learn nothing
- * about other apps. Used by the app shell's genie.updateAvailable().
+ * Read-only: content://<genie id>.versions returns one row (versionCode, versionName, notes) with the
+ * newest version Genie knows of for the CALLING app, from its last sync, and the release notes of
+ * every version newer than the one the caller has installed (JSON). Callers learn nothing about other
+ * apps. Used by the app shell's genie.app.latest() / notes() and its update banner.
  *
  * If the list is more than a minute old, asking also starts one quick download of store.json, so an
  * app learns about its own updates when it is opened, without Genie having to be opened first.
@@ -23,13 +24,14 @@ public class VersionProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
-        MatrixCursor c = new MatrixCursor(new String[]{"versionCode", "versionName"});
+        MatrixCursor c = new MatrixCursor(new String[]{"versionCode", "versionName", "notes"});
         String caller = getCallingPackage();
         Store.Index idx = caller == null ? null : Store.cached(getContext());
         if (caller != null) refreshIfStale();
         if (idx != null) {
             for (Store.App a : idx.apps) {
-                if (a.id.equals(caller)) c.addRow(new Object[]{a.versionCode, a.versionName});
+                if (a.id.equals(caller))
+                    c.addRow(new Object[]{a.versionCode, a.versionName, a.notesAfter(Store.installedVersion(getContext(), caller)).toString()});
             }
         }
         return c;

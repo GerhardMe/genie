@@ -28,6 +28,10 @@
       /** Newest version code the store knows of (from its last sync; works offline), or -1. */
       latest: function () { return app.latest(); },
       updateAvailable: function () { return app.latest() > genie.app.version.code; },
+      /** What the newer releases are about: [{versionCode, versionName, text}], newest first; [] if none said. */
+      notes: function () { return parse(app.notes()) || []; },
+      /** The update banner (on by default; it appears only for releases with a note). false: the app shows its own. */
+      banner: function (on) { bannerOn = on !== false; showBanner(); },
       openInStore: function () { return app.openStore(true); },
       openStore: function () { return app.openStore(false); },
       networkAllowed: function () { return app.networkAllowed(); },
@@ -41,7 +45,7 @@
     /** 0..1 for this window only; -1 returns to the system setting. */
     brightness: function (level) { s.brightness(+level); },
     showKeyboard: function () { s.showKeyboard(); },
-    fullscreen: function (on) { s.fullscreen(!!on); },
+    fullscreen: function (on) { full = !!on; s.fullscreen(full); showBanner(); },
     statusBar: function (visible) { s.statusBar(!!visible); },
     underStatusBar: function (on) { s.underStatusBar(!!on); },
     insetTop: function () { return s.insetTop(); },
@@ -111,6 +115,50 @@
   };
 
   window.genie = Object.freeze(genie);
+
+  // ---- the update banner
+  // When a release says what it is about (a commit with "Update-note: …"), every app shows its notes
+  // at the top, with Update (opens the store on this app) and × (hidden until a newer note).
+  // Releases without a note show nothing. Hidden while the app is fullscreen (e.g. an alarm ringing).
+  var bannerOn = true, full = false, host = null;
+  var KEY = 'genie.banner.dismissed';
+  var dismissed = function (v) { try { if (v === undefined) return +localStorage.getItem(KEY) || 0; localStorage.setItem(KEY, v); } catch (e) { return 0; } };
+  function showBanner() {
+    var notes = bannerOn && !full ? genie.app.notes() : [];
+    var newest = notes.length ? notes[0].versionCode : 0;
+    if (!newest || dismissed() >= newest) { if (host) host.hidden = true; return; }
+    if (!host) {
+      host = document.createElement('genie-update');
+      var root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>' +
+        ':host{all:initial;position:fixed;z-index:2147483647;left:12px;right:12px;display:block}' +
+        ':host([hidden]){display:none}' +
+        '.b{display:flex;gap:10px;align-items:flex-start;max-width:520px;margin:0 auto;padding:12px 8px 12px 16px;border-radius:14px;' +
+        'font:14px/1.4 system-ui,sans-serif;color:#1f2328;background:rgba(255,255,255,.97);box-shadow:0 4px 24px rgba(0,0,0,.18);' +
+        'border:1px solid rgba(0,0,0,.08)}' +
+        '@media (prefers-color-scheme:dark){.b{color:#e6e8eb;background:rgba(32,35,40,.97);border-color:rgba(255,255,255,.1)}}' +
+        '.t{flex:1;min-width:0}.h{font-weight:600}.n{opacity:.8;margin-top:2px}.n div+div{margin-top:4px}' +
+        'button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:40px}' +
+        '.u{font-weight:600;padding:0 14px;border-radius:20px;background:rgba(127,127,127,.16)}' +
+        '.x{width:40px;font-size:20px;opacity:.6}</style>' +
+        '<div class="b" role="status"><div class="t"><div class="h">Update available</div><div class="n"></div></div>' +
+        '<button class="u">Update</button><button class="x" aria-label="Not now">×</button></div>';
+      root.querySelector('.u').onclick = function () { genie.app.openInStore(); };
+      root.querySelector('.x').onclick = function () { dismissed(host.dataset.newest); host.hidden = true; };
+      document.documentElement.appendChild(host);
+    }
+    var list = host.shadowRoot.querySelector('.n');
+    list.textContent = '';
+    notes.slice(0, 3).forEach(function (n) { var d = document.createElement('div'); d.textContent = n.text; list.appendChild(d); });
+    host.dataset.newest = newest;
+    host.style.top = (10 + genie.screen.insetTop()) + 'px';
+    host.hidden = false;
+  }
+  // After the page's own scripts (which may turn it off), and again when the app comes back or the store learns more.
+  addEventListener('DOMContentLoaded', function () { setTimeout(showBanner, 0); });
+  addEventListener('genie:update', showBanner);
+  addEventListener('genie:resume', showBanner);
+  addEventListener('genie:insets', function () { if (host && !host.hidden) showBanner(); });
 
   // The system bars take the colours at the page's top and bottom edges (a theme-color meta wins
   // for the top), so they look like part of the app. genie.screen.barColor() overrides this.

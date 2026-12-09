@@ -37,6 +37,18 @@ final class Store {
         long versionCode, size;
         boolean internet;
         final List<String> capabilities = new ArrayList<>();
+        /** Release notes, newest first: [{versionCode, versionName, text}] (commits with "Update-note:"). */
+        JSONArray notes = new JSONArray();
+
+        /** The notes of releases newer than `installed`, newest first. */
+        JSONArray notesAfter(long installed) {
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < notes.length(); i++) {
+                JSONObject n = notes.optJSONObject(i);
+                if (n != null && n.optLong("versionCode") > installed && n.optLong("versionCode") <= versionCode) out.put(n);
+            }
+            return out;
+        }
 
         boolean isStore() { return "store".equals(kind); }
         String apkUrl() { return BuildConfig.SITE_URL + apk; }
@@ -95,6 +107,8 @@ final class Store {
                 app.internet = a.optBoolean("internet");
                 JSONArray caps = a.optJSONArray("capabilities");
                 if (caps != null) for (int k = 0; k < caps.length(); k++) app.capabilities.add(caps.optString(k));
+                JSONArray notes = a.optJSONArray("notes");
+                if (notes != null) app.notes = notes;
                 if (app.isStore()) idx.self = app; else idx.apps.add(app);
             }
             return idx;
