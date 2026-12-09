@@ -458,8 +458,61 @@ public class MainActivity extends Activity {
         return new RippleDrawable(ColorStateList.valueOf(0x22888888), content, frame(0xFFFFFFFF, 0));
     }
 
-    /** Icons are cached on disk per app version. */
+    /** An installed app shows the icon it actually has (an update's new icon appears only once it is
+     *  installed); other apps show the store's icon, cached on disk per app version. */
     private void loadIcon(Store.App app, ImageView view) {
+        long have = Store.installedVersion(this, app.id);
+        if (have >= 0) {
+            String key = "installed:" + app.id + "_" + have;
+            view.setTag(key);
+            Bitmap cached = ICONS.get(key);
+            if (cached != null) {
+                view.setImageBitmap(cached);
+                return;
+            }
+            Store.IO.execute(() -> {
+                Bitmap bmp = null;
+                try {
+                    bmp = squareIcon(getPackageManager().getApplicationIcon(app.id));
+                } catch (Exception ignored) {
+                }
+                Bitmap b = bmp;
+                Store.MAIN.post(() -> {
+                    if (b == null) {                       // fall back to the store's icon
+                        if (key.equals(view.getTag())) loadStoreIcon(app, view);
+                        return;
+                    }
+                    ICONS.put(key, b);
+                    if (key.equals(view.getTag())) view.setImageBitmap(b);
+                });
+            });
+            return;
+        }
+        loadStoreIcon(app, view);
+    }
+
+    /** Full square like the store's icon: an adaptive icon's layers without the launcher's mask. */
+    private static Bitmap squareIcon(android.graphics.drawable.Drawable d) {
+        int size = 192;
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+        if (d instanceof android.graphics.drawable.AdaptiveIconDrawable) {
+            android.graphics.drawable.AdaptiveIconDrawable a = (android.graphics.drawable.AdaptiveIconDrawable) d;
+            // Same crop as the store's icon (scripts/build.py keeps the middle 332 of the 432px layers).
+            int pad = (Math.round(size * 432f / 332f) - size) / 2;
+            for (android.graphics.drawable.Drawable layer : new android.graphics.drawable.Drawable[]{a.getBackground(), a.getForeground()}) {
+                if (layer == null) continue;
+                layer.setBounds(-pad, -pad, size + pad, size + pad);
+                layer.draw(c);
+            }
+        } else {
+            d.setBounds(0, 0, size, size);
+            d.draw(c);
+        }
+        return bmp;
+    }
+
+    private void loadStoreIcon(Store.App app, ImageView view) {
         if (app.icon == null || app.icon.isEmpty()) return;
         File dir = new File(getCacheDir(), "icons");
         File f = new File(dir, app.id + "_" + app.versionCode + ".png");
