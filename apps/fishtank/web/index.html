@@ -518,16 +518,11 @@ function step(dt) {
     }
     if (crab && crab.hold === b) {
       if (b.hidden) { b.x += (crab.x - b.x) * 0.25; b.y += (crabY() - 14 * CRAB - b.y) * 0.25; }   // behind its shell
+      else if (crab.ext > 0) { const c = clawTip(crab); b.x = c.x; b.y = c.y - b.r * 0.55; }   // on the end of the arm
       else { const c = clawTip(crab); b.x += (c.x - b.x) * 0.5; b.y += (c.y - b.r * 0.55 - b.y) * 0.5; }
       b.vx = b.vy = 0; continue;
     }
     if (b.hidden && !(crab && crab.hold === b)) b.hidden = false;
-    if (crab && crab.target === b && crab.pulling) {   // being hauled down to the claw
-      const c = clawTip(crab);
-      b.vx += (c.x - b.x) * 0.012 * dt; b.vy += (c.y - b.r * 0.55 - b.y) * 0.012 * dt;
-      b.vx *= 0.9; b.vy *= 0.9; b.x += b.vx * dt; b.y += b.vy * dt;
-      continue;
-    }
     if (b.toss) {                       // thrown by the crab: flies up, falls back down
       b.vy += 0.3 * dt; b.vx *= Math.pow(0.995, dt);
       b.x += b.vx * dt; b.y += b.vy * dt; b.spin = (b.spin || 0) + b.vx * 0.02 * dt;
@@ -545,10 +540,6 @@ function step(dt) {
       const up = Math.round(b.spin / 6.2832) * 6.2832;
       b.spin += (up - b.spin) * Math.min(1, 0.08 * dt);
       if (Math.abs(up - b.spin) < 0.01) b.spin = 0;
-    }
-    if (hook && hook.target === b && !hook.caught && hook.phase === 'wait') {   // curious about the bait
-      const h = hookTip(), dx = h.x - b.x, dy = h.y + b.r * 0.6 - b.y;
-      b.vx += dx * 0.0016 * dt; b.vy += dy * 0.0016 * dt;
     }
     if (shark && shark.target !== b) {  // keep away from the shark
       const dx = b.x - shark.x, dy = b.y - shark.y, d = Math.hypot(dx, dy);
@@ -597,7 +588,7 @@ function step(dt) {
   // tank walls (visitors may leave sideways)
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
-    if (b === drag.b || b.eaten) continue;
+    if (b === drag.b || b.eaten || (hook && hook.caught === b)) continue;   // on the line: leaves through the top
     if (b.kind === 'visitor') {
       if ((b.dir < 0 && b.x < -b.r - 20) || (b.dir > 0 && b.x > W + b.r + 20)) bubbles.splice(i, 1);
       if (b.y < top + b.r) b.y = top + b.r;
@@ -908,7 +899,16 @@ function maybeCrab(now) {
 }
 const CRAB = 1.7;   // drawing scale
 const crabY = () => SAND - 2;
-function clawTip(c) { return { x: c.x + c.dir * 22 * CRAB, y: crabY() - (22 + c.claw * 16) * CRAB - (c.bob || 0) }; }
+function restTip(c) { return { x: c.x + c.dir * 22 * CRAB, y: crabY() - (22 + c.claw * 16) * CRAB - (c.bob || 0) }; }
+/** Where the front claw is: at rest, or stretched out on its long, silly arm towards c.reachTo. */
+function clawTip(c) {
+  const r = restTip(c);
+  if (!c.ext || !c.reachTo) return r;
+  return { x: r.x + (c.reachTo.x - r.x) * c.ext, y: r.y + (c.reachTo.y - r.y) * c.ext };
+}
+function retractArm(c, dt, load) {
+  if (c.ext > 0) c.ext = Math.max(0, c.ext - (load ? 6 : 12) / Math.max(40, c.reachLen || 40) * dt);
+}
 
 function stepCrab(dt, now) {
   if (!crab) return;
@@ -918,7 +918,8 @@ function stepCrab(dt, now) {
   if (c.ball && (c.ball === drag.b || c.ball.eaten || !bubbles.includes(c.ball))) { c.ball = null; c.act = null; c.next = now + 3000; }
   let want = 0;
   c.bob = 0;
-  if (c.hold || c.ball) want = playTrick(c, dt, now);
+  if (c.hold && c.ext > 0) retractArm(c, dt, true);   // reel the arm back in with the app
+  else if (c.hold || c.ball) { c.ext = 0; want = playTrick(c, dt, now); }
   else if (c.target) {                            // walk under the bubble, reach up, haul it down
     // face the bubble and stand so the front claw is right under it
     const side = c.target.x - c.x;
@@ -927,8 +928,13 @@ function stepCrab(dt, now) {
     if (Math.abs(dx) > 4) want = Math.sign(dx) * Math.min(2.2, Math.abs(dx) * 0.08);
     c.pulling = Math.abs(dx) < 40;
     c.claw += ((c.pulling ? 1 : 0.3) - c.claw) * 0.08 * dt;
-    const tip = clawTip(c);
-    if (c.pulling && Math.hypot(c.target.x - tip.x, c.target.y + c.target.r * 0.55 - tip.y) < 14) {
+    if (c.pulling) {                               // shoot the arm out to wherever the app is
+      const r = restTip(c), g = { x: c.target.x, y: c.target.y + c.target.r * 0.55 };
+      c.reachTo = g; c.reachLen = Math.hypot(g.x - r.x, g.y - r.y);
+      c.ext = Math.min(1, (c.ext || 0) + 9 / Math.max(40, c.reachLen) * dt);
+    } else retractArm(c, dt);
+    if (c.pulling && c.ext >= 1) {
+      c.reachTo = clawTip(c);                      // the arm comes back from here, app in claw
       c.hold = c.target; c.target = null; c.pulling = false; c.grabs++;
       c.carryUntil = now + 25000;                  // safety net: never keeps an app longer than this
       c.plan = planTricks(); c.act = null;
@@ -939,7 +945,8 @@ function stepCrab(dt, now) {
     prey.sort((a, b) => (b.y - Math.abs(b.x - c.x) * 0.3) - (a.y - Math.abs(a.x - c.x) * 0.3));
     c.target = prey[Math.floor(Math.random() * Math.min(3, prey.length))] || null;
     if (!c.target) c.next = now + 3000;
-  } else {                                          // potter about, or walk off when done
+  } else {
+    retractArm(c, dt);                                          // potter about, or walk off when done
     if (leaving) want = c.dir * (c.flee ? 5 : 1.6);
     else { if (c.x < 40) c.dir = 1; else if (c.x > W - 40) c.dir = -1; want = c.dir * 0.8; }
     c.claw += (0.15 - c.claw) * 0.08 * dt;
@@ -1068,9 +1075,23 @@ function drawCrab(c) {
   // claws: the front one reaches up
   for (const side of [-1, 1]) {
     const front = side === c.dir, up = front ? c.claw : 0.1;
-    const ax = side * 22, ay = -22 - up * 16;
+    let ax = side * 22, ay = -22 - up * 16;
     ctx.strokeStyle = '#c2410c'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(side * 12, -14); ctx.quadraticCurveTo(side * 22, -18, ax, ay + 6); ctx.stroke();
+    if (front && c.ext > 0.001) {                // the long arm: shoulder, wobbly elbow, a few knobbly joints
+      const tip = clawTip(c);
+      ax = (tip.x - c.x) / CRAB; ay = (tip.y - (y - hop - (c.bob || 0))) / CRAB;
+      const sx = side * 12, sy = -14, ex = ax, ey = ay + 6, len = Math.hypot(ex - sx, ey - sy) || 1;
+      const bend = side * Math.min(18, 6 + len * 0.08) * (1 + Math.sin(t * 0.02) * 0.15);
+      const mx = (sx + ex) / 2 - (ey - sy) / len * bend, my = (sy + ey) / 2 + (ex - sx) / len * bend;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke();
+      ctx.fillStyle = '#9a3412';
+      for (const k of [0.25, 0.5, 0.75]) {
+        const qx = (1 - k) * (1 - k) * sx + 2 * (1 - k) * k * mx + k * k * ex, qy = (1 - k) * (1 - k) * sy + 2 * (1 - k) * k * my + k * k * ey;
+        ctx.beginPath(); ctx.arc(qx, qy, 2.6, 0, 7); ctx.fill();
+      }
+    } else {
+      ctx.beginPath(); ctx.moveTo(side * 12, -14); ctx.quadraticCurveTo(side * 22, -18, ax, ay + 6); ctx.stroke();
+    }
     const open = front && (c.target && c.pulling) ? 0.6 : 0.25;
     ctx.fillStyle = '#ea580c';
     ctx.save(); ctx.translate(ax, ay);
@@ -1098,8 +1119,8 @@ function drawCrab(c) {
 }
 
 // ------------------------------------------------------------------ fishing hook
-// A line drops in from above with a shiny hook. One app gets curious, swims up and bites;
-// then it is reeled up out of the tank (it comes back after a while, or at once on a shake).
+// A line drops in from above and dangles a while. Any app that drifts onto the hook is caught
+// and reeled up out of the tank (it comes back after a while, or at once on a shake).
 // Tap the line, grab the app, or shake hard and the line snaps.
 let hook = null;
 let hookMode = store.get('hook', 'rare');             // off | rare | often
@@ -1116,27 +1137,26 @@ function maybeHook(now) {
 function stepHook(dt, now) {
   if (!hook) return;
   const h = hook;
-  if (h.target && (h.target.eaten || h.target === drag.b || !bubbles.includes(h.target) || isGuarded(h.target))) h.target = null;
   if (h.caught && (h.caught === drag.b || !bubbles.includes(h.caught))) { h.caught = null; h.phase = 'up'; }
   h.swing *= Math.pow(0.97, dt);
-  if (h.phase === 'down') {
-    h.y += Math.min(2.2, (h.depth - h.y) * 0.03 + 0.4) * dt;
-    if (h.y >= h.depth - 1) { h.phase = 'wait'; h.until = now + 14000; h.look = now + 1200; }
-  } else if (h.phase === 'wait') {
-    h.y = h.depth + Math.sin(now * 0.002) * 5;          // bobbing gently
-    if (!h.target && now > h.look) {                      // someone nearby gets curious
-      const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && !isGuarded(b)
-        && !(shark && shark.target === b) && !(crab && [crab.target, crab.hold, crab.ball].includes(b)));
-      prey.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
-      h.target = prey[Math.floor(Math.random() * Math.min(3, prey.length))] || null;
-      h.look = now + 2000;
-    }
-    const tip = hookTip();
-    if (h.target && Math.hypot(h.target.x - tip.x, h.target.y - h.target.r * 0.6 - tip.y) < h.target.r * 0.6 + 6) {
-      h.caught = h.target; h.target = null; h.phase = 'reel'; h.jerk = now;   // bite! strike!
+  const tip = hookTip();
+  if (!h.caught && (h.phase === 'down' || h.phase === 'wait')) {   // anything that drifts onto the point is caught
+    const b = bubbles.find(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && !isGuarded(b) && !b.toss && !b.bowl
+      && !(shark && shark.target === b) && !(crab && [crab.target, crab.hold, crab.ball].includes(b))
+      && Math.hypot(b.x - (tip.x - 6), b.y - (tip.y + b.r - 10)) < b.r * 0.45);
+    if (b) {
+      h.caught = b; h.phase = 'reel'; h.jerk = now;
+      if (drag.b === b) endDrag();
       navigator.vibrate && navigator.vibrate([10, 40, 10]);
       for (let i = 0; i < 6; i++) sparks.push({ x: tip.x, y: tip.y, vx: (Math.random() - .5) * 3, vy: -Math.random() * 2, r: 1.5 + Math.random() * 1.5, a: 0.8 });
-    } else if (now > h.until) { h.target = null; h.phase = 'up'; }   // no bites: try somewhere else
+    }
+  }
+  if (h.phase === 'down') {
+    h.y += Math.min(2.2, (h.depth - h.y) * 0.03 + 0.4) * dt;
+    if (h.y >= h.depth - 1) { h.phase = 'wait'; h.until = now + 20000 + Math.random() * 10000; }
+  } else if (h.phase === 'wait') {
+    h.y = h.depth + Math.sin(now * 0.002) * 5;            // bobbing gently, waiting for someone to bump into it
+    if (now > h.until) h.phase = 'up';                     // no luck: try again another time
   } else if (h.phase === 'reel') {                         // reeled in, in tugs
     h.y -= (1.2 + Math.max(0, Math.sin((now - h.jerk) * 0.008)) * 3.5) * dt;
     if (h.y < -(h.caught ? h.caught.r * 2 : 0) - 30) {
