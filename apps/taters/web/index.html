@@ -35,15 +35,15 @@
   header.top h1 { margin: 0; font-size: 34px; line-height: 1.05; font-weight: 700; }
   header.top p { margin: 3px 0 0; color: var(--muted); font-size: 15px; }
   .search { display: flex; gap: 8px; margin: 18px 0 12px; }
-  .search input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); outline: none; font-size: 16px; }
+  .search input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--line); background: var(--card); outline: none; font-size: 16px; }
   .search input:focus { border-color: var(--spot); }
-  .search button { flex: none; height: 44px; padding: 0 14px; border-radius: 10px; background: var(--green); color: var(--on-green); font-size: 14px; font-weight: 600; }
+  .search button { flex: none; height: 44px; padding: 0 14px; border-radius: 4px; background: var(--green); color: var(--on-green); font-size: 14px; font-weight: 600; }
   .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 12px; scrollbar-width: none; }
   .filters::-webkit-scrollbar { display: none; }
-  .filters button { flex: none; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  .filters button { flex: none; padding: 6px 13px; border-radius: 4px; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
   .filters button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .list { display: grid; gap: 10px; }
-  .card { display: block; width: 100%; text-align: left; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .card { display: block; width: 100%; text-align: left; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 4px; }
   .card:active { background: var(--tint); }
   .card h3 { margin: 0; font-size: 19px; font-weight: 600; }
   .card p { margin: 2px 0 0; color: var(--muted); font-size: 15px; line-height: 1.4; }
@@ -55,7 +55,7 @@
   .back { margin: 18px 0 0; padding: 8px 0; color: var(--muted); font-size: 15px; }
   .rhead { display: flex; align-items: flex-start; gap: 10px; margin-top: 6px; }
   .rhead h2 { flex: 1; margin: 0; font-size: 32px; line-height: 1.1; font-weight: 700; }
-  .mark { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .mark { flex: none; padding: 6px 12px; border-radius: 4px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); margin-top: 6px; }
   .mark.on { background: var(--spot); border-color: var(--spot); color: #fff; }
   .lore { margin: 8px 0 0; color: var(--muted); font-size: 16px; }
   .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 16px 0 4px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15px; }
@@ -71,13 +71,13 @@
   ol.steps .n { width: 28px; height: 28px; border-radius: 50%; background: var(--spot); color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; font-variant-numeric: lining-nums; margin-top: 1px; }
   ol.steps li.done .n { background: var(--green); color: var(--on-green); }
   ol.steps li.done .t { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
-  .timer-link { margin-top: 8px; padding: 5px 12px; border-radius: 999px; background: var(--tint); font-size: 14px; font-weight: 600; }
-  .note { margin-top: 22px; padding: 12px 14px; border-radius: 12px; background: var(--tint); font-size: 16px; }
+  .timer-link { margin-top: 8px; padding: 5px 12px; border-radius: 4px; background: var(--tint); font-size: 14px; font-weight: 600; }
+  .note { margin-top: 22px; padding: 12px 14px; border-radius: 4px; background: var(--tint); font-size: 16px; }
   .note b { font-weight: 600; }
   .fin { margin: 20px 0 0; text-align: center; color: var(--green); min-height: 1.4em; }
 
   /* at a glance */
-  .trn { display: grid; gap: 1px; width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 22%, var(--paper)); font-size: 12.5px; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
+  .trn { display: grid; gap: 1px; width: 100%; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 22%, var(--paper)); font-size: 12.5px; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
   .trn > div { padding: 6px 7px; display: flex; align-items: center; }
   .trn .in { background: var(--card); }
   .trn .op { background: var(--tint); font-weight: 600; }
@@ -87,7 +87,7 @@
   /* guide */
   .guide h2 { margin: 26px 0 4px; font-size: 30px; font-weight: 700; }
   .guide .intro { margin: 0 0 8px; color: var(--muted); }
-  .guide section { margin-top: 10px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .guide section { margin-top: 10px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 4px; }
   .guide section h3 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
   .guide section p { margin: 4px 0; }
   .guide .k { margin-top: 6px; font-size: 15px; color: var(--muted); }
@@ -96,15 +96,15 @@
   /* tabs */
   nav.foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; gap: 6px;
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); }
-  nav.foot button { flex: 1; max-width: 160px; height: 40px; border-radius: 10px; font-size: 14px; color: var(--muted); }
+  nav.foot button { flex: 1; max-width: 160px; height: 40px; border-radius: 4px; font-size: 14px; color: var(--muted); }
   nav.foot button.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
 
   /* timers */
   #timers { position: fixed; left: 12px; right: 12px; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 6; display: grid; gap: 6px; max-width: 536px; margin: 0 auto; }
-  .slip { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--ink); color: var(--paper); }
+  .slip { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 4px; background: var(--ink); color: var(--paper); }
   .slip .tt { font-weight: 700; font-size: 20px; font-variant-numeric: lining-nums tabular-nums; min-width: 58px; }
   .slip .tl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; opacity: .85; }
-  .slip button { padding: 6px 12px; border-radius: 8px; background: rgba(255,255,255,.15); font-size: 14px; font-weight: 600; }
+  .slip button { padding: 6px 12px; border-radius: 3px; background: rgba(255,255,255,.15); font-size: 14px; font-weight: 600; }
   .slip.ring { background: var(--spot); color: #fff; }
 </style>
 </head>

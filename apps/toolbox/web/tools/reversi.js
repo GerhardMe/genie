@@ -1,7 +1,7 @@
 // Reversi for two on one screen. Black (bottom) starts; a player with no move passes.
 TB.css('reversi', `
   .duo .board { container-type: size; }
-  .rv { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); gap: 2px; padding: 2px; background: #14532d; border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.2); touch-action: manipulation; }
+  .rv { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); gap: 2px; padding: 2px; background: #14532d; border-radius: 2px; box-shadow: 0 4px 18px rgba(0,0,0,.2); touch-action: manipulation; }
   .rv .c { background: #15803d; display: grid; place-items: center; position: relative; }
   .rv .s { width: 82%; height: 82%; border-radius: 50%; box-shadow: 0 2px 3px rgba(0,0,0,.35); transition: background .25s; }
   .rv .b { background: #111; } .rv .w { background: #f5f5f4; }

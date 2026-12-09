@@ -4,9 +4,9 @@ TB.css('chooser', `
   .ch canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .ch .msg { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-size: 22px; font-weight: 700; opacity: .8; pointer-events: none; padding: 0 30px; }
   .ch .msg small { display: block; font-size: 15px; font-weight: 500; opacity: .7; margin-top: 6px; }
-  .ch .x { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; width: 48px; height: 48px; border-radius: 14px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; z-index: 2; }
+  .ch .x { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; width: 48px; height: 48px; border-radius: 2px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; z-index: 2; }
   .ch .x svg { width: 24px; height: 24px; }
-  .ch .mode { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; height: 48px; border-radius: 14px; border: 0; background: rgba(255,255,255,.12); color: #fff; padding: 0 14px; font-weight: 600; z-index: 2; }
+  .ch .mode { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; height: 48px; border-radius: 2px; border: 0; background: rgba(255,255,255,.12); color: #fff; padding: 0 14px; font-weight: 600; z-index: 2; }
 `);
 TB.def('chooser', (root, ctx) => {
   const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#f97316', '#06b6d4', '#ec4899', '#84cc16', '#f43f5e'];

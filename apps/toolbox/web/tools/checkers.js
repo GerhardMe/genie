@@ -2,7 +2,7 @@
 // Captures are compulsory and a capturing piece must keep jumping while it can.
 TB.css('checkers', `
   .duo .board { container-type: size; }
-  .ckb { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 6px; overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.18); touch-action: manipulation; }
+  .ckb { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 2px; overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.18); touch-action: manipulation; }
   .ckb .sq { position: relative; display: grid; place-items: center; }
   .ckb .l { background: #f0d9b5; } .ckb .d { background: #b58863; }
   .ckb .d.last { background: #c9a25b; }

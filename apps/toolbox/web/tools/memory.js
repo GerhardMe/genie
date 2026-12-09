@@ -2,10 +2,10 @@
 TB.css('memory', `
   .duo .board { container-type: size; }
   .mm { display: grid; gap: 6px; width: min(100cqw, calc(100cqh * var(--cols) / var(--rows) * .82)); touch-action: manipulation; }
-  .mm button { aspect-ratio: 3 / 4; border: 0; border-radius: 10px; padding: 0; perspective: 600px; background: none; }
+  .mm button { aspect-ratio: 3 / 4; border: 0; border-radius: 2px; padding: 0; perspective: 600px; background: none; }
   .mm .in { position: relative; width: 100%; height: 100%; transition: transform .3s; transform-style: preserve-3d; }
   .mm .up .in { transform: rotateY(180deg); }
-  .mm .f, .mm .b { position: absolute; inset: 0; border-radius: 10px; backface-visibility: hidden; display: grid; place-items: center; }
+  .mm .f, .mm .b { position: absolute; inset: 0; border-radius: 2px; backface-visibility: hidden; display: grid; place-items: center; }
   .mm .b { background: repeating-linear-gradient(45deg, #be185d 0 8px, #db2777 8px 16px); box-shadow: 0 2px 4px rgba(0,0,0,.2); }
   .mm .f { background: var(--card); transform: rotateY(180deg); font-size: min(9cqw, 6cqh); box-shadow: 0 2px 4px rgba(0,0,0,.12); }
   .mm .p1 .f { box-shadow: inset 0 0 0 3px var(--p1); } .mm .p2 .f { box-shadow: inset 0 0 0 3px var(--p2); }

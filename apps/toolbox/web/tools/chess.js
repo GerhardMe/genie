@@ -2,7 +2,7 @@
 // stalemate, and draws by insufficient material, the 50-move rule and threefold repetition.
 TB.css('chess', `
   .duo .board { container-type: size; }
-  .cb { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 6px; overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.18); transition: transform .45s ease; touch-action: manipulation; }
+  .cb { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 2px; overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.18); transition: transform .45s ease; touch-action: manipulation; }
   .cb .sq { position: relative; display: grid; place-items: center; }
   .cb .l { background: #eeeed2; } .cb .d { background: #769656; }
   .cb .last.l { background: #f6f68a; } .cb .last.d { background: #bbcb44; }

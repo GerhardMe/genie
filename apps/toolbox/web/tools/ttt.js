@@ -2,7 +2,7 @@
 TB.css('ttt', `
   .duo .board { container-type: size; }
   .tt { width: min(88cqw, 88cqh); aspect-ratio: 1; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 8px; touch-action: manipulation; }
-  .tt button { border: 0; border-radius: 18px; background: var(--card); display: grid; place-items: center; padding: 0; }
+  .tt button { border: 0; border-radius: 2px; background: var(--card); display: grid; place-items: center; padding: 0; }
   .tt button.win { background: #fde68a; }
   @media (prefers-color-scheme: dark) { .tt button.win { background: #78590f; } }
   .tt svg { width: 62%; height: 62%; }

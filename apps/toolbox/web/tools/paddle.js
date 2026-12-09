@@ -3,7 +3,7 @@ TB.css('paddle', `
   .pd { position: absolute; inset: 0; background: #0b1020; touch-action: none; }
   .pd canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .pd .bar { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: flex; gap: 8px; z-index: 2; }
-  .pd .bar button { width: 46px; height: 46px; border-radius: 14px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; }
+  .pd .bar button { width: 46px; height: 46px; border-radius: 2px; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; }
   .pd .bar svg { width: 22px; height: 22px; }
 `);
 TB.def('paddle', (root, ctx) => {

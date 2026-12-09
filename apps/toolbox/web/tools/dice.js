@@ -2,7 +2,7 @@
 TB.css('dice', `
   .dice-bar { display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 6px; scrollbar-width: none; align-items: center; }
   .dice-bar::-webkit-scrollbar { display: none; }
-  .dice-count { display: flex; align-items: center; justify-content: center; gap: 2px; margin: 2px auto 0; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+  .dice-count { display: flex; align-items: center; justify-content: center; gap: 2px; margin: 2px auto 0; background: var(--card); border: 1px solid var(--line); border-radius: 2px; }
   .dice-count button { width: 48px; height: 42px; border: 0; background: none; font-size: 22px; }
   .dice-count b { min-width: 80px; text-align: center; font-variant-numeric: tabular-nums; }
   .dice-table { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 14px; padding: 10px 18px; touch-action: manipulation; }
@@ -23,7 +23,7 @@ TB.css('dice', `
   .dice-roll { margin: 10px 16px 6px; height: 58px; font-size: 19px; }
   .dice-hint { text-align: center; color: var(--muted); font-size: 12px; padding-bottom: 8px; }
   .dice-hist { display: flex; gap: 6px; overflow-x: auto; padding: 0 14px 10px; scrollbar-width: none; min-height: 34px; }
-  .dice-hist span { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dice-hist span { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 4px 9px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .dice-hist span b { color: var(--ink); }
 `);
 TB.def('dice', (root, ctx) => {

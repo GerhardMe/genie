@@ -4,13 +4,13 @@ TB.css('qr', `
   .qr-seg { display: flex; gap: 6px; padding: 0 14px 8px; }
   .qr-seg .chip { flex: 1; }
   .qr-form { padding: 0 14px; display: flex; flex-direction: column; gap: 8px; }
-  .qr-form textarea, .qr-form input, .qr-form select { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; padding: 12px; outline: none; }
+  .qr-form textarea, .qr-form input, .qr-form select { width: 100%; border: 1px solid var(--line); border-radius: 2px; background: var(--card); color: var(--ink); font: inherit; padding: 12px; outline: none; }
   .qr-form textarea:focus, .qr-form input:focus { border-color: var(--accent); }
   .qr-form textarea { min-height: 88px; resize: none; }
   .qr-form input, .qr-form select { height: 50px; }
   .qr-form label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
   .qr-form label input { width: 20px; height: 20px; }
-  .qr-box { margin: 14px auto 6px; width: min(78vw, 46vh); aspect-ratio: 1; background: #fff; border-radius: 16px; padding: 10px; display: grid; place-items: center; border: 0; }
+  .qr-box { margin: 14px auto 6px; width: min(78vw, 46vh); aspect-ratio: 1; background: #fff; border-radius: 2px; padding: 10px; display: grid; place-items: center; border: 0; }
   .qr-box svg { width: 100%; height: 100%; display: block; }
   .qr-box .empty { color: #8a877e; font-size: 14px; text-align: center; padding: 20px; }
   .qr-note { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px; }

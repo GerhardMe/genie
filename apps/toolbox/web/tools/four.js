@@ -1,7 +1,7 @@
 // Four in a row for two on one screen. Tap a column to drop a disc.
 TB.css('four', `
   .duo .board { container-type: size; }
-  .fr { width: min(100cqw, 100cqh * 7 / 6); aspect-ratio: 7 / 6; background: #1e40af; border-radius: 14px; padding: 1.4%; display: grid; grid-template: repeat(6, 1fr) / repeat(7, 1fr); gap: 1.4%; box-shadow: 0 6px 18px rgba(0,0,0,.25); touch-action: manipulation; overflow: hidden; }
+  .fr { width: min(100cqw, 100cqh * 7 / 6); aspect-ratio: 7 / 6; background: #1e40af; border-radius: 2px; padding: 1.4%; display: grid; grid-template: repeat(6, 1fr) / repeat(7, 1fr); gap: 1.4%; box-shadow: 0 6px 18px rgba(0,0,0,.25); touch-action: manipulation; overflow: hidden; }
   .fr .h { border-radius: 50%; background: var(--bg); position: relative; overflow: visible; }
   .fr .disc { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 -4px 0 rgba(0,0,0,.2); }
   .fr .disc.a { background: #facc15; } .fr .disc.b { background: #ef4444; }

@@ -1,27 +1,27 @@
 // Chess clock for two players facing each other. A running game survives closing the app.
 TB.css('clock', `
   .ck { flex: 1; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-  .ck-side { flex: 1; border: 0; margin: 8px; border-radius: 22px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; touch-action: manipulation; }
+  .ck-side { flex: 1; border: 0; margin: 8px; border-radius: 2px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; touch-action: manipulation; }
   .ck-side.top { transform: rotate(180deg); }
   .ck-side.on { background: var(--accent); color: var(--accent-ink); }
   .ck-side.flag { background: var(--red); color: #fff; }
   .ck-side .time { font-size: min(24vw, 15vh); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1; }
   .ck-side .meta { position: absolute; bottom: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between; font-size: 14px; opacity: .75; }
   .ck-mid { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 0 12px; }
-  .ck-mid button { height: 48px; min-width: 52px; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 0 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .ck-mid button { height: 48px; min-width: 52px; border: 1px solid var(--line); background: var(--card); border-radius: 2px; padding: 0 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
   .ck-mid button svg { width: 22px; height: 22px; }
   .ck-mid .tc { flex: 1; max-width: 170px; }
   .ck-mid .armed { background: var(--red); color: #fff; border-color: var(--red); }
   .ck-sheet { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; z-index: 10; }
-  .ck-sheet > div { width: 100%; background: var(--card); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .ck-sheet > div { width: 100%; background: var(--card); border-radius: 2px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
   .ck-sheet h2 { margin: 0 0 12px; font-size: 18px; }
   .ck-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .ck-grid button { height: 54px; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+  .ck-grid button { height: 54px; border: 1px solid var(--line); background: var(--bg); border-radius: 2px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
   .ck-grid button small { font-weight: 500; color: var(--muted); font-size: 11px; }
   .ck-grid button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .ck-custom { display: flex; gap: 10px; margin-top: 14px; }
   .ck-custom label { flex: 1; font-size: 13px; color: var(--muted); }
-  .ck-custom input { display: block; width: 100%; margin-top: 4px; height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 18px; padding: 0 12px; }
+  .ck-custom input { display: block; width: 100%; margin-top: 4px; height: 46px; border: 1px solid var(--line); border-radius: 2px; background: var(--bg); color: var(--ink); font: inherit; font-size: 18px; padding: 0 12px; }
   .ck-custom .btn { height: 46px; align-self: flex-end; }
 `);
 TB.def('clock', (root, ctx) => {

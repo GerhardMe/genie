@@ -5,69 +5,75 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Toolbox</title>
 <style>
+  @font-face { font-family: 'Literata'; src: url('fonts/literata.woff2') format('woff2'); font-weight: 200 900; font-display: block; }
+  /* Look and feel of the Genie store itself: Literata, hairline borders, 2px corners. */
   :root {
-    --bg: #f4f3ef; --card: #ffffff; --ink: #1d1d1b; --muted: #6f6d66; --line: #e2e0d9;
-    --accent: #0f766e; --accent-ink: #ffffff; --red: #dc2626;
-    --p1: #2563eb; --p2: #dc2626;   /* player colours in games */
+    --bg: #F6F7F8; --card: #FBFBFC; --ink: #1F2328; --muted: #6E7681; --line: #D9DCE1;
+    --accent: #1f6feb; --accent-ink: #ffffff; --red: #D1242F;
+    --p1: #1f6feb; --p2: #D1242F;   /* player colours in games */
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #141513; --card: #1f201d; --ink: #eceae4; --muted: #9b998f; --line: #31322e;
-      --accent: #2dd4bf; --accent-ink: #062b27; --p1: #60a5fa; --p2: #f87171;
+      --bg: #101216; --card: #16191E; --ink: #E2E5E9; --muted: #8A9099; --line: #262B33;
+      --accent: #4493f8; --accent-ink: #101216; --red: #E5534B; --p1: #4493f8; --p2: #E5534B;
     }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  body { background: var(--bg); color: var(--ink); font: 400 16px/1.4 'Literata', Georgia, serif; overflow: hidden; user-select: none; -webkit-user-select: none; }
   button { font: inherit; color: inherit; cursor: pointer; }
-  input, textarea, select { user-select: text; -webkit-user-select: text; }
+  input, textarea, select { user-select: text; -webkit-user-select: text; font-family: inherit; }
   [hidden] { display: none !important; }
 
-  /* ---------------------------------------------------------------- home */
-  #home { position: absolute; inset: 0; overflow-y: auto; padding: calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
-  #home h1 { margin: 4px 2px 12px; font-size: 28px; letter-spacing: -.01em; }
-  .search { position: relative; margin-bottom: 8px; }
-  .search input { width: 100%; height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; padding: 0 14px 0 42px; outline: none; }
+  /* ---------------------------------------------------------------- home: a list by category */
+  #home { position: absolute; inset: 0; overflow-y: auto; padding: calc(24px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); }
+  .head h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; }
+  .lbl { font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .rule { height: 1px; background: var(--line); margin: 18px 0; }
+  .search { position: relative; }
+  .search input { width: 100%; height: 44px; border-radius: 2px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 16px; padding: 0 12px 0 40px; outline: none; }
   .search input:focus { border-color: var(--accent); }
-  .search svg { position: absolute; left: 13px; top: 13px; width: 22px; height: 22px; color: var(--muted); }
-  .sect { margin: 18px 2px 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .sect small { text-transform: none; letter-spacing: 0; font-weight: 500; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
-  .tile { border: 0; background: var(--card); border-radius: 16px; padding: 14px 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 1px 0 var(--line); min-height: 104px; }
-  .tile:active { transform: scale(.97); }
-  .tile .ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: var(--c); }
-  .tile .ic svg { width: 28px; height: 28px; }
-  .tile span { font-size: 13px; font-weight: 600; text-align: center; line-height: 1.2; }
-  .none { color: var(--muted); padding: 20px 4px; }
+  .search svg { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--muted); }
+  .sect { margin: 22px 0 8px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 2px; }
+  .row { width: 100%; border: 0; background: none; display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-align: left; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row:active { background: color-mix(in srgb, var(--muted) 14%, transparent); }
+  .row .ic { flex: none; width: 40px; height: 40px; border-radius: 2px; display: grid; place-items: center; color: #fff; background: var(--c); }
+  .row .ic svg { width: 24px; height: 24px; }
+  .row .tx { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 16px; font-weight: 600; }
+  .row small { display: block; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .none { color: var(--muted); padding: 20px 0; }
 
   /* ---------------------------------------------------------------- a tool's page */
   #page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
-  #page > header { display: flex; align-items: center; gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 6px 6px; min-height: 56px; }
+  #page > header { display: flex; align-items: center; gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 6px 6px; min-height: 56px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
   #page.full > header { display: none; }
-  #page > header .title { flex: 1; font-size: 19px; font-weight: 700; padding-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hb { border: 0; background: none; min-width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; padding: 0 8px; font-weight: 600; font-size: 15px; }
+  #page > header .title { flex: 1; font-size: 19px; font-weight: 600; padding-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hb { border: 0; background: none; min-width: 44px; height: 44px; border-radius: 2px; display: grid; place-items: center; padding: 0 8px; font-weight: 600; font-size: 15px; }
   .hb:active { background: var(--line); }
   .hb svg { width: 24px; height: 24px; }
   #root { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
   #page.full #root { padding: 0; }
 
   /* ---------------------------------------------------------------- shared pieces for tools and games */
-  .btn { height: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 0 20px; }
+  .btn { height: 50px; border: 0; border-radius: 2px; background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 0 20px; }
   .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
-  .chip { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; min-width: 50px; height: 40px; padding: 0 12px; font-weight: 600; }
+  .chip { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 2px; min-width: 50px; height: 40px; padding: 0 12px; font-weight: 600; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   /* two players, one screen: the top status line faces the player across the table */
   .duo { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .duo .stat { flex: none; min-height: 46px; margin: 6px 10px; border-radius: 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: 16px; padding: 6px 12px; background: var(--card); color: var(--muted); transition: background .12s, color .12s; }
+  .duo .stat { flex: none; min-height: 46px; margin: 6px 10px; border-radius: 2px; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 600; font-size: 16px; padding: 6px 12px; background: var(--card); border: 1px solid var(--line); color: var(--muted); transition: background .12s, color .12s; }
   .duo .stat.top { transform: rotate(180deg); }
   .duo .stat.on { background: var(--pc, var(--accent)); color: #fff; }
   .duo .stat.win { background: #f59e0b; color: #1b1b1b; }
   .duo .board { flex: 1; min-height: 0; display: grid; place-items: center; padding: 4px 10px; position: relative; }
   .sheet-scrim { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
-  .sheet-box { background: var(--card); border-radius: 20px; padding: 18px; width: min(380px, 100%); }
-  .sheet-box h2 { margin: 0 0 12px; font-size: 18px; }
+  .sheet-box { background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 18px; width: min(380px, 100%); }
+  .sheet-box h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
   .sheet-box .opts { display: flex; flex-direction: column; gap: 8px; }
-  .sheet-box .opts button { min-height: 50px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-weight: 600; text-align: left; padding: 8px 14px; }
+  .sheet-box .opts button { min-height: 50px; border: 1px solid var(--line); border-radius: 2px; background: var(--bg); font-weight: 600; text-align: left; padding: 8px 14px; }
   .sheet-box .opts button small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
   .sheet-box .opts button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 </style>
@@ -75,8 +81,9 @@
 <body>
 
 <section id="home">
-  <h1>Toolbox</h1>
-  <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Find a tool or game" autocomplete="off"></div>
+  <div class="head"><h1>Toolbox</h1><div class="lbl" id="count"></div></div>
+  <div class="rule"></div>
+  <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search" autocomplete="off" aria-label="Search tools and games"></div>
   <div id="menu"></div>
 </section>
 
@@ -118,22 +125,22 @@ const I = {   // tiny line icons, 24x24
   paddle: '<path d="M4 4v6M20 14v6"/><circle cx="12" cy="12" r="2"/>',
 };
 const CATALOG = [
-  { id: 'dice', name: 'Dice', cat: 'tools', icon: I.dice, color: '#0f766e', words: 'roll d6 d20 random terning' },
-  { id: 'clock', name: 'Chess clock', cat: 'tools', icon: I.clock, color: '#334155', full: true, words: 'timer sjakkur' },
-  { id: 'qr', name: 'QR code', cat: 'tools', icon: I.qr, color: '#1d4ed8', words: 'wifi contact link share' },
-  { id: 'lamp', name: 'Lamp', cat: 'tools', icon: I.lamp, color: '#b45309', full: true, words: 'light flashlight torch lantern tent night lommelykt lykt lys' },
-  { id: 'chooser', name: 'Who starts?', cat: 'tools', icon: I.chooser, color: '#c2410c', full: true, words: 'finger chooser pick random first' },
-  { id: 'score', name: 'Score counter', cat: 'tools', icon: I.score, color: '#7c3aed', words: 'points tally counter poeng' },
-  { id: 'chess', name: 'Chess', cat: 'games', icon: I.chess, color: '#854d0e', words: 'sjakk board' },
-  { id: 'checkers', name: 'Checkers', cat: 'games', icon: I.checkers, color: '#9f1239', words: 'draughts dam' },
-  { id: 'four', name: 'Four in a row', cat: 'games', icon: I.four, color: '#1e40af', words: 'connect four fire på rad' },
-  { id: 'ttt', name: 'Tic-tac-toe', cat: 'games', icon: I.ttt, color: '#0e7490', words: 'noughts crosses tre på rad bondesjakk' },
-  { id: 'reversi', name: 'Reversi', cat: 'games', icon: I.reversi, color: '#166534', words: 'othello flip' },
-  { id: 'dots', name: 'Dots and boxes', cat: 'games', icon: I.dots, color: '#a16207', words: 'boxes lines prikker' },
-  { id: 'memory', name: 'Memory', cat: 'games', icon: I.memory, color: '#be185d', words: 'pairs cards concentration' },
-  { id: 'paddle', name: 'Paddle duel', cat: 'games', icon: I.paddle, color: '#4338ca', full: true, words: 'ping pong tennis ball' },
+  { id: 'lamp', name: 'Lamp', cat: 'everyday', sub: 'Warm screen light, flame and flashlight', icon: I.lamp, color: '#b45309', full: true, words: 'light flashlight torch lantern tent night candle fire lommelykt lykt lys' },
+  { id: 'qr', name: 'QR code', cat: 'everyday', sub: 'Share text, a link, Wi-Fi or a contact', icon: I.qr, color: '#1d4ed8', words: 'wifi contact link share' },
+  { id: 'dice', name: 'Dice', cat: 'table', sub: 'Dice and coins, shake to roll', icon: I.dice, color: '#0f766e', words: 'roll d6 d20 random coin terning' },
+  { id: 'chooser', name: 'Who starts?', cat: 'table', sub: 'Everyone puts a finger down, one is picked', icon: I.chooser, color: '#c2410c', full: true, words: 'finger chooser pick random first' },
+  { id: 'score', name: 'Score counter', cat: 'table', sub: 'Points for any number of players', icon: I.score, color: '#7c3aed', words: 'points tally counter poeng' },
+  { id: 'clock', name: 'Chess clock', cat: 'table', sub: 'Two timers with increments', icon: I.clock, color: '#334155', full: true, words: 'timer sjakkur' },
+  { id: 'chess', name: 'Chess', cat: 'board', sub: 'Full rules', icon: I.chess, color: '#854d0e', words: 'sjakk board' },
+  { id: 'checkers', name: 'Checkers', cat: 'board', sub: 'English or continental', icon: I.checkers, color: '#9f1239', words: 'draughts dam' },
+  { id: 'four', name: 'Four in a row', cat: 'board', sub: 'Drop discs, line up four', icon: I.four, color: '#1e40af', words: 'connect four fire på rad' },
+  { id: 'reversi', name: 'Reversi', cat: 'board', sub: 'Flip your opponent’s discs', icon: I.reversi, color: '#166534', words: 'othello flip' },
+  { id: 'dots', name: 'Dots and boxes', cat: 'board', sub: 'Close boxes, take another turn', icon: I.dots, color: '#a16207', words: 'boxes lines prikker' },
+  { id: 'ttt', name: 'Tic-tac-toe', cat: 'board', sub: 'Three in a row', icon: I.ttt, color: '#0e7490', words: 'noughts crosses tre på rad bondesjakk' },
+  { id: 'memory', name: 'Memory', cat: 'quick', sub: 'Find the pairs', icon: I.memory, color: '#be185d', words: 'pairs cards concentration' },
+  { id: 'paddle', name: 'Paddle duel', cat: 'quick', sub: 'Ping-pong, one end each', icon: I.paddle, color: '#4338ca', full: true, words: 'ping pong tennis ball' },
 ];
-const SECTIONS = [['tools', 'Tools', ''], ['games', 'Games for two', ' · one phone, face to face']];
+const SECTIONS = [['everyday', 'Everyday'], ['table', 'At the table'], ['board', 'Board games for two'], ['quick', 'Quick games for two']];
 const byId = Object.fromEntries(CATALOG.map(t => [t.id, t]));
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -144,21 +151,19 @@ const store = {
 };
 
 // ---------------------------------------------------------------- menu
-function tileHTML(t) { return `<button class="tile" data-id="${t.id}" style="--c:${t.color}"><span class="ic">${svg(t.icon)}</span><span>${esc(t.name)}</span></button>`; }
+function rowHTML(t) { return `<button class="row" data-id="${t.id}" style="--c:${t.color}"><span class="ic">${svg(t.icon)}</span><span class="tx"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></span></button>`; }
 function drawMenu() {
   const q = $('q').value.trim().toLowerCase();
+  const hit = (t, label) => !q || (t.name + ' ' + t.sub + ' ' + t.words + ' ' + label).toLowerCase().includes(q);
   let html = '';
-  if (q) {
-    const hits = CATALOG.filter(t => (t.name + ' ' + t.words + ' ' + t.cat).toLowerCase().includes(q));
-    html = hits.length ? `<div class="tiles">${hits.map(tileHTML).join('')}</div>` : '<p class="none">Nothing called that yet.</p>';
-  } else {
-    const recent = store.get('recent', []).map(id => byId[id]).filter(Boolean).slice(0, 4);
-    if (recent.length) html += `<div class="sect">Recent</div><div class="tiles">${recent.map(tileHTML).join('')}</div>`;
-    for (const [cat, label, sub] of SECTIONS) html += `<div class="sect">${label}<small>${sub}</small></div><div class="tiles">${CATALOG.filter(t => t.cat === cat).map(tileHTML).join('')}</div>`;
+  for (const [cat, label] of SECTIONS) {
+    const list = CATALOG.filter(t => t.cat === cat && hit(t, label));
+    if (list.length) html += `<div class="lbl sect">${label} · ${list.length}</div><div class="box">${list.map(rowHTML).join('')}</div>`;
   }
-  $('menu').innerHTML = html;
+  $('menu').innerHTML = html || '<p class="none">Nothing called that yet.</p>';
 }
-$('menu').onclick = e => { const b = e.target.closest('.tile'); if (b) location.hash = '#t/' + b.dataset.id; };
+$('count').textContent = CATALOG.length + ' tools and games · offline';
+$('menu').onclick = e => { const b = e.target.closest('.row'); if (b) location.hash = '#t/' + b.dataset.id; };
 $('q').oninput = drawMenu;
 
 // ---------------------------------------------------------------- opening a tool
@@ -188,7 +193,6 @@ async function route() {
   $('home').hidden = true; $('page').hidden = false;
   $('page').classList.toggle('full', !!t.full);
   $('title').textContent = t.name;
-  store.set('recent', [t.id, ...store.get('recent', []).filter(x => x !== t.id)].slice(0, 8));
   current = { id: t.id };
   try { await load(t.id); } catch (e) { $('root').innerHTML = '<p class="none" style="padding:20px">Couldn’t open this tool.</p>'; return; }
   if (!current || current.id !== t.id) return;

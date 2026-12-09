@@ -3,7 +3,7 @@ name: Toolbox
 summary: Offline tools and games for two on one phone. No internet needed.
 description: |
   A pocket knife of small tools and games that work without internet.
-  Tools: a lamp (the screen as a dimmable warm or coloured light, plus the flashlight), dice and coins (shake to roll), chess clock, QR codes for text, Wi-Fi and contacts,
+  Tools: a lamp (the screen as a dimmable warm, coloured or flickering-flame light, plus the flashlight), dice and coins (shake to roll), chess clock, QR codes for text, Wi-Fi and contacts,
   "Who starts?" (everyone puts a finger down, one is picked) and a score counter.
   Games for two on one screen, face to face or passing the phone: chess (full rules),
   checkers (English or continental), four in a row, tic-tac-toe, reversi, dots and boxes,
@@ -16,4 +16,4 @@ icon_foreground: icon/foreground.png
 icon_background: icon/background.png
 icon_monochrome: icon/monochrome.png
 internet: false
-background: "#f4f3ef"
+background: "#F6F7F8"

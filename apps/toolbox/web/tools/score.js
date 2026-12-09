@@ -1,18 +1,18 @@
 // Score counter: players with big +/- buttons, quick amounts, and a log you can undo.
 TB.css('score', `
   .sc { flex: 1; overflow-y: auto; padding: 4px 12px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .sc-p { background: var(--card); border-radius: 18px; padding: 10px 12px 12px; border-left: 6px solid var(--c); }
+  .sc-p { background: var(--card); border-radius: 2px; padding: 10px 12px 12px; border-left: 6px solid var(--c); }
   .sc-top { display: flex; align-items: center; gap: 8px; }
   .sc-name { flex: 1; border: 0; background: none; font: inherit; font-weight: 700; font-size: 17px; color: var(--ink); padding: 6px 0; outline: none; min-width: 0; }
-  .sc-del { border: 0; background: none; color: var(--muted); width: 40px; height: 40px; border-radius: 10px; font-size: 20px; }
+  .sc-del { border: 0; background: none; color: var(--muted); width: 40px; height: 40px; border-radius: 2px; font-size: 20px; }
   .sc-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-  .sc-row .pm { width: 64px; height: 64px; border-radius: 16px; border: 0; background: var(--bg); font-size: 30px; font-weight: 700; }
+  .sc-row .pm { width: 64px; height: 64px; border-radius: 2px; border: 0; background: var(--bg); font-size: 30px; font-weight: 700; }
   .sc-row .pm:active { background: var(--c); color: #fff; }
   .sc-pts { flex: 1; text-align: center; font-size: 46px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
   .sc-pts.lead { color: var(--c); }
   .sc-quick { display: flex; gap: 6px; margin-top: 8px; }
-  .sc-quick button { flex: 1; height: 38px; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; font-weight: 600; font-size: 14px; }
-  .sc-add { height: 52px; border: 2px dashed var(--line); background: none; border-radius: 16px; color: var(--muted); font-weight: 600; }
+  .sc-quick button { flex: 1; height: 38px; border: 1px solid var(--line); background: var(--bg); border-radius: 2px; font-weight: 600; font-size: 14px; }
+  .sc-add { height: 52px; border: 2px dashed var(--line); background: none; border-radius: 2px; color: var(--muted); font-weight: 600; }
   .sc-log { color: var(--muted); font-size: 13px; text-align: center; min-height: 18px; }
 `);
 TB.def('score', (root, ctx) => {
