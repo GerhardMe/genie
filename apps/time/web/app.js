@@ -81,7 +81,7 @@ function pushWidget() {
   const w = s.widget;
   const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
     schedule: { dark: s.sleep.bed, light: s.sleep.wake }, h24: s.h24,
-    date: w.date, color: w.follow ? '' : w.color, shadow: w.shadow, align: w.align, open: '#alarm',
+    date: w.date, invert: true, shadow: w.shadow, align: w.align, open: '#alarm',   // the theme's pair: text in its background colour, shadow in its text colour
     // the widget shows the first of these still to come (it redraws itself each minute)
     next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
   const json = JSON.stringify(cfg);
@@ -301,7 +301,10 @@ function renderAlarms() {
     box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') },
       el('button', { class: 'info', style: 'text-align:left', onclick: () => editAlarm(a) },
         el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta)),
-      switchEl(a.on, () => { a.on = !a.on; sync(); renderAlarms(); if (a.on) toast(a); })));
+      switchEl(a.on, e => {
+        const b = e.currentTarget; a.on = !a.on; b.classList.toggle('on', a.on);
+        setTimeout(() => { sync(); renderAlarms(); if (a.on) toast(a); }, 220);   // let it slide first
+      })));
   }
   renderAccess();
 }
@@ -1338,12 +1341,12 @@ function openWidget() {
   const change = () => { save(); draw(); };
   const preview = el('div'), box = el('div');
   function drawPreview() {
-    const fg = w.follow ? S.settings[isDark() ? 'dark' : 'light'].fg : w.color;
-    const light = parseInt(fg.slice(1), 16), lum = ((light >> 16) * .299 + (light >> 8 & 255) * .587 + (light & 255) * .114) / 255;
-    const sc = lum > .5 ? `rgba(0,0,0,${.3 + .45 * w.shadow})` : `rgba(255,255,255,${.3 + .45 * w.shadow})`;
+    const th = S.settings[isDark() ? 'dark' : 'light'], fg = th.bg;   // as the widget: the theme's pair, the other way round
+    const rgb = parseInt(th.fg.slice(1), 16), rgba = a => `rgba(${rgb >> 16},${rgb >> 8 & 255},${rgb & 255},${a})`;
+    const sc = rgba(.3 + .45 * w.shadow);
     const sh = size => w.shadow ? `0 ${size * .012}px ${size * (.025 + .035 * w.shadow) * 2}px ${sc}` : 'none';
     // the lines under the time: a wider, darker shadow (as the widget draws it)
-    const lc = lum > .5 ? `rgba(0,0,0,${Math.min(.92, .5 + .42 * w.shadow)})` : `rgba(255,255,255,${Math.min(.92, .5 + .42 * w.shadow)})`;
+    const lc = rgba(Math.min(.92, .5 + .42 * w.shadow));
     const lsh = size => w.shadow ? `0 ${size * .06}px ${size * (.3 + .4 * w.shadow) * 2}px ${lc}, 0 0 ${size * .2}px ${lc}` : 'none';
     const n = w.next && upcoming(14)[0];
     preview.replaceChildren(
@@ -1356,9 +1359,6 @@ function openWidget() {
   }
   function draw() {
     drawPreview();
-    const hex = el('input', { type: 'text', value: w.color, maxlength: 7, spellcheck: 'false', style: 'width:110px;font-variant-numeric:tabular-nums' });
-    const set = v => { w.color = v.toLowerCase(); w.follow = false; change(); };
-    hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) set(v[0] === '#' ? v : '#' + v); else hex.value = w.color; };
     box.replaceChildren(
       field('Date', toggleBtn(w.date, v => { w.date = v; change(); })),
       field('Next alarm', toggleBtn(w.next, v => { w.next = v; change(); }), w.next && !upcoming(14).length ? 'Shows when an alarm is on' : null),
@@ -1366,12 +1366,7 @@ function openWidget() {
       seg([[0, 'None'], [.5, 'Soft'], [1, 'Strong']], w.shadow, k => { w.shadow = k; change(); }),
       el('h3', {}, 'Position'),
       seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
-      el('h3', {}, 'Colour'),
-      seg([['own', 'Own colour'], ['theme', 'Theme text colour']], w.follow ? 'theme' : 'own', k => { w.follow = k === 'theme'; change(); }),
-      w.follow ? el('p', { class: 'note' }, 'Follows the theme, light or dark, as the app does.') : el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
-        class: g === w.color ? 'on' : '', style: 'background:' + g, 'aria-label': g, onclick: () => set(g),
-      }))),
-      w.follow ? '' : field('Exact colour', hex),
+      el('p', { class: 'note' }, 'Colours come from your theme (Settings → Colours): the time in its background colour, the shadow in its text colour. At night, the Night colours.'),
       el('p', { class: 'note' }, 'Tap the clock on the home screen to open your alarms. To add it, hold the home screen and choose Widgets, then Time.'),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
     );

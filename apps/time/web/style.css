@@ -54,16 +54,18 @@ nav button.on { color: var(--fg); font-weight: 600; }
 .alarm .t { font-size: 46px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .alarm .info { flex: 1; min-width: 0; }
 .alarm .meta { font-size: 14px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.alarm.off .t, .alarm.off .meta { opacity: .45; }
+.alarm.off .t, .alarm.off .meta { opacity: .3; }
 /* on/off: just the word, like a line in a printed timetable */
-/* on/off: a line with a hollow ring on it (the line shows through); on, the ring sits right and the
-   line is drawn in the text colour; off, the ring sits left and the line is faint */
-.switch { position: relative; width: 50px; min-height: 44px; flex: none; }
-.switch::before { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 1px; margin-top: -.5px; background: var(--line); transition: background .2s; }
-.switch i { position: absolute; top: 50%; left: 4px; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%;
-            background: transparent; border: 1.5px solid var(--soft); box-sizing: border-box; transition: left .2s ease, border-color .2s; }
+/* on/off: a line with a hollow ring on it (the line shows through), the ring a little in from each end.
+   On: the ring sits right, ring and line in the text colour. Off: left, both as thin and faint as a hairline. */
+.switch { position: relative; width: 52px; min-height: 44px; flex: none; }
+.switch::before { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 1px; margin-top: -.5px; background: var(--line);
+                  transition: background .25s, height .25s, margin-top .25s; }
+.switch i { position: absolute; top: 50%; left: 9px; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%;
+            background: transparent; border: 1px solid var(--line); box-sizing: border-box;
+            transition: left .25s cubic-bezier(.3, .7, .3, 1), border-color .25s, border-width .25s; }
 .switch.on::before { background: var(--fg); height: 1.5px; margin-top: -.75px; }
-.switch.on i { left: 30px; border-color: var(--fg); }
+.switch.on i { left: 27px; border: 1.5px solid var(--fg); }
 .empty { text-align: center; color: var(--soft); margin-top: 30vh; }
 .add { position: sticky; bottom: 4px; align-self: center; margin-top: auto; width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid var(--fg); font-size: 34px; font-weight: 400; line-height: 1; flex: none; background: var(--bg); }
 .warn { margin: 14px 0; display: flex; flex-direction: column; gap: 8px; }

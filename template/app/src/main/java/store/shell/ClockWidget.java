@@ -42,7 +42,8 @@ public class ClockWidget extends AppWidgetProvider {
     static final String TICK = "store.shell.WIDGET_TICK";
 
     /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
-     *  color, shadow (0..1), align (left|center|right), next: [{at, text}], open (e.g. "#alarm")}. */
+     *  color, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
+     *  next: [{at, text}], open (e.g. "#alarm")}. */
     static final class Api {
         private final Context ctx;
 
@@ -202,15 +203,19 @@ public class ClockWidget extends AppWidgetProvider {
         } catch (Exception e) {
             cfg = new JSONObject();
         }
-        // Its own colour (cfg.color, e.g. white over a wallpaper), or else the theme's text colour.
+        // Its own colour (cfg.color), or the theme's: its text colour, or with cfg.invert its background
+        // colour, with the shadow in its text colour (the theme's pair, the other way round).
         int fg;
+        Integer shadowColor = null;
         String own = cfg.optString("color", "");
+        JSONObject theme = cfg.optJSONObject(dark(ctx, cfg) ? "dark" : "light");
         if (!own.isEmpty()) {
             fg = color(cfg, "color", "#ffffff");
+        } else if (cfg.optBoolean("invert")) {
+            fg = color(theme, "bg", "#ffffff");
+            shadowColor = color(theme, "fg", "#5c5c5c");
         } else {
-            boolean isDark = dark(ctx, cfg);
-            fg = isDark ? color(cfg.optJSONObject("dark"), "fg", "#a8a8a8")
-                        : color(cfg.optJSONObject("light"), "fg", "#5c5c5c");
+            fg = color(theme, "fg", "#5c5c5c");
         }
         boolean h24 = cfg.optBoolean("h24", DateFormat.is24HourFormat(ctx));
         float shadow = (float) Math.max(0, Math.min(1, cfg.optDouble("shadow", 0)));
@@ -289,8 +294,7 @@ public class ClockWidget extends AppWidgetProvider {
         // A drop shadow (0..1) keeps the clock readable over a busy wallpaper: dark under light text, light under dark.
         // The small lines under the time get a wider, darker shadow than the digits: they are what gets lost first.
         if (shadow > 0) {
-            boolean lightText = Color.luminance(fg) > 0.5f;
-            int base = lightText ? 0x000000 : 0xffffff;
+            int base = shadowColor != null ? shadowColor & 0xffffff : Color.luminance(fg) > 0.5f ? 0x000000 : 0xffffff;
             int sc = ((int) (255 * (0.3f + 0.45f * shadow)) << 24) | base;
             int lc = ((int) (255 * Math.min(0.92f, 0.5f + 0.42f * shadow)) << 24) | base;
             tp.setShadowLayer(timeSize * (0.025f + 0.035f * shadow), 0, timeSize * 0.012f, sc);
