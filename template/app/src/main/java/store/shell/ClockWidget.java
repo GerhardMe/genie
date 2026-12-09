@@ -41,7 +41,8 @@ public class ClockWidget extends AppWidgetProvider {
     static final String PREFS = "widget";
     static final String TICK = "store.shell.WIDGET_TICK";
 
-    /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date, color}. */
+    /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
+     *  color, shadow (0..1), align (left|center|right), next: [{at, text}], open (e.g. "#alarm")}. */
     static final class Api {
         private final Context ctx;
 
@@ -164,6 +165,33 @@ public class ClockWidget extends AppWidgetProvider {
                 == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    /** A line under the time: its text (and the widest it can get, so the size stays put), size relative to the digits. */
+    private static final class Line {
+        final String text, widest;
+        final float rel, gap;   // size and the gap above it, both relative to the time's size
+        final int alpha;
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        float width, asc, desc, size;
+
+        Line(String text, String widest, float rel, int alpha, float gap) {
+            this.text = text;
+            this.widest = widest.length() > text.length() ? widest : text;
+            this.rel = rel;
+            this.alpha = alpha;
+            this.gap = gap;
+        }
+    }
+
+    /** cfg.next: [{at (epoch ms), text}] from the page, e.g. the next alarms; the text of the first still to come. */
+    private static String nextLine(org.json.JSONArray next, long now) {
+        if (next == null) return null;
+        for (int i = 0; i < next.length(); i++) {
+            JSONObject n = next.optJSONObject(i);
+            if (n != null && n.optLong("at") > now && !n.optString("text").isEmpty()) return n.optString("text");
+        }
+        return null;
+    }
+
     static void render(Context ctx, AppWidgetManager mgr, int id) {
         int layout = res(ctx, "widget_clock", "layout"), img = res(ctx, "w_img", "id");
         if (layout == 0 || img == 0) return;
@@ -185,7 +213,8 @@ public class ClockWidget extends AppWidgetProvider {
                         : color(cfg.optJSONObject("light"), "fg", "#5c5c5c");
         }
         boolean h24 = cfg.optBoolean("h24", DateFormat.is24HourFormat(ctx));
-        boolean wantDate = cfg.optBoolean("date", true);
+        float shadow = (float) Math.max(0, Math.min(1, cfg.optDouble("shadow", 0)));
+        String align = cfg.optString("align", "center");
 
         // ---- the widget's size, in pixels
         float density = ctx.getResources().getDisplayMetrics().density;
@@ -198,69 +227,98 @@ public class ClockWidget extends AppWidgetProvider {
         int W = Math.max(1, Math.round(wDp * scale)), H = Math.max(1, Math.round(hDp * scale));
         float pad = Math.min(12f, Math.min(wDp, hDp) * 0.06f) * scale;
         float innerW = W - 2 * pad, innerH = H - 2 * pad;
+        Paint.Align pa = "left".equals(align) ? Paint.Align.LEFT : "right".equals(align) ? Paint.Align.RIGHT : Paint.Align.CENTER;
+        float x = pa == Paint.Align.LEFT ? pad : pa == Paint.Align.RIGHT ? W - pad : W / 2f;
 
         // ---- text
         Calendar now = Calendar.getInstance();
         String time = DateFormat.format(h24 ? "HH:mm" : "h:mm", now).toString();
         String datePattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM");
         String date = DateFormat.format(datePattern, now).toString();
+        String next = nextLine(cfg.optJSONArray("next"), System.currentTimeMillis());
 
         // Time's clock screen: Newsreader Light digits (tabular), the date in italics 1/8 of their
-        // size with a gap of about 1/9 above it (21px under 168px digits, 18px apart).
+        // size with a gap of about 1/9 above it (21px under 168px digits, 18px apart), the next alarm
+        // under it, a little smaller and softer.
         Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         tp.setTypeface(font(ctx, "widget_font"));
         tp.setFontFeatureSettings("tnum");
         tp.setLetterSpacing(-0.01f);
         tp.setColor(fg);
-        tp.setTextAlign(Paint.Align.CENTER);
+        tp.setTextAlign(pa);
         tp.setTextSize(100);
         float timeW = tp.measureText(h24 ? "00:00" : "10:00") / 100f;   // stays put as the minutes change
         android.graphics.Rect r = new android.graphics.Rect();
         tp.getTextBounds("0", 0, 1, r);
         float capH = r.height() / 100f;                                   // height of the digits
 
-        Paint dp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-        dp.setTypeface(font(ctx, res(ctx, "widget_date_font", "font") != 0 ? "widget_date_font" : "widget_font"));
-        dp.setTextSkewX(-0.25f);                                          // the browser's italic for a font without one
-        dp.setColor(fg);
-        dp.setTextAlign(Paint.Align.CENTER);
-        dp.setTextSize(100);
+        boolean italic = res(ctx, "widget_date_font", "font") != 0;       // a real italic, else slanted
         Calendar longest = Calendar.getInstance();
         longest.set(2026, Calendar.SEPTEMBER, 30);                        // a long weekday and month
-        float dateW = Math.max(dp.measureText(date), dp.measureText(DateFormat.format(datePattern, longest).toString())) / 100f;
-        Paint.FontMetrics fd = dp.getFontMetrics();
-        float dateAsc = -fd.ascent / 100f, dateDesc = fd.descent / 100f;
+        java.util.List<Line> lines = new java.util.ArrayList<>();
+        if (cfg.optBoolean("date", true))
+            lines.add(new Line(date, DateFormat.format(datePattern, longest).toString(), 0.125f, 255, 0.11f));
+        if (next != null) lines.add(new Line(next, next, 0.105f, 200, 0.045f));
+        for (Line l : lines) {
+            l.paint.setTypeface(font(ctx, italic ? "widget_date_font" : "widget_font"));
+            if (!italic) l.paint.setTextSkewX(-0.25f);
+            l.paint.setColor((fg & 0x00ffffff) | (l.alpha << 24));
+            l.paint.setTextAlign(pa);
+            l.paint.setTextSize(100);
+            l.width = Math.max(l.paint.measureText(l.text), l.paint.measureText(l.widest)) / 100f;
+            Paint.FontMetrics f = l.paint.getFontMetrics();
+            l.asc = -f.ascent / 100f;
+            l.desc = f.descent / 100f;
+        }
 
-        float timeSize = Math.min(innerW * 0.97f / timeW, innerH / capH);
-        float dateSize = 0, gap = 0;
-        if (wantDate) {
-            // digits + gap + date line = t * (capH + 0.11 + 0.125 * (dateAsc + dateDesc))
-            float t = Math.min(innerW * 0.97f / timeW, innerH / (capH + 0.11f + 0.125f * (dateAsc + dateDesc)));
-            float d = Math.min(t * 0.125f, innerW * 0.97f / dateW);
-            if (d >= 10f * scale) {
-                timeSize = t;
-                dateSize = d;
-                gap = t * 0.11f;
+        // The biggest time that fits with its lines; a line that would be too small to read is left out.
+        float timeSize;
+        while (true) {
+            float h = capH, t;
+            for (Line l : lines) h += l.gap + l.rel * (l.asc + l.desc);
+            t = Math.min(innerW * 0.97f / timeW, innerH / h);
+            boolean ok = true;
+            for (Line l : lines) {
+                l.size = Math.min(t * l.rel, innerW * 0.97f / l.width);
+                if (l.size < 10f * scale) ok = false;
             }
+            if (ok || lines.isEmpty()) { timeSize = t; break; }
+            lines.remove(lines.size() - 1);
+        }
+
+        // A drop shadow (0..1) keeps the clock readable over a busy wallpaper: dark under light text, light under dark.
+        if (shadow > 0) {
+            boolean lightText = Color.luminance(fg) > 0.5f;
+            int sc = ((int) (255 * (0.3f + 0.45f * shadow)) << 24) | (lightText ? 0x000000 : 0xffffff);
+            tp.setShadowLayer(timeSize * (0.025f + 0.035f * shadow), 0, timeSize * 0.012f, sc);
+            for (Line l : lines) l.paint.setShadowLayer(Math.max(1f, l.size * (0.12f + 0.18f * shadow)), 0, l.size * 0.05f, sc);
         }
 
         Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         tp.setTextSize(timeSize);
-        float digitsH = capH * timeSize;
-        float block = digitsH + (dateSize > 0 ? gap + (dateAsc + dateDesc) * dateSize : 0);
-        float top = (H - block) / 2f;
-        c.drawText(time, W / 2f, top + digitsH, tp);
-        if (dateSize > 0) {
-            dp.setTextSize(dateSize);
-            c.drawText(date, W / 2f, top + digitsH + gap + dateAsc * dateSize, dp);
+        float digitsH = capH * timeSize, block = digitsH;
+        for (Line l : lines) block += l.gap * timeSize + (l.asc + l.desc) * l.size;
+        float y = (H - block) / 2f + digitsH;
+        c.drawText(time, x, y, tp);
+        for (Line l : lines) {
+            l.paint.setTextSize(l.size);
+            float top = y + l.gap * timeSize;
+            c.drawText(l.text, x, top + l.asc * l.size, l.paint);
+            y = top + (l.asc + l.desc) * l.size;
         }
 
         RemoteViews v = new RemoteViews(ctx.getPackageName(), layout);
         v.setImageViewBitmap(img, bmp);
-        v.setContentDescription(img, time + (dateSize > 0 ? ", " + date : ""));
+        StringBuilder said = new StringBuilder(time);
+        for (Line l : lines) said.append(", ").append(l.text);
+        v.setContentDescription(img, said);
+        // Tapping opens the app, at cfg.open (e.g. "#alarm") if given: MainActivity hands it to the page.
         Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
         if (open != null) {
+            String at = cfg.optString("open", "");
+            if (!at.isEmpty()) open.putExtra(MainActivity.EXTRA_HASH, at)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             v.setOnClickPendingIntent(img, PendingIntent.getActivity(ctx, 0, open,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         }

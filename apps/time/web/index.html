@@ -8,19 +8,11 @@
 </head>
 <body>
 <main id="views">
-  <section id="v-clock" class="view">
+  <section id="v-alarm" class="view">
     <button class="corner" id="open-settings" aria-label="Settings">
       <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
     </button>
-    <div class="face">
-      <div class="big" id="c-time">--:--</div>
-      <div class="sec" id="c-sec"></div>
-      <div class="date" id="c-date"></div>
-      <div class="next" id="c-next"></div>
-    </div>
-  </section>
-
-  <section id="v-alarm" class="view">
+    <div class="head" id="a-head"><div class="h-in" id="a-in"></div><div class="h-when" id="a-when"></div></div>
     <div class="list" id="alarms"></div>
     <div class="warn" id="access"></div>
     <button class="add" id="add-alarm" aria-label="Add alarm">+</button>
@@ -55,7 +47,6 @@
 </main>
 
 <nav id="tabs">
-  <button data-v="clock">clock</button>
   <button data-v="alarm">alarm</button>
   <button data-v="timer">timer</button>
   <button data-v="watch">stopwatch</button>

@@ -31,7 +31,7 @@ const DEFAULTS = {
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },
     timerVolume: .7,
-    widget: { color: '#ffffff', follow: false, date: true },   // home-screen clock
+    widget: { color: '#ffffff', follow: false, date: true, next: true, shadow: .5, align: 'center' },   // home-screen clock
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -59,9 +59,12 @@ let widgetSent = '';
 function pushWidget() {
   if (!G) return;
   const s = S.settings;
+  const w = s.widget;
   const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
     schedule: { dark: s.sleep.bed, light: s.sleep.wake }, h24: s.h24,
-    date: s.widget.date, color: s.widget.follow ? '' : s.widget.color };
+    date: w.date, color: w.follow ? '' : w.color, shadow: w.shadow, align: w.align, open: '#alarm',
+    // the widget shows the first of these still to come (it redraws itself each minute)
+    next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
   const json = JSON.stringify(cfg);
   if (json !== widgetSent) { widgetSent = json; G.widget.set(cfg); }
 }
@@ -167,6 +170,14 @@ function bedText(bed) {
   const n = nextAlarm(bed);
   return n ? 'Alarm at ' + fmtTime(new Date(n.wake)) + '. Time to wind down.' : 'Time to wind down. Wake at ' + fmtHM(S.settings.sleep.wake) + '.';
 }
+/** Every coming alarm (that is on and not dismissed) within `days`, soonest first: [{a, wake}]. */
+function upcoming(days, from = Date.now()) {
+  const out = [];
+  for (const a of S.alarms) if (a.on) for (const wake of occurrences(a, from, days))
+    if (!S.done.includes(alarmId(a, wake))) out.push({ a, wake });
+  return out.sort((x, y) => x.wake - y.wake);
+}
+const alarmLine = wake => 'Alarm ' + DAYS[new Date(wake).getDay()].toLowerCase() + ' ' + fmtTime(new Date(wake));
 function nextAlarm(from = Date.now()) {
   let best = null;
   for (const a of S.alarms) if (a.on) for (const wake of occurrences(a, from, 8)) {
@@ -192,37 +203,21 @@ function show(v) {
   if (view === v) return;
   view = v;
   document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'fidget' ? 'clock' : v)));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   localStorage.setItem('time.view', v);
+  history.replaceState(null, '', '#' + v);   // so a widget tap's #alarm is a change, and opens alarms
   render();
 }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { if (view === 'fidget' && b.dataset.v === 'clock') view = ''; show(b.dataset.v); });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
+const VIEWS = ['alarm', 'timer', 'watch', 'fidget'];
+const fromHash = () => { const v = location.hash.slice(1); return VIEWS.includes(v) ? v : null; };
+addEventListener('hashchange', () => { const v = fromHash(); if (v) { if (!$('#sheet').hidden) closeSheet(); show(v); } });
 
 function render() {
-  if (view === 'clock') renderClock();
   if (view === 'alarm') renderAlarms();
   if (view === 'timer') renderTimer(true);
   if (view === 'watch') renderWatch(true);
   if (view === 'fidget') renderSpins();
-}
-
-// ------------------------------------------------------------------ clock
-
-function renderClock() {
-  const d = new Date();
-  $('#c-time').textContent = fmtTime(d).replace(/ [ap]m$/, '');
-  $('#c-sec').textContent = (S.settings.seconds ? pad2(d.getSeconds()) : '') + (S.settings.h24 ? '' : (S.settings.seconds ? ' ' : '') + (d.getHours() < 12 ? 'am' : 'pm'));
-  $('#c-date').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  const n = nextAlarm();
-  $('#c-next').textContent = n ? 'Alarm ' + DAYS[new Date(n.wake).getDay()].toLowerCase() + ' ' + fmtTime(new Date(n.wake)) + ', ' + fmtIn(n.wake - Date.now()) : '';
-}
-// Hold the time for the fidget spinner (it has no tab, to keep the bar short).
-{
-  let hold = 0;
-  const face = $('#v-clock .face');
-  face.addEventListener('pointerdown', () => { hold = setTimeout(() => { hold = 0; show('fidget'); if (G) G.device.vibrate(10); }, 600); });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) face.addEventListener(ev, () => clearTimeout(hold));
-  face.addEventListener('contextmenu', e => e.preventDefault());
 }
 
 // ------------------------------------------------------------------ alarm list and editor
@@ -244,7 +239,22 @@ function daysText(days) {
   if (k === '06') return 'Weekends';
   return ORDER.filter(d => days.includes(d)).map(d => DAYS[d]).join(' ');
 }
+// The next alarm, in words: how long until it, and when. Hold it for the fidget spinner.
+function renderHead() {
+  const n = nextAlarm();
+  $('#a-in').textContent = n ? fmtIn(n.wake - Date.now()).replace(/^in /, 'In ') : S.alarms.length ? 'No alarm on' : 'No alarms yet';
+  $('#a-when').textContent = n ? new Date(n.wake).toLocaleDateString(undefined, { weekday: 'long' }) + ' ' + fmtTime(new Date(n.wake))
+    + (n.a.label ? ' · ' + n.a.label : '') : '';
+}
+{
+  let hold = 0;
+  const head = $('#a-head');
+  head.addEventListener('pointerdown', () => { hold = setTimeout(() => { hold = 0; show('fidget'); if (G) G.device.vibrate(10); }, 600); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) head.addEventListener(ev, () => clearTimeout(hold));
+  head.addEventListener('contextmenu', e => e.preventDefault());
+}
 function renderAlarms() {
+  renderHead();
   const box = $('#alarms');
   box.replaceChildren();
   if (!S.alarms.length) box.append(el('div', { class: 'empty' }, 'No alarms'));
@@ -809,30 +819,52 @@ function colourEditor() {
   draw();
   return wrap;
 }
-// The home-screen clock: its own text colour (white by default, for wallpapers) or the theme's.
-function widgetEditor(refresh) {
-  const w = S.settings.widget, wrap = el('div');
-  const draw = () => {
-    const shown = w.follow ? S.settings[isDark() ? 'dark' : 'light'].fg : w.color;
-    const set = v => { w.color = v.toLowerCase(); w.follow = false; save(); draw(); refresh(); };
+// The home-screen clock, on its own screen: a live preview over a wallpaper of your choice, which lines it
+// shows, its colour, a drop shadow (so it stays readable over any wallpaper) and where it sits.
+// Tapping the clock on the home screen opens the alarms.
+const BACKDROPS = [['photo', 'linear-gradient(160deg, #c48b5e, #3e5f80)'], ['light', '#ece8e1'], ['dark', '#16191d']];
+function openWidget() {
+  const w = S.settings.widget;
+  let backdrop = localStorage.getItem('time.wp') || 'photo';
+  const change = () => { save(); draw(); };
+  const preview = el('div'), box = el('div');
+  function drawPreview() {
+    const fg = w.follow ? S.settings[isDark() ? 'dark' : 'light'].fg : w.color;
+    const light = parseInt(fg.slice(1), 16), lum = ((light >> 16) * .299 + (light >> 8 & 255) * .587 + (light & 255) * .114) / 255;
+    const sc = lum > .5 ? `rgba(0,0,0,${.3 + .45 * w.shadow})` : `rgba(255,255,255,${.3 + .45 * w.shadow})`;
+    const sh = size => w.shadow ? `0 ${size * .012}px ${size * (.025 + .035 * w.shadow) * 2}px ${sc}` : 'none';
+    const n = w.next && upcoming(14)[0];
+    preview.replaceChildren(
+      el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
+        'aria-label': k + ' wallpaper', onclick: () => { backdrop = k; localStorage.setItem('time.wp', k); drawPreview(); } }))),
+      el('div', { class: 'wp ' + backdrop, style: `color:${fg};text-align:${w.align}` },
+        el('div', { class: 't', style: 'text-shadow:' + sh(92) }, fmtTime(new Date()).replace(/ [ap]m$/, '')),
+        w.date ? el('div', { class: 'd', style: 'text-shadow:' + sh(30) }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '',
+        n ? el('div', { class: 'n', style: 'text-shadow:' + sh(26) }, alarmLine(n.wake)) : ''));
+  }
+  function draw() {
+    drawPreview();
     const hex = el('input', { type: 'text', value: w.color, maxlength: 7, spellcheck: 'false', style: 'width:110px;font-variant-numeric:tabular-nums' });
+    const set = v => { w.color = v.toLowerCase(); w.follow = false; change(); };
     hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) set(v[0] === '#' ? v : '#' + v); else hex.value = w.color; };
-    wrap.replaceChildren(
-      el('div', { class: 'widget-preview' },
-        el('div', { style: `color:${shown}` }, el('div', { class: 'wp-t' }, fmtTime(new Date()).replace(/ [ap]m$/, '')),
-          w.date ? el('div', { class: 'wp-d' }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '')),
-      field('Date under the time', toggleBtn(w.date, v => { w.date = v; save(); draw(); refresh(); })),
+    box.replaceChildren(
+      field('Date', toggleBtn(w.date, v => { w.date = v; change(); })),
+      field('Next alarm', toggleBtn(w.next, v => { w.next = v; change(); }), w.next && !upcoming(14).length ? 'Shows when an alarm is on' : null),
+      el('h3', {}, 'Shadow'),
+      seg([[0, 'None'], [.5, 'Soft'], [1, 'Strong']], w.shadow, k => { w.shadow = k; change(); }),
+      el('h3', {}, 'Position'),
+      seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
       el('h3', {}, 'Colour'),
-      seg([['own', 'Own colour'], ['theme', 'Theme text colour']], w.follow ? 'theme' : 'own',
-        k => { w.follow = k === 'theme'; save(); draw(); refresh(); }),
-      w.follow ? '' : el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
+      seg([['own', 'Own colour'], ['theme', 'Theme text colour']], w.follow ? 'theme' : 'own', k => { w.follow = k === 'theme'; change(); }),
+      w.follow ? el('p', { class: 'note' }, 'Follows the theme, light or dark, as the app does.') : el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
         class: g === w.color ? 'on' : '', style: 'background:' + g, 'aria-label': g, onclick: () => set(g),
       }))),
       w.follow ? '' : field('Exact colour', hex),
+      el('p', { class: 'note' }, 'Tap the clock on the home screen to open your alarms. To add it, hold the home screen and choose Widgets, then Time.'),
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
     );
-  };
-  draw();
-  return wrap;
+  }
+  sheet(inner => { inner.append(el('h2', {}, 'Home-screen clock'), preview, box); draw(); });
 }
 function openSettings() {
   const s = S.settings, sl = s.sleep;
@@ -858,13 +890,12 @@ function openSettings() {
           })),
           remindBox);
       }),
-      fold('Clock', () => (s.h24 ? '24-hour' : '12-hour') + (s.seconds ? ' · seconds' : ''), body => body.append(
+      fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
-        field('Seconds', toggleBtn(s.seconds, v => { s.seconds = v; save(); })),
         el('h3', {}, 'Timer volume'),
         seg(VOLUMES, nearest(s.timerVolume), k => { s.timerVolume = k; save(); }))),
-      fold('Widget', () => (s.widget.follow ? 'theme colour' : s.widget.color) + (s.widget.date ? ' · date' : ' · time only'),
-        (body, refresh) => { body.replaceChildren(widgetEditor(refresh)); }),
+      el('button', { class: 'settings-row', onclick: openWidget }, el('span', {}, 'Home-screen clock'),
+        el('span', { class: 'fold-sum' }, 'look and lines →')),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
       G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.app.version.name) : '',
     );
@@ -905,7 +936,6 @@ function frame() {
     applyTheme(); sync(); refreshSchedule();
     if (view === 'alarm') renderAlarms();
   }
-  if (view === 'clock') renderClock();
   if (view === 'timer') renderTimer(false);
   if (view === 'watch' && S.watch.start) renderWatch(false);
   timerTick();
@@ -915,7 +945,7 @@ let ticks = 0;
 
 applyTheme();
 calm();
-show(localStorage.getItem('time.view') || 'clock');
+show(fromHash() || (VIEWS.includes(localStorage.getItem('time.view')) ? localStorage.getItem('time.view') : 'alarm'));
 sync(); refreshSchedule();
 handleIntent();
 checkDue();

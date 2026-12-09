@@ -51,6 +51,9 @@ public class MainActivity extends Activity {
         return CAPS.contains(capability);
     }
 
+    /** Open the page at this hash (e.g. "#alarm"), from a widget tap. */
+    static final String EXTRA_HASH = "genie_hash";
+
     /** True while this app is on screen (the store can then show install confirmations directly). */
     static volatile boolean visible;
 
@@ -177,11 +180,20 @@ public class MainActivity extends Activity {
         });
 
         if (alarms != null) alarms.handle(getIntent());
-        if (savedInstanceState != null) {
+        String hash = hash(getIntent());
+        if (savedInstanceState != null && hash == null) {
             web.restoreState(savedInstanceState);
         } else {
-            web.loadUrl(START_URL);
+            web.loadUrl(START_URL + (hash == null ? "" : hash));
         }
+    }
+
+    /** The "#…" a widget asked to open at, once; null if none. */
+    private static String hash(Intent intent) {
+        String h = intent == null ? null : intent.getStringExtra(EXTRA_HASH);
+        if (h == null || h.isEmpty()) return null;
+        intent.removeExtra(EXTRA_HASH);
+        return h.startsWith("#") ? h : "#" + h;
     }
 
     /** A bundled file; for pages, with genie.js put first so window.genie exists before the page's own scripts. */
@@ -270,6 +282,11 @@ public class MainActivity extends Activity {
         setIntent(intent);
         if (alarms != null && alarms.handle(intent)) return;
         if (store != null && store.handle(intent)) return;
+        String hash = hash(intent);
+        if (hash != null) {   // the page decides what the hash means (hashchange)
+            web.evaluateJavascript("location.hash = " + org.json.JSONObject.quote(hash), null);
+            return;
+        }
         dispatch("home"); // Home pressed while already home
     }
 
