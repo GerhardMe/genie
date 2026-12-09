@@ -27,7 +27,7 @@ const DEFAULTS = {
   settings: {
     theme: 'system',            // system | light | dark | sleep
     light: { bg: '#ffffff', fg: '#5c5c5c' },
-    dark: { bg: '#6e6e6e', fg: '#000000' },
+    dark: { bg: '#9a9a9a', fg: '#000000' },
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },
     timerVolume: .7,
@@ -54,7 +54,10 @@ function load() {
 function save() { localStorage.setItem('time.v1', JSON.stringify(S)); }
 // The first colours were too dim: move anyone still on them to the brighter ones.
 if (S.settings.light.bg + S.settings.light.fg === '#ffffff#8a8a8a') S.settings.light = { bg: '#ffffff', fg: '#5c5c5c' };
-if (S.settings.dark.bg + S.settings.dark.fg === '#4d4d4d#000000') S.settings.dark = { bg: '#6e6e6e', fg: '#000000' };
+if (['#4d4d4d#000000', '#6e6e6e#000000'].includes(S.settings.dark.bg + S.settings.dark.fg) && !localStorage.getItem('time.dark2')) {
+  S.settings.dark = { bg: '#9a9a9a', fg: '#000000' };
+  localStorage.setItem('time.dark2', '1');
+}
 
 // ------------------------------------------------------------------ time formatting
 
@@ -85,7 +88,7 @@ function fmtIn(ms) {
 
 const PRESETS = {
   light: [['#ffffff', '#5c5c5c'], ['#f4f1ea', '#5e5446'], ['#eef1ee', '#465448'], ['#eef1f5', '#46526a'], ['#fbefe9', '#7a4a38'], ['#ffffff', '#111111']],
-  dark: [['#6e6e6e', '#000000'], ['#1c1c1c', '#a8a8a8'], ['#000000', '#a0583a'], ['#1b2230', '#9fadc6'], ['#6b8270', '#0b120d'], ['#000000', '#d0d0d0']],
+  dark: [['#9a9a9a', '#000000'], ['#6e6e6e', '#000000'], ['#1c1c1c', '#a8a8a8'], ['#000000', '#a0583a'], ['#1b2230', '#9fadc6'], ['#6b8270', '#0b120d'], ['#000000', '#d0d0d0']],
 };
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function inSleep(now = new Date()) {
@@ -856,7 +859,8 @@ if (G && G.updateAvailable) {
 
 window.addEventListener('genie:alarm', checkDue);
 window.addEventListener('genie:intent', handleIntent);
-window.addEventListener('genie:resume', () => { sync(); refreshSchedule(); applyTheme(); render(); checkDue(); handleIntent(); });
+function calm() { if (G && !R) { G.setBrightness(-1); G.keepScreenOn(false); G.fullscreen(false); } }
+window.addEventListener('genie:resume', () => { calm(); sync(); refreshSchedule(); applyTheme(); render(); checkDue(); handleIntent(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); render(); checkDue(); } });
 
 let lastMinute = -1;
@@ -876,6 +880,7 @@ function frame() {
 let ticks = 0;
 
 applyTheme();
+calm();
 show(localStorage.getItem('time.view') || 'clock');
 sync(); refreshSchedule();
 handleIntent();
