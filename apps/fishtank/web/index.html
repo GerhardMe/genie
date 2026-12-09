@@ -130,8 +130,9 @@
   <h2>Adversaries</h2>
   <button id="sCrab">Crab: on<small>Scuttles along the sand and grabs a bubble now and then.</small></button>
   <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back, or shake to get it back now.</small></button>
+  <button id="sOcto">Octopus: on<small>Swims about, plays catch with the crab, and plays pong if you throw it an app.</small></button>
   <button id="sHook">Hook: rare<small>A fishing line drops in and reels up an app. Tap the line to snap it.</small></button>
-  <p class="credit">Protected apps are safe from all three. Tap each one to change how often it shows up.</p>
+  <p class="credit">Protected apps are safe from the crab, shark and hook. Tap each one to change how often it shows up.</p>
   <button id="sFoesBack">Back</button>
   </div>
 </div>
@@ -954,6 +955,8 @@ function drawShark(s) {
 // Swims about the tank like a fish: head first, arms trailing, in little jets. It leaves the apps
 // alone, except for games: fling an app at it and it catches it and throws it back (pong), and when
 // the crab has grabbed an app, the two of them may play catch with it.
+let octoMode = store.get('octo', 'on');
+const octoOn = () => octoMode === 'on' && !simple();
 const octo = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, pulse: 0, nextJet: 0, tx: 0, ty: 0, state: 'swim', grab: null, placed: false };
 let game = null;       // catch with the crab: { app, left, state: 'crab' | 'octo' | 'fly', t, fly }
 const BALL_G = 0.22;
@@ -986,7 +989,7 @@ function endCatch(now, keep) {
 }
 function stepOcto(dt, now) {
   const o = octo;
-  if (simple()) { if (game) endCatch(now, true); o.grab = null; pong = null; return; }   // no octopus in the simple look
+  if (!octoOn()) { if (game) endCatch(now, true); o.grab = null; pong = null; return; }   // turned off, or the simple look
   if (!o.placed && W) { o.placed = true; o.x = W * (Math.random() < .5 ? .25 : .75); o.y = SAND * 0.55; octoTarget(); }
   // where it is heading
   let tx = o.tx, ty = o.ty, hover = false;
@@ -1136,7 +1139,7 @@ function flyShot(b, dt) {
 
 /** Only while it is playing: otherwise taps go through it to the water and the apps. */
 function hitOcto(x, y) {
-  if (simple() || !octo.placed || !(pong || game || octo.grab)) return false;
+  if (!octoOn() || !octo.placed || !(pong || game || octo.grab)) return false;
   return Math.hypot(x - octo.x, y - octo.y) < 46;
 }
 function stopOctoGames() {
@@ -1192,7 +1195,7 @@ function drawFlags() {
 
 function drawOcto() {
   const o = octo;
-  if (!o.placed) return;
+  if (!o.placed || octoMode !== 'on') return;
   const L = 1, sq = o.pulse;                           // squeeze while jetting
   ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.heading);
   if (Math.cos(o.heading) < 0) ctx.scale(1, -1);      // keep its eye on top
@@ -1361,7 +1364,7 @@ function playTrick(c, dt, now) {
   } else if (a.kind === 'octo') {                // play catch with the octopus
     if (!a.started) {
       a.started = true; a.until = now + 30000;
-      if (game || octo.grab || pong || simple() || !c.hold) { c.act = null; return 0; }
+      if (game || octo.grab || pong || !octoOn() || !c.hold) { c.act = null; return 0; }
       startCatch(c, c.hold, now);
     }
     c.dir = octo.x > c.x ? 1 : -1;
@@ -1807,7 +1810,7 @@ function closeSheet() { sheet.classList.remove('open'); setTimeout(() => sheet.c
 document.getElementById('sFoes').onclick = () => sheet.classList.add('foes');
 document.getElementById('sFoesBack').onclick = () => sheet.classList.remove('foes');
 const updateFoesInfo = () => document.getElementById('sFoesInfo').textContent =
-  `Crab ${crabMode} · Shark ${sharkMode} · Hook ${hookMode}`;
+  `Crab ${crabMode} · Shark ${sharkMode} · Hook ${hookMode} · Octopus ${octoMode}`;
 document.getElementById('sClose').onclick = closeSheet;
 document.getElementById('sHome').onclick = () => { closeSheet(); if (G) G.homeSettings(); };
 const wallFile = document.getElementById('wallFile');
@@ -1857,6 +1860,14 @@ crabBtn.onclick = () => {
   crabMode = crabMode === 'on' ? 'off' : 'on';
   store.set('crab', crabMode); setCrabLbl(); updateFoesInfo();
   if (crabMode === 'off') crabScare(); else nextCrab = performance.now() + 3000;
+};
+const octoBtn = document.getElementById('sOcto');
+const setOctoLbl = () => octoBtn.firstChild.textContent = 'Octopus: ' + octoMode;
+setOctoLbl();
+octoBtn.onclick = () => {
+  octoMode = octoMode === 'on' ? 'off' : 'on';
+  store.set('octo', octoMode); setOctoLbl(); updateFoesInfo();
+  if (octoMode === 'off') stopOctoGames();
 };
 const hookBtn = document.getElementById('sHook');
 const setHookLbl = () => hookBtn.firstChild.textContent = 'Hook: ' + hookMode;
