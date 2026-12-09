@@ -757,13 +757,6 @@ function drawBubble(b) {
       ctx.drawImage(b.sprite, -size / 2, -size / 2, size, size);
       ctx.restore();
     } else ctx.drawImage(b.sprite, b.x - size / 2, b.y - size / 2, size, size);
-    if (isGuarded(b) && !b.pop) {
-      ctx.strokeStyle = 'rgba(253,224,71,.75)'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(b.x, b.y, size / 2 + 2.5, 0, 7); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2;
-      const a0 = t * 0.0012 + b.phase;                    // a glint running round the ring
-      ctx.beginPath(); ctx.arc(b.x, b.y, size / 2 + 2.5, a0, a0 + 0.5); ctx.stroke();
-    }
   ctx.globalAlpha = 1;
 }
 
