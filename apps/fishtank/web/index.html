@@ -1134,6 +1134,20 @@ function flyShot(b, dt) {
   else if (b.shot === 'you' && b.vy > 0 && b.y > SAND - b.r - 2) b.shot = false;
 }
 
+/** Only while it is playing: otherwise taps go through it to the water and the apps. */
+function hitOcto(x, y) {
+  if (simple() || !octo.placed || !(pong || game || octo.grab)) return false;
+  return Math.hypot(x - octo.x, y - octo.y) < 46;
+}
+function stopOctoGames() {
+  const now = performance.now();
+  if (game) endCatch(now, true);
+  if (octo.grab) { const b = octo.grab.b; b.vx = 0; b.vy = 2; octo.grab = null; }
+  for (const b of bubbles) if (b.shot) { b.shot = false; b.vx *= 0.3; b.vy *= 0.3; }
+  if (pong) { if (!pong.over) say('Game over', W / 2); pong = null; }
+  octo.state = 'swim'; octoTarget();
+}
+
 function drawFlags() {
   flags.up += ((pong ? 1 : 0) - flags.up) * 0.05;
   if (flags.up > 0.01) {
@@ -1611,6 +1625,12 @@ cv.addEventListener('pointerdown', e => {
   closeSheet(); closeMenu();
   if (hitCrab(e.clientX, e.clientY)) {        // poke the crab: it lets go and runs
     crabScare();
+    ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 0.8 });
+    navigator.vibrate && navigator.vibrate(15);
+    return;
+  }
+  if (hitOcto(e.clientX, e.clientY)) {       // tapping the octopus ends any game with it
+    stopOctoGames();
     ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 0.8 });
     navigator.vibrate && navigator.vibrate(15);
     return;
