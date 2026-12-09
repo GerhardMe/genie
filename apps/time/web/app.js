@@ -512,8 +512,8 @@ const melodyName = a => a.sound === 'file' && a.fileName ? a.fileName.replace(/\
 function editAlarm(orig, base, draft) {
   const a = draft || (orig ? structuredClone(orig) : newAlarm(base));
   if (a.sound !== 'none') a.melody = a.sound;
-  const [wh, wm] = hm(a.time);
-  const at = mins => { const d = new Date(); d.setHours(wh, wm - mins, 0, 0); return fmtTime(d); };
+  // the clock time some minutes before the alarm: read from a.time each time, so the graphs follow a new alarm time
+  const at = mins => { const [wh, wm] = hm(a.time), d = new Date(); d.setHours(wh, wm - mins, 0, 0); return fmtTime(d); };
   let drawSound = () => {};   // the melody and volume, shown while the sound is on
 
   // The wake-up as two straight-line graphs on one time axis, light over sound: each rises from its
@@ -574,7 +574,7 @@ function editAlarm(orig, base, draft) {
   wakeBox.append(...graphs.map(g => g.row), axis);
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
-    time.onchange = () => { a.time = time.value || a.time; editAlarm(orig, base, a); };
+    time.oninput = time.onchange = () => { if (time.value) { a.time = time.value; drawGraphs(); } };
     const when = el('div', { class: 'when' },
       seg([['set', 'At a set time'], ['peg', 'With the sleep schedule']], a.peg ? 'peg' : 'set', k => {
         a.peg = k === 'peg' ? { offset: 0 } : null;
@@ -584,7 +584,7 @@ function editAlarm(orig, base, draft) {
     const timeBox = a.peg ? el('div', { class: 'peg' },
       el('div', { class: 'time-in peg-time' }, fmtHM(a.time)),
       slider('Wake-up ' + fmtHM(S.settings.sleep.wake), -60, 60, 5, a.peg.offset, pegText, v => {
-        a.peg.offset = v; a.time = pegTime(v); timeBox.querySelector('.peg-time').textContent = fmtHM(a.time);
+        a.peg.offset = v; a.time = pegTime(v); timeBox.querySelector('.peg-time').textContent = fmtHM(a.time); drawGraphs();
       }),
       el('button', { class: 'link', onclick: () => closeSheet(() => show('sleep')) }, 'Change the sleep schedule →')) : time;
     const days = el('div', { class: 'days' });
@@ -1054,7 +1054,7 @@ function ring(info) {
   if (G) {
     r.volBefore = G.media.volume();
     G.screen.keepOn(true);
-    if (!r.preview) G.screen.fullscreen(true);
+    G.screen.fullscreen(true);
   }
   // Loudness 0..1 of the chosen volume: slow at first (most of the rise comes late).
   r.level = () => Math.pow(along(r.sound), 1.6);
@@ -1075,7 +1075,7 @@ function stepRing() {
     ringEl.style.background = sunrise(p);
     bars(sunrise(p));
     ringEl.style.color = p > .45 ? 'rgba(60,30,10,.55)' : 'rgba(255,190,140,.45)';
-    if (G && !r.preview) G.screen.brightness(Math.max(.03, Math.pow(p, 1.5)));   // visibly on, from a faint ember
+    if (G) G.screen.brightness(Math.max(.03, Math.pow(p, 1.5)));   // visibly on, from a faint ember
   } else if (r.kind === 't' || (!a.light && now >= r.wake)) {   // a timer, or past the wake time without a light: the app's colours
     ringEl.style.background = 'var(--bg)';
     ringEl.style.color = 'var(--fg)';
@@ -1084,7 +1084,7 @@ function stepRing() {
     ringEl.style.background = '#000';
     bars('#000000');
     ringEl.style.color = 'rgba(255,255,255,.28)';
-    if (G && !r.preview) G.screen.brightness(.03);
+    if (G) G.screen.brightness(.03);
   }
   if (r.kind !== 't' && now < r.wake) $('#r-label').textContent = (a.label || 'Wake up') + ' · ' + fmtTime(new Date(r.wake));
   else if (r.kind !== 't') $('#r-label').textContent = a.label || 'Good morning';
@@ -1101,13 +1101,13 @@ function stepRing() {
     // The phone's media volume carries the chosen loudness in coarse steps; the page's own volume
     // makes the very start fine-grained.
     setLevel(Math.sqrt(v));
-    if (G && !r.preview) {
+    if (G) {
       const want = Math.max(.07, a.volume * Math.min(1, along(r.sound) * 1.5));
       if (Math.abs((r.lastVol || 0) - want) > .03) { G.media.setVolume(want); r.lastVol = want; }
     }
   }
   if (r.kind === 't' && G && (now - r.began) % 2000 < 250) G.device.vibrate(400);
-  if (r.kind !== 't' && now > r.wake && a.sound === 'none' && G && !r.preview && (now - r.wake) % 4000 < 250) G.device.vibrate(300);
+  if (r.kind !== 't' && now > r.wake && a.sound === 'none' && G && (now - r.wake) % 4000 < 250) G.device.vibrate(300);
   const limit = r.preview ? r.end + 15e3 : r.end + (r.kind === 't' ? 10 : 45) * MIN;
   if (now > limit) stop(false);
 }
@@ -1118,10 +1118,10 @@ function stopRing(restore = true) {
   if (r.stop) r.stop();
   stopTone();
   if (r.media && G) G.media.key('pause');
-  if (G && r.volBefore != null && (!r.preview || r.media)) G.media.setVolume(r.volBefore);
+  if (G && r.volBefore != null) G.media.setVolume(r.volBefore);
   if (G && restore) {
     G.screen.keepOn(false);
-    if (!r.preview) { G.screen.brightness(-1); G.screen.fullscreen(false); }
+    G.screen.brightness(-1); G.screen.fullscreen(false);
   }
   R = null;
   $('#ring').hidden = true;
@@ -1141,12 +1141,13 @@ function stop(snooze) {
   if (G && !r.preview) G.alarms.done();
   sync();
   render();
-  if (snooze && r.a.snooze) flash('Snoozed ' + r.a.snooze + ' min');
+  if (snooze && r.a.snooze && !r.preview) flash('Snoozed ' + r.a.snooze + ' min');
 }
 $('#r-stop').onclick = () => stop(false);
 $('#r-snooze').onclick = () => stop(true);
 
-// "Try": the whole wake-up squeezed into 20 seconds.
+// "Try": the whole wake-up squeezed into 20 seconds, as it will be: the screen's brightness, the
+// sunrise, the sound and the phone's volume all rise on their own schedule; all put back afterwards.
 function preview(a) {
   const now = Date.now();
   ring({ id: 'p:' + now, preview: { id: 'p:' + now, kind: 'p', preview: true, a: { ...a, label: 'Preview' }, wake: now + 20e3 } });
