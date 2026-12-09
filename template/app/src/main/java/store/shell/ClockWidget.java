@@ -42,7 +42,7 @@ public class ClockWidget extends AppWidgetProvider {
     static final String TICK = "store.shell.WIDGET_TICK";
 
     /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
-     *  size (0.3..1 of the widget), color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
+     *  size (0.3..1 of the widget), vpos (0 top..1 bottom), color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
      *  next: [{at, text}], open (e.g. "#alarm")}. */
     static final class Api {
         private final Context ctx;
@@ -311,7 +311,9 @@ public class ClockWidget extends AppWidgetProvider {
         tp.setTextSize(timeSize);
         float digitsH = capH * timeSize, block = digitsH;
         for (Line l : lines) block += l.gap * timeSize + (l.asc + l.desc) * l.size;
-        float y = (H - block) / 2f + digitsH;
+        // cfg.vpos (0 top .. 1 bottom): where the clock sits when it doesn't fill the widget's height
+        float vpos = (float) Math.max(0, Math.min(1, cfg.optDouble("vpos", 0.5)));
+        float y = pad + (innerH - block) * vpos + digitsH;
         c.drawText(time, x, y, tp);
         for (Line l : lines) {
             l.paint.setTextSize(l.size);

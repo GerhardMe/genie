@@ -31,7 +31,7 @@ const DEFAULTS = {
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
-    widget: { pair: null, date: true, next: true, shadow: .5, align: 'center', size: 1 },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
+    widget: { pair: null, date: true, next: true, shadow: .5, align: 'center', size: 1, vpos: 0 },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -82,7 +82,7 @@ function pushWidget() {
   const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
     schedule: { dark: s.sleep.bed, light: s.sleep.wake }, h24: s.h24,
     // the text in the pair's light colour (bg), the shadow in its dark one (fg); the Day theme's unless it has its own
-    date: w.date, size: w.size, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
+    date: w.date, size: w.size, vpos: w.vpos || 0, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
     // the widget shows the first of these still to come (it redraws itself each minute)
     next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
   const json = JSON.stringify(cfg);
@@ -738,7 +738,7 @@ function sleepDial(bed, wake, onmove, ondone) {
       const t = m / 1440 * 2 * Math.PI, ux = Math.sin(t), uy = -Math.cos(t), nx = -uy, ny = ux;
       const at = (r, side) => `${C + ux * r + nx * side},${C + uy * r + ny * side}`;
       const [ex, ey] = pos(m, R);
-      g.append(mk('line', { x1: C, y1: C, x2: ex, y2: ey }),
+      g.append(mk('line', { x1: C, y1: C, x2: ex, y2: ey, class: 'halo' }), mk('line', { x1: C, y1: C, x2: ex, y2: ey }),
         mk('polygon', { class: 'tip-blade', points: [at(R - 1, 0), at(R + 4, 2.4), at(R + 13, 0), at(R + 4, -2.4)].join(' ') }),
         mk('circle', { cx: tx, cy: ty, r: 20, class: 'hit' }));
       if (cls === 'bed') crescent(g, tx, ty, 6.5, 'tip');
@@ -1383,10 +1383,12 @@ function widgetPreview() {
     preview.replaceChildren(
       el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
         'aria-label': k + ' wallpaper', onclick: () => { backdrop = k; localStorage.setItem('time.wp', k); drawPreview(); } }))),
-      el('div', { class: 'wp ' + backdrop, style: `color:${fg};text-align:${w.align};--wsize:${w.size || 1}` },
+      el('div', { class: 'wp ' + backdrop, style: `color:${fg};text-align:${w.align};--wsize:${w.size || 1};--vpos:${w.vpos || 0}` },
+        el('div', { class: 'wp-above' }),
         el('div', { class: 't', style: 'text-shadow:' + sh(92) }, fmtTime(new Date()).replace(/ [ap]m$/, '')),
         w.date ? el('div', { class: 'd', style: 'text-shadow:' + lsh(17.5) }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '',
-        n ? el('div', { class: 'n', style: 'text-shadow:' + lsh(13) }, alarmLine(n.wake)) : ''));
+        n ? el('div', { class: 'n', style: 'text-shadow:' + lsh(13) }, alarmLine(n.wake)) : '',
+        el('div', { class: 'wp-below' })));
   }
   drawPreview();
   preview.redraw = drawPreview;
@@ -1402,6 +1404,8 @@ function openWidget() {
       field('Date', toggleBtn(w.date, v => { w.date = v; change(); })),
       field('Next alarm', toggleBtn(w.next, v => { w.next = v; change(); }), w.next && !upcoming(14).length ? 'Shows when an alarm is on' : null),
       slider('Size', 40, 100, 5, Math.round((w.size || 1) * 100), v => v === 100 ? 'fills the widget' : v + '%', v => { w.size = v / 100; save(); preview.redraw(); }),
+      slider('Up / down', 0, 100, 5, Math.round((w.vpos || 0) * 100), v => !v ? 'at the top' : v === 100 ? 'at the bottom' : v === 50 ? 'in the middle' : v + '% down',
+        v => { w.vpos = v / 100; save(); preview.redraw(); }),
       el('h3', {}, 'Shadow'),
       seg([[0, 'None'], [.5, 'Soft'], [1, 'Strong']], w.shadow, k => { w.shadow = k; change(); }),
       el('h3', {}, 'Position'),
