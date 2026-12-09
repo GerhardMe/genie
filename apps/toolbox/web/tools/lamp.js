@@ -8,7 +8,7 @@ TB.css('lamp', `
   .lp-light, .lp-flame { position: absolute; inset: 0; width: 100%; height: 100%; }
   .lp-flame { filter: blur(6px); transform: scale(1.06); }
   .lp-ink { color: var(--ink2); transition: color .4s; }
-  .lp-stat { position: absolute; left: 0; right: 0; top: calc(16px + env(safe-area-inset-top)); text-align: center; font-size: 19px; letter-spacing: .04em; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .lp-stat { position: absolute; left: 0; right: 0; top: max(44px, calc(16px + env(safe-area-inset-top))); text-align: center; font-size: 19px; letter-spacing: .04em; font-variant-numeric: tabular-nums; pointer-events: none; }
   .lp-say { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-size: 27px; letter-spacing: .03em; pointer-events: none; opacity: 0; transition: opacity .5s; line-height: 1.7; padding: 0 30px; }
   .lp-say.show { opacity: 1; transition: opacity .15s; }
   .lp-rail { position: absolute; pointer-events: none; opacity: 0; transition: opacity .6s; }
@@ -290,11 +290,12 @@ TB.def('lamp', (root, ctx) => {
   if (seen < 2) { ctx.store.set('seen', seen + 1); setTimeout(() => tell('Up · down: brightness<br>Sideways: colour<br>Hold: more', 4500), 300); }
 
   ctx.awake(true);
+  if (G.fullscreen) G.fullscreen(true);   // light the whole screen, bars and all
   setMode(S.mode);
   drawStat();
   return () => {
     cancelAnimationFrame(raf); clearInterval(statT); clearInterval(fadeT); clearTimeout(sayT); clearTimeout(railT); clearTimeout(holdT);
-    stopTorch(); if (hasBright) G.setBrightness(-1);
+    stopTorch(); if (hasBright) G.setBrightness(-1); if (G.fullscreen) G.fullscreen(false);
     document.removeEventListener('visibilitychange', vis); removeEventListener('resize', resize);
   };
 });
