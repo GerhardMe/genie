@@ -38,6 +38,7 @@ The typical request is "make me an app that…".
    - `window.genie` (only inside the installed app, so always check `if (window.genie)`):
      `versionCode()`, `versionName()`, `latestVersionCode()` (-1 if unknown), `updateAvailable()`,
      `openInStore()` (Genie on this app's page), `openStore()` (just Genie's list), `keepScreenOn(bool)`, `fullscreen(bool)` (hide the status and navigation bars; turn it off again when done), `statusBar(bool)` (false: hide only the status bar, page reaches the top edge), `underStatusBar(bool)` (page reaches the top edge under a transparent status bar; `insetTop()` gives its height in CSS px, window event `genie:insets` when it changes), `setBrightness(0..1)` (this window only; `-1` = system setting),
+     `barColor(css)` (colour behind the status/navigation bars; normally picked up automatically from the page's top and bottom edges, with icons dark or light to match: only call it if the page changes theme by itself),
      `battery()` (percent, -1 unknown), `charging()`, `torchLevels()` (0 none, 1 on/off, n>1 dimmable)
      and `torch(level)` (0 off; no permission needed; turned off when the app closes). Works offline: "latest" is from the store app's last sync; opening an app also asks the store app to refresh
      a list older than a minute, and the page then gets a `genie:update` window event if a newer version turns up. If the owner wants an
