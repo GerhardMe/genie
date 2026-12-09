@@ -31,6 +31,7 @@ const DEFAULTS = {
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },
     timerVolume: .7,
+    widget: { color: '#ffffff', follow: false, date: true },   // home-screen clock
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -46,6 +47,7 @@ function load() {
     const d = structuredClone(DEFAULTS);
     return Object.assign(d, s, { settings: Object.assign(d.settings, s.settings || {}, {
       sleep: Object.assign(d.settings.sleep, (s.settings || {}).sleep || {}),
+      widget: Object.assign(d.settings.widget, (s.settings || {}).widget || {}),
       light: Object.assign(d.settings.light, (s.settings || {}).light || {}),
       dark: Object.assign(d.settings.dark, (s.settings || {}).dark || {}),
     }) });
@@ -57,7 +59,8 @@ let widgetSent = '';
 function pushWidget() {
   if (!window.genie || !genie.widget) return;
   const s = S.settings;
-  const json = JSON.stringify({ light: s.light, dark: s.dark, theme: s.theme, bed: s.sleep.bed, wake: s.sleep.wake, h24: s.h24, date: true });
+  const json = JSON.stringify({ light: s.light, dark: s.dark, theme: s.theme, bed: s.sleep.bed, wake: s.sleep.wake, h24: s.h24,
+    date: s.widget.date, color: s.widget.follow ? '' : s.widget.color });
   if (json !== widgetSent) { widgetSent = json; genie.widget(json); }
 }
 // The first colours were too dim: move anyone still on them to the brighter ones.
@@ -798,6 +801,31 @@ function colourEditor() {
   draw();
   return wrap;
 }
+// The home-screen clock: its own text colour (white by default, for wallpapers) or the theme's.
+function widgetEditor(refresh) {
+  const w = S.settings.widget, wrap = el('div');
+  const draw = () => {
+    const shown = w.follow ? S.settings[isDark() ? 'dark' : 'light'].fg : w.color;
+    const set = v => { w.color = v.toLowerCase(); w.follow = false; save(); draw(); refresh(); };
+    const hex = el('input', { type: 'text', value: w.color, maxlength: 7, spellcheck: 'false', style: 'width:110px;font-variant-numeric:tabular-nums' });
+    hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) set(v[0] === '#' ? v : '#' + v); else hex.value = w.color; };
+    wrap.replaceChildren(
+      el('div', { class: 'widget-preview' },
+        el('div', { style: `color:${shown}` }, el('div', { class: 'wp-t' }, fmtTime(new Date()).replace(/ [ap]m$/, '')),
+          w.date ? el('div', { class: 'wp-d' }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '')),
+      field('Date under the time', toggleBtn(w.date, v => { w.date = v; save(); draw(); refresh(); })),
+      el('h3', {}, 'Colour'),
+      seg([['own', 'Own colour'], ['theme', 'Theme text colour']], w.follow ? 'theme' : 'own',
+        k => { w.follow = k === 'theme'; save(); draw(); refresh(); }),
+      w.follow ? '' : el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
+        class: g === w.color ? 'on' : '', style: 'background:' + g, 'aria-label': g, onclick: () => set(g),
+      }))),
+      w.follow ? '' : field('Exact colour', hex),
+    );
+  };
+  draw();
+  return wrap;
+}
 function openSettings() {
   const s = S.settings, sl = s.sleep;
   const themeName = { system: 'System', light: 'Light', dark: 'Dark', sleep: 'By sleep schedule' };
@@ -827,6 +855,8 @@ function openSettings() {
         field('Seconds', toggleBtn(s.seconds, v => { s.seconds = v; save(); })),
         el('h3', {}, 'Timer volume'),
         seg(VOLUMES, nearest(s.timerVolume), k => { s.timerVolume = k; save(); }))),
+      fold('Widget', () => (s.widget.follow ? 'theme colour' : s.widget.color) + (s.widget.date ? ' · date' : ' · time only'),
+        (body, refresh) => { body.replaceChildren(widgetEditor(refresh)); }),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
       G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.versionName()) : '',
     );

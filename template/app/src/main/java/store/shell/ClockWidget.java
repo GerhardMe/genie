@@ -40,7 +40,7 @@ public class ClockWidget extends AppWidgetProvider {
     static final String PREFS = "widget";
     static final String TICK = "store.shell.WIDGET_TICK";
 
-    /** Called from the page: {light:{bg,fg}, dark:{bg,fg}, theme: light|dark|system|sleep, bed, wake, h24, date}. */
+    /** Called from the page: {light:{bg,fg}, dark:{bg,fg}, theme: light|dark|system|sleep, bed, wake, h24, date, color}. */
     static void configure(Context ctx, String json) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("config", json).apply();
         updateAll(ctx);
@@ -163,9 +163,16 @@ public class ClockWidget extends AppWidgetProvider {
         } catch (Exception e) {
             cfg = new JSONObject();
         }
-        boolean isDark = dark(ctx, cfg);
-        int fg = isDark ? color(cfg.optJSONObject("dark"), "fg", "#a8a8a8")
+        // Its own colour (cfg.color, e.g. white over a wallpaper), or else the theme's text colour.
+        int fg;
+        String own = cfg.optString("color", "");
+        if (!own.isEmpty()) {
+            fg = color(cfg, "color", "#ffffff");
+        } else {
+            boolean isDark = dark(ctx, cfg);
+            fg = isDark ? color(cfg.optJSONObject("dark"), "fg", "#a8a8a8")
                         : color(cfg.optJSONObject("light"), "fg", "#5c5c5c");
+        }
         boolean h24 = cfg.optBoolean("h24", DateFormat.is24HourFormat(ctx));
         boolean wantDate = cfg.optBoolean("date", true);
 

@@ -61,7 +61,7 @@ The typical request is "make me an app that…".
      `fixAlarmAccess(key)`, `vibrate(ms)` and `clockIntent()` (another app's SET_ALARM/SET_TIMER/SHOW_ALARMS request,
      announced by `genie:intent`). The list survives reboots; hand over enough future moments (Time sends 60 days).
    - Apps with `widget: clock` call `genie.widget(json)` (`{light:{bg,fg}, dark:{bg,fg}, theme: "light"|"dark"|"system"|"sleep",
-     bed: "23:00", wake: "07:00", h24, date}`) on start and whenever those settings change; the widget is drawn natively
+     bed: "23:00", wake: "07:00", h24, date, color}`; `color` "#rrggbb" overrides the theme's text colour) on start and whenever those settings change; the widget is drawn natively
      (TextClock), keeps time by itself, sizes its text to the widget and opens the app when tapped.
    - Launcher apps (`launcher: true`) also get `genie.listApps()` (JSON `[{pkg, activity, label}]`),
      `genie.iconUrl(pkg)` (for `<img src>`), `genie.launch(pkg, activity)`, `genie.appInfo(pkg)`,

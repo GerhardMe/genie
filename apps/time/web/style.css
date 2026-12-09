@@ -128,3 +128,9 @@ nav button.on { color: var(--fg); font-weight: 600; }
 .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 14px 0 6px; }
 .grid button { aspect-ratio: 1; min-height: 40px; border-radius: 3px; border: 1px solid var(--line); }
 .grid button.on { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* widget settings: a preview of the home-screen clock over a wallpaper-ish backdrop */
+.widget-preview { margin: 4px 0 10px; padding: 18px 10px; border-radius: 3px; text-align: center;
+  background: linear-gradient(135deg, #2c3e50, #6b7b8c 55%, #b9a38a); }
+.widget-preview .wp-t { font-size: 54px; font-weight: 300; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.widget-preview .wp-d { font-size: 15px; font-style: italic; margin-top: 6px; }
