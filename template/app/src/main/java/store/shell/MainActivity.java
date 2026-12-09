@@ -580,6 +580,19 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** False if the app may not use the network (GrapheneOS lets the owner switch it off per app). */
+        @JavascriptInterface
+        public boolean networkAllowed() {
+            return checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        /** Opens this app's page in Android's settings (permissions such as Network, notifications…). */
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        }
+
         // ---- clock apps only (app.yml: alarms: true) ----
 
         /** Hands over the upcoming alarm moments, JSON [{id, at (epoch ms), label}]. False if the system refused. */

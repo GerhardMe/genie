@@ -26,8 +26,8 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const DEFAULTS = {
   settings: {
     theme: 'system',            // system | light | dark | sleep
-    light: { bg: '#ffffff', fg: '#8a8a8a' },
-    dark: { bg: '#4d4d4d', fg: '#000000' },
+    light: { bg: '#ffffff', fg: '#5c5c5c' },
+    dark: { bg: '#6e6e6e', fg: '#000000' },
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },
     timerVolume: .7,
@@ -52,6 +52,9 @@ function load() {
   } catch (e) { return structuredClone(DEFAULTS); }
 }
 function save() { localStorage.setItem('time.v1', JSON.stringify(S)); }
+// The first colours were too dim: move anyone still on them to the brighter ones.
+if (S.settings.light.bg + S.settings.light.fg === '#ffffff#8a8a8a') S.settings.light = { bg: '#ffffff', fg: '#5c5c5c' };
+if (S.settings.dark.bg + S.settings.dark.fg === '#4d4d4d#000000') S.settings.dark = { bg: '#6e6e6e', fg: '#000000' };
 
 // ------------------------------------------------------------------ time formatting
 
@@ -81,8 +84,8 @@ function fmtIn(ms) {
 // ------------------------------------------------------------------ theme and colours
 
 const PRESETS = {
-  light: [['#ffffff', '#8a8a8a'], ['#f4f1ea', '#8c8272'], ['#eef1ee', '#6f7d71'], ['#eef1f5', '#6c7889'], ['#fbefe9', '#a07362'], ['#ffffff', '#111111']],
-  dark: [['#4d4d4d', '#000000'], ['#1c1c1c', '#7a7a7a'], ['#000000', '#5a2a1c'], ['#1b2230', '#6f7d95'], ['#243028', '#0b120d'], ['#000000', '#9a9a9a']],
+  light: [['#ffffff', '#5c5c5c'], ['#f4f1ea', '#5e5446'], ['#eef1ee', '#465448'], ['#eef1f5', '#46526a'], ['#fbefe9', '#7a4a38'], ['#ffffff', '#111111']],
+  dark: [['#6e6e6e', '#000000'], ['#1c1c1c', '#a8a8a8'], ['#000000', '#a0583a'], ['#1b2230', '#9fadc6'], ['#6b8270', '#0b120d'], ['#000000', '#d0d0d0']],
 };
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function inSleep(now = new Date()) {
@@ -90,7 +93,9 @@ function inSleep(now = new Date()) {
   const t = now.getHours() * 60 + now.getMinutes(), b = bh * 60 + bm, w = wh * 60 + wm;
   return b < w ? t >= b && t < w : t >= b || t < w;
 }
+let previewMode = null;   // while editing a theme's colours, show that theme
 function isDark() {
+  if (previewMode) return previewMode === 'dark';
   const t = S.settings.theme;
   return t === 'dark' || (t === 'system' && darkQuery.matches) || (t === 'sleep' && inSleep());
 }
@@ -258,6 +263,7 @@ function renderAccess() {
   try { acc = JSON.parse(G.alarmAccess()); } catch (e) {}
   const why = { notifications: 'Allow notifications, or alarms cannot ring', fullScreen: 'Allow full-screen alarms, so they open over the lock screen', exact: 'Allow alarms and reminders' };
   for (const k of Object.keys(why)) if (acc[k] === false) box.append(el('button', { onclick: () => G.fixAlarmAccess(k) }, why[k] + ' →'));
+  if (S.alarms.some(a => a.on && (a.sound === 'nrk' || a.sound === 'url')) && !netOk()) box.append(netButton().firstChild);
 }
 $('#add-alarm').onclick = () => {
   const last = S.alarms[S.alarms.length - 1];
@@ -266,7 +272,7 @@ $('#add-alarm').onclick = () => {
 
 function newAlarm(base) {
   return Object.assign({ id: Date.now().toString(36), time: S.settings.sleep.wake, days: [1, 2, 3, 4, 5], on: true, label: '',
-    ramp: 15, sound: 'nrk', channel: 'p1', url: '', light: true, volume: .5, snooze: 9 }, base || {}, { id: Date.now().toString(36), on: true });
+    ramp: 15, sound: netOk() ? 'nrk' : 'tone', channel: 'p1', url: '', light: true, volume: .5, snooze: 9 }, base || {}, { id: Date.now().toString(36), on: true });
 }
 
 function sheet(build) {
@@ -276,7 +282,7 @@ function sheet(build) {
   s.hidden = false;
   inner.scrollTop = 0;
 }
-function closeSheet() { $('#sheet').hidden = true; stopPreview(); render(); }
+function closeSheet() { $('#sheet').hidden = true; stopPreview(); previewMode = null; applyTheme(); render(); }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
 function seg(options, value, onpick) {
@@ -298,7 +304,7 @@ const VOLUMES = [[.3, 'Quiet'], [.5, 'Soft'], [.7, 'Loud'], [1, 'Full']];
 const nearest = v => VOLUMES.reduce((a, b) => Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a)[0];
 
 // A line that opens to show more (one quiet line instead of a wall of options).
-function fold(title, summary, build, open = false) {
+function fold(title, summary, build, open = false, onclose = null) {
   const wrap = el('div', { class: 'fold' + (open ? ' open' : '') });
   const sum = el('span', { class: 'fold-sum' });
   const head = el('button', { class: 'fold-head', type: 'button' }, el('span', {}, title), sum);
@@ -306,17 +312,25 @@ function fold(title, summary, build, open = false) {
   const refresh = () => { sum.textContent = wrap.classList.contains('open') ? '–' : summary(); };
   head.onclick = () => {
     const opening = !wrap.classList.contains('open');
-    if (opening && !body.childElementCount) build(body, refresh);
+    if (opening && (!body.childElementCount || wrap.rebuild)) build(body, refresh);
     wrap.parentElement.querySelectorAll(':scope > .fold.open').forEach(f => { if (f !== wrap) f.querySelector('.fold-head').click(); });
     wrap.classList.toggle('open', opening);
+    if (!opening && onclose) onclose();
     refresh();
   };
   if (open) build(body, refresh);
   refresh();
   wrap.append(head, body);
   wrap.refresh = refresh;
+  if (onclose) wrap.rebuild = true;   // e.g. colours: start again from the theme on screen
   return wrap;
 }
+
+// Time works without the network; only radio needs it. GrapheneOS lets the owner refuse Network
+// for an app, so ask here, when radio is picked, rather than up front.
+const netOk = () => !G || !G.networkAllowed || G.networkAllowed();
+const netButton = () => el('div', { class: 'warn' }, el('button', { onclick: () => G.openAppSettings() },
+  'Radio needs network access. Allow it in Time’s settings →'));
 
 function wakeSummary(a) {
   return [a.ramp ? a.ramp + ' min rise' : 'no rise', soundName(a), a.light ? 'light' : '', a.label].filter(Boolean).join(' · ');
@@ -337,6 +351,7 @@ function editAlarm(orig, base) {
       const soundExtra = el('div');
       const drawSound = () => {
         soundExtra.replaceChildren();
+        if ((a.sound === 'nrk' || a.sound === 'url') && !netOk()) soundExtra.append(netButton());
         if (a.sound === 'nrk') soundExtra.append(el('div', { class: 'gap' }), seg(CHANNELS, a.channel, k => a.channel = k));
         if (a.sound === 'url') {
           const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin-top:10px' });
@@ -730,36 +745,57 @@ $('#spin-core').onclick = () => { $('#spin-core').classList.toggle('on'); if (G 
 
 // ------------------------------------------------------------------ settings
 
-function swatchRow(mode) {
-  const box = el('div', { class: 'swatches' });
-  const c = S.settings[mode];
+// Colours: pick which theme and which of its two colours, then tap any colour in the grid
+// (or type a hex code). The page shows the theme being edited while you do it.
+function hsl(h, sat, l) {
+  const k = n => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return '#' + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+const GRID = (() => {
+  const rows = [Array.from({ length: 8 }, (_, i) => hsl(0, 0, 1 - i / 7))];   // white … black
+  const hues = [0, 25, 45, 90, 150, 195, 225, 280];
+  for (const [sat, l] of [[.35, .93], [.4, .82], [.45, .68], [.45, .52], [.45, .36], [.4, .22], [.3, .1]])
+    rows.push(hues.map(h => hsl(h, sat, l)));
+  return rows.flat();
+})();
+function colourEditor() {
+  const st = S.settings;
+  let mode = isDark() ? 'dark' : 'light', part = 'bg';
+  previewMode = mode; applyTheme();
+  const wrap = el('div');
   const draw = () => {
-    const cur = c.bg + c.fg;
-    box.replaceChildren(...PRESETS[mode].map(([bg, fg]) => el('button', {
-      class: cur === bg + fg ? 'on' : '', style: `background:${bg};color:${fg};border-color:${fg}55`,
-      'aria-label': bg + ' ' + fg, onclick: () => { c.bg = bg; c.fg = fg; save(); applyTheme(); draw(); drawPick(); },
-    }, '9')));
+    const c = st[mode];
+    const hex = el('input', { type: 'text', value: c[part], maxlength: 7, spellcheck: 'false', style: 'width:110px;font-variant-numeric:tabular-nums' });
+    hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) set(v[0] === '#' ? v : '#' + v); else hex.value = c[part]; };
+    const set = v => { c[part] = v.toLowerCase(); save(); applyTheme(); draw(); };
+    wrap.replaceChildren(
+      seg([['light', 'Light theme'], ['dark', 'Dark theme']], mode, k => { mode = k; previewMode = k; applyTheme(); draw(); }),
+      el('div', { class: 'gap' }),
+      seg([['bg', 'Background'], ['fg', 'Text']], part, k => { part = k; draw(); }),
+      el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
+        class: g === c[part] ? 'on' : '', style: 'background:' + g, 'aria-label': g, onclick: () => set(g),
+      }))),
+      el('div', { class: 'field' }, el('span', {}, 'Exact colour'), hex),
+      el('h3', {}, 'Or a ready pair'),
+      el('div', { class: 'swatches' }, ...PRESETS[mode].map(([bg, fg]) => el('button', {
+        class: c.bg + c.fg === bg + fg ? 'on' : '', style: `background:${bg};color:${fg};border-color:${fg}55`,
+        'aria-label': bg + ' ' + fg, onclick: () => { c.bg = bg; c.fg = fg; save(); applyTheme(); draw(); },
+      }, '9'))),
+    );
   };
-  const pick = el('div', { style: 'display:flex;gap:12px;align-items:center;margin:8px 0 4px' });
-  const drawPick = () => {
-    const bg = el('input', { type: 'color', value: c.bg }), fg = el('input', { type: 'color', value: c.fg });
-    bg.oninput = () => { c.bg = bg.value; save(); applyTheme(); draw(); };
-    fg.oninput = () => { c.fg = fg.value; save(); applyTheme(); draw(); };
-    pick.replaceChildren(el('span', { class: 'sub', style: 'margin:0' }, 'background'), bg, el('span', { class: 'sub', style: 'margin:0' }, 'text'), fg);
-  };
-  draw(); drawPick();
-  return [box, pick];
+  draw();
+  return wrap;
 }
 function openSettings() {
   const s = S.settings, sl = s.sleep;
   const themeName = { system: 'System', light: 'Light', dark: 'Dark', sleep: 'By sleep schedule' };
   sheet(box => {
     box.append(
-      fold('Theme', () => themeName[s.theme], body => body.append(
-        seg(Object.entries(themeName), s.theme, k => { s.theme = k; save(); applyTheme(); }))),
-      fold('Colours', () => '', body => body.append(
-        el('h3', {}, 'Light'), ...swatchRow('light'),
-        el('h3', {}, 'Dark'), ...swatchRow('dark'))),
+      fold('Theme', () => themeName[s.theme] + ' · ' + (isDark() ? 'dark' : 'light') + ' now', (body, refresh) => body.append(
+        seg(Object.entries(themeName), s.theme, k => { s.theme = k; previewMode = null; save(); applyTheme(); refresh(); }),
+        el('p', { class: 'note' }, 'By sleep schedule: dark from bedtime to wake-up (set under Sleep).'))),
+      fold('Colours', () => '', body => { body.replaceChildren(colourEditor()); }, false, () => { previewMode = null; applyTheme(); }),
       fold('Sleep', () => fmtHM(sl.bed) + ' – ' + fmtHM(sl.wake) + (sl.remind ? ' · reminder' : ''), body => {
         const bed = el('input', { type: 'time', value: sl.bed }), wake = el('input', { type: 'time', value: sl.wake });
         bed.onchange = () => { sl.bed = bed.value || sl.bed; sync(); applyTheme(); };
@@ -781,7 +817,7 @@ function openSettings() {
         el('h3', {}, 'Timer volume'),
         seg(VOLUMES, nearest(s.timerVolume), k => { s.timerVolume = k; save(); }))),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
-      G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.versionName()) : null,
+      G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.versionName()) : '',
     );
   });
 }

@@ -46,7 +46,9 @@ The typical request is "make me an app that…".
      app to tell them about updates, show an in-app banner that calls `genie.openInStore()`
      e.g. `if (window.genie && genie.updateAvailable()) banner.onclick = () => genie.openInStore();`.
      Apps that need fresh *data* should fetch it themselves (`internet: true`).
-   - Every app also gets `volume()` / `setVolume(0..1)` (the phone's media volume) and `mediaKey("play"|"pause"|"toggle"|"next"|"previous")`
+   - Every app also gets `networkAllowed()` (false when the owner switched Network off for the app, as GrapheneOS
+     allows; ask for it in the page only when a feature needs it, with a button calling `openAppSettings()`),
+     and `volume()` / `setVolume(0..1)` (the phone's media volume) and `mediaKey("play"|"pause"|"toggle"|"next"|"previous")`
      (presses a media key for whichever app played last, e.g. Spotify, without leaving the page).
    - Clock apps (`alarms: true`, see `apps/time` and `template/.../Alarms.java`) also get
      `setAlarms(json)` (`[{id, at (epoch ms), label, kind?, text?}]`: the earliest future one is armed with
