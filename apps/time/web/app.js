@@ -390,31 +390,59 @@ function slider(label, min, max, step, value, show, onchange) {
 }
 const minsBefore = m => m ? m + ' min before' : 'at the wake-up time';
 
-// The wake-up at a glance: when the light starts, when the sound starts, both full at the wake time.
-function timeline(a) {
-  const max = Math.max(30, a.light ? a.lightLead : 0, a.sound !== 'none' ? a.soundLead : 0);
-  const [h, m] = hm(a.time), wake = new Date(); wake.setHours(h, m, 0, 0);
-  const at = mins => fmtTime(new Date(wake - mins * MIN));
-  const bar = (cls, mins, label) => el('div', { class: 'tl-row' }, el('span', { class: 'tl-name' }, label),
-    el('div', { class: 'tl-track' }, el('div', { class: 'tl-bar ' + cls, style: `left:${(1 - Math.max(mins, .6) / max) * 100}%` })),
-    el('span', { class: 'tl-at' }, mins ? at(mins) : '—'));
-  return el('div', { class: 'timeline' },
-    a.light ? bar('light', a.lightLead, 'Light') : '',
-    a.sound !== 'none' ? bar('sound', a.soundLead, soundName(a)) : '',
-    el('div', { class: 'tl-foot' }, el('span', {}, max + ' min before'), el('span', {}, 'wake up ' + fmtTime(wake))));
+let listening = null;   // the melody being listened to
+function stopListening() { if (listening) { listening(); listening = null; } }
+function listen(a) {
+  stopListening();
+  if (a.sound === 'none' || a.sound === 'media') return;
+  listening = startSound(a, () => 1);
+  setLevel(a.volume);
+  setTimeout(() => { if (listening) setLevel(a.volume); }, 300);
 }
 
-let listening = null;   // the sound being listened to in the editor
-function stopListening() { if (listening) { listening(); listening = null; } }
+// Melodies, grouped as on the melody page. A radio channel is a melody of its own.
+const MELODIES = [
+  ['On the phone, no internet needed', [['birds', 'Birds'], ['waves', 'Waves'], ['chimes', 'Chimes'], ['tone', 'Soft tone']]],
+  ['NRK radio', CHANNELS.map(([k, name]) => ['nrk:' + k, 'NRK ' + name])],
+  ['Your music', [['file', 'Your song'], ['media', 'Music app'], ['url', 'Stream URL']]],
+];
+const melodyKey = a => a.sound === 'nrk' ? 'nrk:' + a.channel : a.sound;
+const melodyName = a => a.sound === 'file' && a.fileName ? a.fileName.replace(/\.[^.]+$/, '')
+  : (MELODIES.flatMap(g => g[1]).find(m => m[0] === melodyKey(a)) || ['', soundName(a)])[1];
 
-// The editor: everything in view, no hidden menus. For the sleep schedule's alarm (sleep: true) the
-// time and days come from the Sleep tab and aren't shown here.
-function editAlarm(orig, base) {
-  const a = orig ? structuredClone(orig) : newAlarm(base);
+// The alarm editor. The wake-up is two tracks side by side, the light and the sound, each starting
+// some minutes before the wake-up time and full at it; the melody has a page of its own. For the
+// sleep schedule's alarm (sleep: true) the time and days come from the Sleep tab.
+// `draft` carries unsaved changes between the editor and the melody page.
+function editAlarm(orig, base, draft) {
+  const a = draft || (orig ? structuredClone(orig) : newAlarm(base));
+  if (a.sound !== 'none') a.melody = a.sound;
   const sleep = !!a.sleep;
+  const [wh, wm] = hm(a.time);
+  const at = mins => { const d = new Date(); d.setHours(wh, wm - mins, 0, 0); return fmtTime(d); };
+  let drawSound = () => {};   // the melody and volume, shown while the sound is on
+
+  // one track: its name and on/off, how long before, a slider, and the clock time it starts
+  function track(name, on, mins, setOn, setMins) {
+    const card = el('div', { class: 'track' + (on ? '' : ' off') });
+    const draw = () => {
+      const lead = mins(), isOn = on;
+      const r = el('input', { type: 'range', min: 0, max: 60, step: 5, value: lead, 'aria-label': name + ' starts, minutes before' });
+      const val = el('div', { class: 'tr-val' }, isOn ? minsBefore(lead) : 'off');
+      const from = el('div', { class: 'tr-from' }, isOn ? (lead ? 'from ' + at(lead) : 'at ' + at(0)) : '');
+      r.oninput = () => { setMins(+r.value); val.textContent = minsBefore(+r.value); from.textContent = +r.value ? 'from ' + at(+r.value) : 'at ' + at(0); };
+      card.className = 'track' + (isOn ? '' : ' off');
+      card.replaceChildren(
+        el('div', { class: 'tr-head' }, el('span', {}, name), toggleBtn(isOn, v => { on = v; setOn(v); draw(); drawSound(); })),
+        val, isOn ? r : el('div', { class: 'tr-gap' }), from);
+    };
+    draw();
+    return card;
+  }
+
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
-    time.onchange = () => { a.time = time.value || a.time; drawLine(); };
+    time.onchange = () => { a.time = time.value || a.time; editAlarm(orig, base, a); };
     const days = el('div', { class: 'days' });
     const drawDays = () => days.replaceChildren(...ORDER.map(d => el('button', { class: a.days.includes(d) ? 'on' : '', onclick: () => {
       a.days = a.days.includes(d) ? a.days.filter(x => x !== d) : [...a.days, d]; drawDays();
@@ -423,84 +451,90 @@ function editAlarm(orig, base) {
     const label = el('input', { type: 'text', placeholder: 'Label (optional)', value: a.label, style: 'width:100%' });
     label.oninput = () => a.label = label.value;
 
-    const line = el('div');
-    const drawLine = () => line.replaceChildren(timeline(a));
-    drawLine();
-
-    // light
-    const lightBox = el('div');
-    const drawLight = () => lightBox.replaceChildren(
-      field('Sunrise light', toggleBtn(a.light, v => { a.light = v; drawLight(); drawLine(); }), 'The screen glows from deep red to warm white'),
-      a.light ? slider('Starts', 0, 60, 5, a.lightLead, minsBefore, v => { a.lightLead = v; drawLine(); }) : '');
-    drawLight();
-
-    // sound
     const soundBox = el('div');
-    const listenBtn = el('button', { class: 'pill listen' });
-    const drawListen = () => { listenBtn.textContent = listening ? '■ Stop' : '▶ Listen'; listenBtn.hidden = ['none', 'media'].includes(a.sound); };
-    listenBtn.onclick = () => {
-      if (listening) stopListening();
-      else { const stop = startSound(a, () => 1); setLevel(a.volume); listening = stop; setTimeout(() => setLevel(a.volume), 300); }
-      drawListen();
-    };
-    const drawSound = () => {
-      const extra = [];
-      if ((a.sound === 'nrk' || a.sound === 'url') && !netOk()) extra.push(netButton());
-      if (a.sound === 'nrk') extra.push(el('div', { class: 'gap' }), seg(CHANNELS, a.channel, k => { a.channel = k; if (listening) { stopListening(); listenBtn.click(); } }));
-      if (a.sound === 'url') {
-        const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin-top:10px' });
-        u.oninput = () => a.url = u.value.trim();
-        extra.push(u);
-      }
-      if (a.sound === 'file') {
-        const pick = el('input', { type: 'file', accept: 'audio/*', hidden: true });
-        pick.onchange = async () => {
-          const f = pick.files[0];
-          if (!f) return;
-          await songs.put(a.id, f);
-          a.fileName = f.name;
-          drawSound();
-        };
-        extra.push(el('div', { class: 'song' }, el('span', {}, a.fileName || 'No song chosen yet'),
-          el('button', { class: 'pill', onclick: () => pick.click() }, a.fileName ? 'Change' : 'Choose…'), pick),
-          el('p', { class: 'note' }, 'Any music file on the phone. Time keeps its own copy, so it plays without internet.'));
-      }
-      if (a.sound === 'media') extra.push(el('p', { class: 'note' }, 'Plays whatever app played music last, e.g. Spotify, and turns it up slowly.'));
-      if (MADE.includes(a.sound)) extra.push(el('p', { class: 'note' }, 'Made by Time itself: works without internet.'));
-      soundBox.replaceChildren(
-        el('div', { class: 'sounds' }, ...SOUNDS.map(([k, name]) => el('button', { class: k === a.sound ? 'on' : '', onclick: () => {
-          stopListening(); a.sound = k; drawSound(); drawLine();
-        } }, name))),
-        ...extra,
-        a.sound === 'none' ? '' : slider('Starts', 0, 60, 5, a.soundLead, minsBefore, v => { a.soundLead = v; drawLine(); }),
-        a.sound === 'none' ? '' : slider('Volume at the wake-up time', 10, 100, 5, Math.round(a.volume * 100), v => v + '%',
-          v => { a.volume = v / 100; if (listening) setLevel(a.volume); }),
-        listenBtn);
-      drawListen();
+    drawSound = () => {
+      soundBox.replaceChildren(...(a.sound === 'none' ? [] : [
+        el('button', { class: 'row-btn', onclick: () => { stopListening(); melodyPage(orig, base, a); } },
+          el('span', {}, 'Melody'), el('span', { class: 'row-val' }, melodyName(a) + ' ›')),
+        slider('Volume', 10, 100, 5, Math.round(a.volume * 100), v => v + '%', v => { a.volume = v / 100; if (listening) setLevel(a.volume); }),
+      ]));
     };
     drawSound();
 
     box.append(
-      sleep ? el('h2', {}, 'Wake-up for the sleep schedule') : time,
-      sleep ? el('p', { class: 'note', style: 'margin-top:0' }, 'At ' + fmtHM(a.time) + ', ' + daysText(a.days).toLowerCase() + '. Change the time and days in the Sleep tab.') : days,
+      sleep ? el('h2', {}, 'Sleep schedule wake-up') : time,
+      sleep ? el('p', { class: 'note', style: 'margin-top:0' }, fmtHM(a.time) + ', ' + daysText(a.days).toLowerCase() + ' · set in the Sleep tab') : days,
       sleep ? '' : label,
-      el('h3', {}, 'How you wake up'),
-      line,
-      lightBox,
-      el('h3', {}, 'Sound'),
+      el('div', { class: 'sec-title' }, 'Wake-up'),
+      el('div', { class: 'tracks' },
+        track('Light', a.light, () => a.lightLead, v => a.light = v, v => a.lightLead = v),
+        track('Sound', a.sound !== 'none', () => a.soundLead, v => { a.sound = v ? a.melody || 'birds' : 'none'; }, v => a.soundLead = v)),
+      el('p', { class: 'note tracks-note' }, 'The light rises from deep red to warm white, the sound from silence; both are full at ' + at(0) + '.'),
       soundBox,
-      el('h3', {}, 'Snooze'),
+      el('div', { class: 'sec-title' }, 'Snooze'),
       slider('Snooze', 0, 20, 1, a.snooze, v => v ? v + ' min' : 'off', v => a.snooze = v),
-      el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } }, 'Try the whole wake-up (20 seconds)'),
+      el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } }, 'Try the whole wake-up · 20 s'),
       el('div', { class: 'btns' },
         orig && !sleep ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
+        el('button', { class: 'pill', onclick: closeSheet }, 'Cancel'),
         el('button', { class: 'pill main', onclick: () => {
           stopListening();
+          delete a.melody;
           a.on = true;
           if (orig) Object.assign(orig, a); else S.alarms.push(a);
           sync(); closeSheet(); toast(a);
         } }, 'Save')),
     );
+  });
+}
+
+// The melody page: every sound in one list, grouped. Tapping one picks it and plays it.
+function melodyPage(orig, base, a) {
+  sheet(box => {
+    const list = el('div');
+    const pick = key => {
+      const [snd, ch] = key.split(':');
+      a.sound = a.melody = snd;
+      if (ch) a.channel = ch;
+      draw();
+      if (snd === 'file' && !a.fileName) return chooseSong();
+      listen(a);
+    };
+    const songInput = el('input', { type: 'file', accept: 'audio/*', hidden: true });
+    const chooseSong = () => songInput.click();
+    songInput.onchange = async () => {
+      const f = songInput.files[0];
+      if (!f) return;
+      await songs.put(a.id, f);
+      a.fileName = f.name; a.sound = a.melody = 'file';
+      draw(); listen(a);
+    };
+    function draw() {
+      const cur = melodyKey(a);
+      list.replaceChildren(...MELODIES.map(([group, items]) => el('div', { class: 'mel-group' },
+        el('div', { class: 'sec-title' }, group),
+        ...items.map(([k, name]) => {
+          const on = k === cur;
+          const row = el('button', { class: 'mel' + (on ? ' on' : ''), onclick: () => pick(k) },
+            el('span', { class: 'mel-dot' }), el('span', { class: 'mel-name' }, k === 'file' && a.fileName ? 'Your song · ' + a.fileName : name));
+          const extra = [];
+          if (on && k === 'file') extra.push(el('button', { class: 'link', onclick: chooseSong }, a.fileName ? 'Choose another song…' : 'Choose a song…'));
+          if (on && k === 'media') extra.push(el('p', { class: 'note' }, 'Plays whatever app played music last, e.g. Spotify, and turns it up slowly.'));
+          if (on && k === 'url') {
+            const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin:6px 0' });
+            u.onchange = () => { a.url = u.value.trim(); listen(a); };
+            extra.push(u);
+          }
+          if (on && (k.startsWith('nrk') || k === 'url') && !netOk()) extra.push(netButton());
+          return [row, ...extra];
+        }).flat())));
+    }
+    draw();
+    box.append(
+      el('button', { class: 'back', onclick: () => { stopListening(); editAlarm(orig, base, a); } }, '‹ Melody'),
+      el('p', { class: 'note', style: 'margin-top:0' }, 'Tap to choose and hear it. The radio needs internet; without it the alarm plays birds.'),
+      list, songInput,
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: () => { stopListening(); editAlarm(orig, base, a); } }, 'Done')));
   });
 }
 
