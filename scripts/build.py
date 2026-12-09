@@ -104,6 +104,7 @@ def load_apps() -> list[dict]:
         meta.setdefault("background", "#121212")
         meta.setdefault("internet", False)
         meta.setdefault("launcher", False)
+        meta.setdefault("alarms", False)
         meta.setdefault("icon", meta["name"][:1].upper())
         app_id = meta.get("id", "")
         if not ID_RE.match(app_id):
@@ -250,6 +251,35 @@ LAUNCHER_FILTER = """
                         <category android:name="android.intent.category.DEFAULT" />
                     </intent-filter>"""
 
+# A clock app (app.yml: alarms: true) can set alarms that ring with the app closed (see Alarms.java)
+# and answers other apps' "set an alarm / timer" requests, so it can be the phone's clock app.
+ALARM_PERMISSIONS = """
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />"""
+ALARM_ATTRS = """
+                    android:launchMode="singleTask\""""
+ALARM_FILTER = """
+                    <intent-filter>
+                        <action android:name="android.intent.action.SET_ALARM" />
+                        <action android:name="android.intent.action.SHOW_ALARMS" />
+                        <action android:name="android.intent.action.SET_TIMER" />
+                        <action android:name="android.intent.action.SHOW_TIMERS" />
+                        <category android:name="android.intent.category.DEFAULT" />
+                    </intent-filter>"""
+ALARM_RECEIVER = """
+                <receiver android:name="store.shell.Alarms" android:exported="false">
+                    <intent-filter>
+                        <action android:name="android.intent.action.BOOT_COMPLETED" />
+                        <action android:name="android.intent.action.TIME_SET" />
+                        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                    </intent-filter>
+                </receiver>"""
+
 
 def prepare_input(meta: dict, store: dict) -> Image.Image:
     inp = TEMPLATE / "app" / "build-input"
@@ -267,6 +297,8 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
     perm = '\n    <uses-permission android:name="android.permission.INTERNET" />' if meta["internet"] else ""
     if meta["launcher"]:
         perm += '\n    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />'
+    if meta["alarms"]:
+        perm += ALARM_PERMISSIONS
     (inp / "AndroidManifest.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">PERMISSIONS
@@ -288,13 +320,15 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
                     <intent-filter>
                         <action android:name="android.intent.action.MAIN" />
                         <category android:name="android.intent.category.LAUNCHER" />
-                    </intent-filter>LAUNCHER_FILTER
-                </activity>
+                    </intent-filter>LAUNCHER_FILTERALARM_FILTER
+                </activity>ALARM_RECEIVER
             </application>
         </manifest>
         """).replace("PERMISSIONS", perm).replace("STORE_ID", store["id"])
         .replace("LAUNCHER_QUERIES", LAUNCHER_QUERIES if meta["launcher"] else "")
-        .replace("LAUNCHER_ATTRS", LAUNCHER_ATTRS if meta["launcher"] else "")
+        .replace("LAUNCHER_ATTRS", LAUNCHER_ATTRS if meta["launcher"] else ALARM_ATTRS if meta["alarms"] else "")
+        .replace("ALARM_FILTER", ALARM_FILTER if meta["alarms"] else "")
+        .replace("ALARM_RECEIVER", ALARM_RECEIVER if meta["alarms"] else "")
         .replace("LAUNCHER_FILTER", LAUNCHER_FILTER if meta["launcher"] else ""))
     shutil.copytree(meta["folder"] / "web", inp / "assets" / "www")
     return store_icon
@@ -306,7 +340,8 @@ def build_apk(meta: dict, store: dict) -> Path:
          f"-PversionCode={meta['versionCode']}",
          f"-PversionName={meta['versionName']}",
          f"-PstoreId={store['id']}",
-         f"-Plauncher={'true' if meta['launcher'] else 'false'}"])
+         f"-Plauncher={'true' if meta['launcher'] else 'false'}",
+         f"-Palarms={'true' if meta['alarms'] else 'false'}"])
     out = TEMPLATE / "app" / "build" / "outputs" / "apk" / "release"
     apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
     if not apks:

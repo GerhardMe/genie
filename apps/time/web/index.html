@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Time</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="views">
+  <section id="v-clock" class="view">
+    <button class="corner" id="open-settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+    </button>
+    <div class="face">
+      <div class="big" id="c-time">--:--</div>
+      <div class="sec" id="c-sec"></div>
+      <div class="date" id="c-date"></div>
+      <div class="next" id="c-next"></div>
+    </div>
+    <div class="banner" id="update" hidden>Update available</div>
+  </section>
+
+  <section id="v-alarm" class="view">
+    <div class="list" id="alarms"></div>
+    <div class="warn" id="access"></div>
+    <button class="add" id="add-alarm" aria-label="Add alarm">+</button>
+  </section>
+
+  <section id="v-timer" class="view">
+    <div class="face">
+      <div class="big mid" id="t-show">00:00</div>
+      <div class="sub" id="t-sub"></div>
+    </div>
+    <div id="t-setup">
+      <div class="chips" id="t-presets"></div>
+      <div class="pad" id="t-pad"></div>
+    </div>
+    <div class="row" id="t-ctl"></div>
+  </section>
+
+  <section id="v-watch" class="view">
+    <div class="face">
+      <div class="big mid" id="w-show">0:00.00</div>
+    </div>
+    <div class="row" id="w-ctl"></div>
+    <ol class="laps" id="w-laps"></ol>
+  </section>
+
+  <section id="v-fidget" class="view">
+    <div class="spin-wrap">
+      <div class="spinner" id="spinner"><i></i><b id="spin-core"></b></div>
+    </div>
+    <div class="sub" id="spin-count"></div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-v="clock">clock</button>
+  <button data-v="alarm">alarm</button>
+  <button data-v="timer">timer</button>
+  <button data-v="watch">stopwatch</button>
+  <button data-v="fidget">fidget</button>
+</nav>
+
+<div class="sheet" id="sheet" hidden><div class="sheet-in" id="sheet-in"></div></div>
+
+<div id="ring" hidden>
+  <div class="ring-face">
+    <div class="big" id="r-time"></div>
+    <div class="sub" id="r-label"></div>
+  </div>
+  <div class="ring-ctl">
+    <button id="r-snooze">snooze</button>
+    <button id="r-stop">stop</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

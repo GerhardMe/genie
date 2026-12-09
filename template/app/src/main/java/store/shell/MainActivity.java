@@ -148,6 +148,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        clockIntent(getIntent());
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState);
         } else {
@@ -289,7 +290,55 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
+        if (clockIntent(intent)) return;
         dispatch("genie:home"); // Home pressed while already home
+    }
+
+    // ------------------------------------------------------------ clock apps (app.yml: alarms: true)
+
+    private volatile String lastIntent = "";
+
+    /**
+     * An alarm going off (from Alarms' notification) or another app asking the clock for something
+     * (set an alarm or timer, show alarms). Shows the app over the lock screen for an alarm and tells
+     * the page: genie:alarm (then genie.ringing()) or genie:intent (then genie.clockIntent()).
+     */
+    private boolean clockIntent(Intent intent) {
+        if (!BuildConfig.ALARMS || intent == null) return false;
+        if (intent.hasExtra(Alarms.EXTRA_ID)) {
+            intent.removeExtra(Alarms.EXTRA_ID);
+            overLock(true);
+            dispatch("genie:alarm");
+            return true;
+        }
+        String a = intent.getAction();
+        if (a == null || !a.startsWith("android.intent.action.") || Intent.ACTION_MAIN.equals(a)) return false;
+        try {
+            JSONObject o = new JSONObject().put("action", a.substring("android.intent.action.".length()));
+            Bundle x = intent.getExtras();
+            if (x != null) {
+                for (String k : new String[]{"android.intent.extra.alarm.HOUR", "android.intent.extra.alarm.MINUTES",
+                        "android.intent.extra.alarm.LENGTH"}) {
+                    if (x.containsKey(k)) o.put(k.substring(k.lastIndexOf('.') + 1).toLowerCase(), x.getInt(k));
+                }
+                String msg = x.getString("android.intent.extra.alarm.MESSAGE");
+                if (msg != null) o.put("message", msg);
+                o.put("skipUi", x.getBoolean("android.intent.extra.alarm.SKIP_UI", false));
+                java.util.ArrayList<Integer> days = x.getIntegerArrayList("android.intent.extra.alarm.DAYS");
+                if (days != null) o.put("days", new JSONArray(days));   // Calendar.SUNDAY = 1 … SATURDAY = 7
+            }
+            lastIntent = o.toString();
+        } catch (org.json.JSONException e) {
+            return false;
+        }
+        dispatch("genie:intent");
+        return true;
+    }
+
+    private void overLock(boolean on) {
+        setShowWhenLocked(on);
+        setTurnScreenOn(on);
     }
 
     /**
@@ -425,6 +474,147 @@ public class MainActivity extends Activity {
                 return true;
             } catch (RuntimeException e) {
                 return false;
+            }
+        }
+
+        /**
+         * Presses a media key for whichever app last played (Spotify, a podcast app…): "play", "pause",
+         * "toggle", "next", "previous". Lets a page start or stop that app's music without leaving the page.
+         */
+        @JavascriptInterface
+        public boolean mediaKey(String key) {
+            int code;
+            switch (key == null ? "" : key) {
+                case "play": code = android.view.KeyEvent.KEYCODE_MEDIA_PLAY; break;
+                case "pause": code = android.view.KeyEvent.KEYCODE_MEDIA_PAUSE; break;
+                case "toggle": code = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE; break;
+                case "next": code = android.view.KeyEvent.KEYCODE_MEDIA_NEXT; break;
+                case "previous": code = android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS; break;
+                default: return false;
+            }
+            try {
+                android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+                am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code));
+                am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code));
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        // ---- clock apps only (app.yml: alarms: true) ----
+
+        /** Hands over the upcoming alarm moments, JSON [{id, at (epoch ms), label}]. False if the system refused. */
+        @JavascriptInterface
+        public boolean setAlarms(String json) {
+            return BuildConfig.ALARMS && Alarms.set(MainActivity.this, json);
+        }
+
+        /** The alarm going off right now, JSON {id, at}, or "" if none. */
+        @JavascriptInterface
+        public String ringing() {
+            if (!BuildConfig.ALARMS) return "";
+            android.content.SharedPreferences p = Alarms.prefs(MainActivity.this);
+            String id = p.getString("ringing", null);
+            if (id == null) return "";
+            try {
+                return new JSONObject().put("id", id).put("at", p.getLong("ringingAt", 0)).toString();
+            } catch (org.json.JSONException e) {
+                return "";
+            }
+        }
+
+        /** The alarm was dismissed or snoozed: clears it, removes the notification, the lock screen comes back. */
+        @JavascriptInterface
+        public void alarmDone() {
+            if (!BuildConfig.ALARMS) return;
+            Alarms.done(MainActivity.this);
+            runOnUiThread(() -> overLock(false));
+        }
+
+        /** What alarms need, JSON {notifications, fullScreen, exact}: true when allowed. */
+        @JavascriptInterface
+        public String alarmAccess() {
+            try {
+                android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+                android.app.AlarmManager am = getSystemService(android.app.AlarmManager.class);
+                return new JSONObject()
+                        .put("notifications", nm.areNotificationsEnabled())
+                        .put("fullScreen", Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())
+                        .put("exact", Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+                        .toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** Asks for (or opens the settings page of) one of alarmAccess()'s keys. */
+        @JavascriptInterface
+        public void fixAlarmAccess(String which) {
+            if (!BuildConfig.ALARMS) return;
+            runOnUiThread(() -> {
+                Uri pkg = Uri.parse("package:" + getPackageName());
+                try {
+                    if ("notifications".equals(which)) {
+                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                                != PackageManager.PERMISSION_GRANTED && !askedNotifications) {
+                            askedNotifications = true;
+                            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 42);
+                        } else {
+                            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                        }
+                    } else if ("fullScreen".equals(which) && Build.VERSION.SDK_INT >= 34) {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg));
+                    } else if ("exact".equals(which) && Build.VERSION.SDK_INT >= 31) {
+                        startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg));
+                    }
+                } catch (RuntimeException e) {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                }
+            });
+        }
+
+        /** What another app asked for (set alarm/timer, show alarms), JSON {action, hour, minutes, length, message, days, skipUi}, once. */
+        @JavascriptInterface
+        public String clockIntent() {
+            String s = lastIntent;
+            lastIntent = "";
+            return s;
+        }
+
+        /** Vibrates for ms milliseconds (clock apps only). */
+        @JavascriptInterface
+        public boolean vibrate(int ms) {
+            if (!BuildConfig.ALARMS) return false;
+            try {
+                android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
+                if (v == null || !v.hasVibrator()) return false;
+                v.vibrate(android.os.VibrationEffect.createOneShot(Math.max(1, Math.min(ms, 5000)),
+                        android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** Media volume (what the page's audio plays at), 0..1. */
+        @JavascriptInterface
+        public float volume() {
+            android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+            int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+            return max <= 0 ? 0 : am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / (float) max;
+        }
+
+        /** Sets the media volume, 0..1 (e.g. so an alarm is heard even if media was muted at night). */
+        @JavascriptInterface
+        public void setVolume(float level) {
+            try {
+                android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+                int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                        Math.round(Math.max(0f, Math.min(1f, level)) * max), 0);
+            } catch (RuntimeException ignored) {   // e.g. Do Not Disturb policy
             }
         }
 
@@ -617,6 +807,7 @@ public class MainActivity extends Activity {
     }
 
     private static final int PICK_FILE = 41;
+    private boolean askedNotifications;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
 
     @Override

@@ -24,6 +24,7 @@ The typical request is "make me an app that…".
    # icon_background: icon/background.png   # e.g. drawn as SVG and rendered with Playwright
    internet: false          # true adds the INTERNET permission; keep false unless the app needs the network
    launcher: false          # true: can be the Home app and may list/open all apps (see apps/fishtank)
+   alarms: false            # true: a clock app; can set alarms that ring with the app closed (see apps/time)
    background: "#121212"    # optional: color shown before the page paints
    ```
 3. Write the app in `apps/<slug>/web/` with `index.html` as the entry point. Rules:
@@ -43,6 +44,15 @@ The typical request is "make me an app that…".
      app to tell them about updates, show an in-app banner that calls `genie.openInStore()`
      e.g. `if (window.genie && genie.updateAvailable()) banner.onclick = () => genie.openInStore();`.
      Apps that need fresh *data* should fetch it themselves (`internet: true`).
+   - Every app also gets `volume()` / `setVolume(0..1)` (the phone's media volume) and `mediaKey("play"|"pause"|"toggle"|"next"|"previous")`
+     (presses a media key for whichever app played last, e.g. Spotify, without leaving the page).
+   - Clock apps (`alarms: true`, see `apps/time` and `template/.../Alarms.java`) also get
+     `setAlarms(json)` (`[{id, at (epoch ms), label, kind?, text?}]`: the earliest future one is armed with
+     AlarmManager.setAlarmClock; when it goes off a full-screen notification opens the app over the lock screen
+     and the page gets `genie:alarm`; `kind: "notify"` only posts a plain notification with `text`),
+     `ringing()` (JSON `{id, at}` or `""`), `alarmDone()`, `alarmAccess()` (JSON `{notifications, fullScreen, exact}`),
+     `fixAlarmAccess(key)`, `vibrate(ms)` and `clockIntent()` (another app's SET_ALARM/SET_TIMER/SHOW_ALARMS request,
+     announced by `genie:intent`). The list survives reboots; hand over enough future moments (Time sends 60 days).
    - Launcher apps (`launcher: true`) also get `genie.listApps()` (JSON `[{pkg, activity, label}]`),
      `genie.iconUrl(pkg)` (for `<img src>`), `genie.launch(pkg, activity)`, `genie.appInfo(pkg)`,
      `genie.homeSettings()`, `genie.expandNotifications()` (pull down the shade; false if not allowed), and window events `genie:resume` (reload the app list), `genie:home`

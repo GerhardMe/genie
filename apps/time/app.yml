@@ -1,0 +1,20 @@
+id: io.github.gerhardme.time
+name: Time
+summary: A quiet clock. Gradual wake-up alarms with NRK radio and a sunrise light.
+description: |
+  A minimal clock that can replace the phone's own: clock, alarms, timer and stopwatch,
+  plus a small fidget spinner.
+  Wake-up alarms can start gently before the wake time: a warm full-screen light rises like
+  a sunrise while NRK radio (P1, P2, P3, Klassisk…), a soft tone or your own music app (e.g. Spotify)
+  fades in. Alarms ring with the app closed and over the lock screen.
+  Light or dark by system, by choice, or by your sleep schedule, with an optional bedtime reminder.
+  Colours are yours to choose.
+categories: [Other]
+color: "#f2f2f2"
+icon: "Ti"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+internet: true
+alarms: true
+background: "#ffffff"
