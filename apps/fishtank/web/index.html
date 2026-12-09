@@ -130,7 +130,7 @@
   <h2>Adversaries</h2>
   <button id="sCrab">Crab: on<small>Scuttles along the sand and grabs a bubble now and then.</small></button>
   <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back, or shake to get it back now.</small></button>
-  <button id="sOcto">Octopus: on<small>Swims about, plays catch with the crab, and plays pong if you throw it an app.</small></button>
+  <button id="sOcto">Octopus: on<small>Swims about and plays: throw it an app, tap it, or touch the water near it.</small></button>
   <button id="sHook">Hook: rare<small>A fishing line drops in and reels up an app. Tap the line to snap it.</small></button>
   <p class="credit">Protected apps are safe from the crab, shark and hook. Tap each one to change how often it shows up.</p>
   <button id="sFoesBack">Back</button>
@@ -556,7 +556,6 @@ function step(dt) {
     if (!b.sprite || Math.abs(b.spriteR - b.r) > 1 || b.spriteSkin !== skin) makeSprite(b);
     b.alpha = Math.min(1, b.alpha + 0.04 * dt);
     if (b === drag.b) continue;
-    if (b.shot) { flyShot(b, dt); continue; }
     if (inGame(b)) continue;                // in the octopus's arm, or flying through the air
     if (hook && hook.caught === b) {   // dangling from the hook
       const h = hookTip();
@@ -735,7 +734,6 @@ function drawApps() {
   }
   ctx.globalAlpha = 1;
 
-  drawFlags();
   if (simple()) ctx.filter = 'sepia(.3) saturate(.85)';
   if (shark) drawShark(shark);
   if (crab) drawCrab(crab);
@@ -744,7 +742,7 @@ function drawApps() {
 
   // pop sparks
   for (const p of sparks) {
-    ctx.fillStyle = `rgba(230,252,255,${p.a})`;
+    ctx.fillStyle = p.ink ? `rgba(40,22,48,${p.a * 0.7})` : `rgba(230,252,255,${p.a})`;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
   }
 }
@@ -953,14 +951,15 @@ function drawShark(s) {
 
 // ------------------------------------------------------------------ octopus
 // Swims about the tank like a fish: head first, arms trailing, in little jets. It leaves the apps
-// alone, except for games: fling an app at it and it catches it and throws it back (pong), and when
+// alone, except to play: fling an app at it and it catches it and tosses it back; tap it and it
+// twirls off with a puff of ink; touch the water nearby and it comes to look. And when
 // the crab has grabbed an app, the two of them may play catch with it.
 let octoMode = store.get('octo', 'on');
 const octoOn = () => octoMode === 'on' && !simple();
 const octo = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, pulse: 0, nextJet: 0, tx: 0, ty: 0, state: 'swim', grab: null, placed: false };
 let game = null;       // catch with the crab: { app, left, state: 'crab' | 'octo' | 'fly', t, fly }
 const BALL_G = 0.22;
-const inGame = b => !!b.shot || (game && game.app === b) || (octo.grab && octo.grab.b === b);
+const inGame = b => (game && game.app === b) || (octo.grab && octo.grab.b === b);
 function octoTarget() {
   octo.tx = 60 + Math.random() * (W - 120); octo.ty = 110 + Math.random() * Math.max(40, SAND - 220);
 }
@@ -989,7 +988,7 @@ function endCatch(now, keep) {
 }
 function stepOcto(dt, now) {
   const o = octo;
-  if (!octoOn()) { if (game) endCatch(now, true); o.grab = null; pong = null; return; }   // turned off, or the simple look
+  if (!octoOn()) { if (game) endCatch(now, true); o.grab = null; return; }   // turned off, or the simple look
   if (!o.placed && W) { o.placed = true; o.x = W * (Math.random() < .5 ? .25 : .75); o.y = SAND * 0.55; octoTarget(); }
   // where it is heading
   let tx = o.tx, ty = o.ty, hover = false;
@@ -998,21 +997,9 @@ function stepOcto(dt, now) {
     hover = Math.hypot(tx - o.x, ty - o.y) < 30;
   } else if (Math.hypot(tx - o.x, ty - o.y) < 40) octoTarget();
   if (o.grab) hover = true;
-  const goalie = pong && !pong.over && o.state === 'swim';
-  if (goalie) {                     // pong: guard the surface, sliding over to meet your throws
-    let gx = W / 2;
-    const ball = bubbles.find(b => b.shot === 'you');
-    if (ball && ball.vy < 0) {
-      const T = Math.max(0, (ball.y - GOALIE_Y) / -ball.vy);
-      let px = ball.x + ball.vx * T;                 // where it will cross, bouncing off the glass
-      const lo = ball.r + 4, hi = W - ball.r - 4, span = hi - lo;
-      px = ((px - lo) % (2 * span) + 2 * span) % (2 * span); px = lo + (px > span ? 2 * span - px : px);
-      gx = px;
-    }
-    const max = 2.6 + Math.min(2, pong.rally * 0.25);
-    o.vx += (Math.max(-max, Math.min(max, (gx - o.x) * 0.08)) - o.vx) * 0.2 * dt;
-    o.vy += ((GOALIE_Y - o.y) * 0.05 - o.vy) * 0.2 * dt;
-    hover = true; o.nextJet = now + 600;
+  if (o.curious && now < o.curious.until && o.state === 'swim' && !o.grab) {   // come and look at the touch
+    tx = o.curious.x; ty = Math.max(110, Math.min(SAND - 70, o.curious.y));
+    hover = Math.hypot(tx - o.x, ty - o.y) < 50;
   }
   // jet propulsion: a squeeze and a push, then a glide
   if (!hover && now > o.nextJet) {
@@ -1021,7 +1008,7 @@ function stepOcto(dt, now) {
     o.nextJet = now + 1100 + Math.random() * 900;
   }
   o.pulse = Math.max(0, o.pulse - 0.035 * dt);
-  const damp = Math.pow(goalie ? 1 : hover ? 0.9 : 0.975, dt);
+  const damp = Math.pow(hover ? 0.9 : 0.975, dt);
   o.vx *= damp; o.vy *= damp;
   if (hover) o.vy += Math.sin(now * 0.003) * 0.03 * dt;
   o.x += o.vx * dt; o.y += o.vy * dt;
@@ -1033,37 +1020,27 @@ function stepOcto(dt, now) {
     o.heading += d * Math.min(1, 0.08 * dt);
   }
 
-  // pong: it catches apps you throw at it and fires them back down at the sand
+  // play: it catches apps you throw at it and tosses them back to you
   if (o.grab) {
-    const g = o.grab, b = g.b, h = { x: o.x, y: o.y + 40 };
+    const g = o.grab, b = g.b, h = octoHand(g.fx, g.fy);
     if (b === drag.b || b.eaten || !bubbles.includes(b)) o.grab = null;
     else {
       b.x += (h.x - b.x) * 0.4; b.y += (h.y - b.y) * 0.4;
-      if (now - g.t > 350) {
-        const aimX = 40 + Math.random() * (W - 80), dx = aimX - b.x, dy = SAND - b.y, d = Math.hypot(dx, dy) || 1;
-        const v = 11 + Math.min(9, (pong ? pong.rally : 0) * 0.8) + Math.random() * 3;
-        b.vx = dx / d * v; b.vy = dy / d * v; b.shot = 'octo';
-        o.grab = null; navigator.vibrate && navigator.vibrate(12);
-        for (let i = 0; i < 6; i++) sparks.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, r: 1.5 + Math.random() * 1.5, a: 0.8 });
+      if (now - g.t > 450) {
+        const a = Math.atan2(g.fy - o.y, g.fx - o.x) + (Math.random() - .5) * 0.5, v = Math.max(9, Math.min(20, g.v));
+        b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; b.batCool = now + 900;
+        o.grab = null; navigator.vibrate && navigator.vibrate(8);
       }
     }
   } else if (o.state === 'swim') {
     for (const b of bubbles) {
-      if (b === drag.b || b.eaten || b.pop || !(b.shot === 'you' || (b.flung && now - b.flung < 2500))) continue;
-      const v = Math.hypot(b.vx, b.vy);
+      if (b === drag.b || b.eaten || b.pop || !b.flung || now - b.flung > 2500 || (b.batCool && now < b.batCool)) continue;
       if (Math.hypot(b.x - o.x, b.y - o.y) > b.r + 44) continue;
-      if (b.tried) continue;                           // one try per throw
-      b.tried = true;
-      const chance = pong ? Math.max(0.5, Math.min(0.95, 1.25 - (v - 10) / 32)) : 1;   // the first catch starts a match
-      if (Math.random() > chance) { o.whiff = { x: b.x + b.vx * 4, y: b.y + b.vy * 4, t: now }; continue; }
-      b.shot = false; b.flung = 0; b.vx = b.vy = 0;
-      o.grab = { b, t: now };
-      pongStart(now);
+      o.grab = { b, t: now, v: Math.hypot(b.vx, b.vy), fx: b.x - b.vx * 25, fy: b.y - b.vy * 25 };
+      b.flung = 0; b.vx = b.vy = 0;
       break;
     }
   }
-
-  stepPong(now);
 
   // catch with the crab, using the app it is holding
   if (!game) return;
@@ -1085,122 +1062,38 @@ function stepOcto(dt, now) {
     }
   }
 }
-// ---- pong against the octopus: first to 5. You score when a throw gets past it; it scores when
-// you don't catch (touch) the app it throws back within 3 seconds.
-let pong = null;            // { you, octo, last, rally, over }
-const GOALIE_Y = 128;
-// The score lives in the tank: two little flags rise out of the sand, and bubbles stream up from
-// whoever just scored. Messages float up through the water.
-const flags = { up: 0, wave: { you: 0, octo: 0 } };
-const floaters = [];     // rising bubbles and text: { x, y, vy, r, a, text, color }
-function cheer(who, n = 10) {
-  const x = who === 'you' ? 26 : W - 26;
-  flags.wave[who] = performance.now();
-  for (let i = 0; i < n; i++) floaters.push({ x: x + (Math.random() - .5) * 30, y: SAND - 70 - Math.random() * 20, vy: 1 + Math.random() * 1.5, r: 2 + Math.random() * 4, a: 0.9 });
-}
-function say(text, x, color = '#eafcff') { floaters.push({ x, y: SAND - 130, vy: 0.55, a: 1.6, text, color }); }
-function pongStart(now) {
-  if (pong && !pong.over) { pong.last = now; return; }
-  pong = { you: 0, octo: 0, last: now, rally: 0, over: 0 };
-  say('Pong! First to 5', W / 2); say('Get apps past the octopus', W / 2); floaters[floaters.length - 1].y += 24;
-}
-function pongPoint(who, now) {
-  pongStart(now);
-  pong[who]++; pong.last = now; pong.rally = 0;
-  navigator.vibrate && navigator.vibrate(who === 'you' ? [15, 60, 15] : 30);
-  cheer(who, 12);
-  if (pong[who] >= 5) {
-    pong.over = now;
-    cheer(who, 40);
-    if (who === 'you') {
-      const wins = store.get('pongWins', 0) + 1; store.set('pongWins', wins);
-      say(`You beat the octopus ${pong.you}–${pong.octo}!`, W / 2, '#a5f3fc');
-      if (wins > 1) { say(`${wins} wins so far`, W / 2, '#a5f3fc'); floaters[floaters.length - 1].y += 24; }
-      octo.vy -= 4; octo.pulse = 1;                       // it sulks off
-    } else { say(`The octopus wins ${pong.octo}–${pong.you}`, W / 2, '#f5c2d0'); say('Rematch?', W / 2, '#f5c2d0'); floaters[floaters.length - 1].y += 24; }
-  }
-}
-function stepPong(now) {
-  if (!pong) return;
-  if (pong.over) { if (now - pong.over > 6000) pong = null; return; }
-  const live = bubbles.some(b => b.shot) || octo.grab;
-  if (live) pong.last = now;
-  else if (now - pong.last > 20000) pong = null;   // wandered off
-}
-/** A thrown app during a match: flies straight, bounces off the glass, scores at either end. */
-function flyShot(b, dt) {
-  b.x += b.vx * dt; b.y += b.vy * dt;
-  if ((b.x < b.r + 4 && b.vx < 0) || (b.x > W - b.r - 4 && b.vx > 0)) { b.vx = -b.vx; ripples.push({ x: b.x, y: b.y, r: 6, a: 0.5 }); }
-  const now = performance.now();
-  if (b.shot === 'you' && b.y <= 64 + b.r) { b.shot = false; b.vy = 3; pongPoint('you', now); }
-  else if (b.shot === 'octo' && b.y >= SAND - b.r - 2) { b.shot = false; b.vy = -5; pongPoint('octo', now); }
-  else if (b.shot === 'you' && b.vy > 0 && b.y > SAND - b.r - 2) b.shot = false;
-}
-
-/** Only while it is playing: otherwise taps go through it to the water and the apps. */
 function hitOcto(x, y) {
-  if (!octoOn() || !octo.placed || !(pong || game || octo.grab)) return false;
-  return Math.hypot(x - octo.x, y - octo.y) < 46;
+  return octoOn() && octo.placed && Math.hypot(x - octo.x, y - octo.y) < 40;
+}
+/** Tapped: it lets go of whatever it has, twirls, blushes and darts off in a little puff of ink. */
+function tickleOcto(x, y) {
+  const now = performance.now(), o = octo;
+  if (game) endCatch(now, true);
+  if (o.grab) { const b = o.grab.b; b.vx = 0; b.vy = 2; o.grab = null; }
+  o.state = 'swim'; o.twirl = now; o.blush = now;
+  const a = Math.atan2(o.y - y, o.x - x) + (Math.random() - .5);
+  o.vx += Math.cos(a) * 5; o.vy += Math.sin(a) * 5; o.pulse = 1; o.nextJet = now + 1500;
+  for (let i = 0; i < 14; i++) sparks.push({ x: o.x - Math.cos(a) * 20, y: o.y - Math.sin(a) * 20, vx: -Math.cos(a) * 1.5 + (Math.random() - .5) * 2,
+                                             vy: -Math.sin(a) * 1.5 + (Math.random() - .5) * 2, r: 3 + Math.random() * 4, a: 0.6, ink: true });
+  octoTarget();
 }
 function stopOctoGames() {
   const now = performance.now();
   if (game) endCatch(now, true);
   if (octo.grab) { const b = octo.grab.b; b.vx = 0; b.vy = 2; octo.grab = null; }
-  for (const b of bubbles) if (b.shot) { b.shot = false; b.vx *= 0.3; b.vy *= 0.3; }
-  if (pong) { if (!pong.over) say('Game over', W / 2); pong = null; }
   octo.state = 'swim'; octoTarget();
-}
-
-function drawFlags() {
-  flags.up += ((pong ? 1 : 0) - flags.up) * 0.05;
-  if (flags.up > 0.01) {
-    for (const who of ['you', 'octo']) {
-      const left = who === 'you', x = left ? 26 : W - 26, win = pong && pong.over && pong[who] >= 5;
-      const h = (70 + (win ? 30 : 0)) * flags.up, top = SAND + 6 - h;
-      const n = pong ? pong[who] : 0, fl = Math.max(0, 1 - (t - flags.wave[who]) / 1500);
-      ctx.strokeStyle = '#d4d4d8'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x, SAND + 6); ctx.lineTo(x, top); ctx.stroke();
-      ctx.fillStyle = '#e4e4e7'; ctx.beginPath(); ctx.arc(x, top, 3, 0, 7); ctx.fill();
-      const dir = left ? 1 : -1, fw = 40, fh = 28, speed = 0.006 + fl * 0.02, amp = 2 + fl * 4;
-      ctx.fillStyle = left ? '#67e8f9' : '#d98ba1';
-      ctx.beginPath(); ctx.moveTo(x, top + 3);
-      for (let i = 0; i <= 8; i++) { const u = i / 8; ctx.lineTo(x + dir * fw * u, top + 3 + Math.sin(t * speed - u * 4) * amp * u); }
-      for (let i = 8; i >= 0; i--) { const u = i / 8; ctx.lineTo(x + dir * fw * u, top + 3 + fh + Math.sin(t * speed - u * 4) * amp * u); }
-      ctx.fill();
-      ctx.fillStyle = left ? '#083344' : '#3b0d1c'; ctx.font = '700 17px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(n), x + dir * fw * 0.5, top + 3 + fh / 2 + Math.sin(t * speed - 2) * amp * 0.5);
-      ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = 'rgba(234,252,255,.8)';
-      ctx.fillText(left ? 'you' : 'octopus', x + dir * (left ? 14 : 24), SAND + 18);
-    }
-  }
-  // rising bubbles and messages
-  for (let i = floaters.length - 1; i >= 0; i--) {
-    const f = floaters[i];
-    f.y -= f.vy; f.a -= f.text ? 0.004 : 0.008;
-    if (f.a <= 0 || f.y < -20) { floaters.splice(i, 1); continue; }
-    ctx.globalAlpha = Math.min(1, f.a);
-    if (f.text) {
-      ctx.font = '700 17px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(2,30,50,.6)'; ctx.strokeText(f.text, f.x, f.y);
-      ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
-    } else {
-      const x = f.x + Math.sin(f.y * 0.05) * 3;
-      ctx.strokeStyle = 'rgba(225,250,255,.85)'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(x, f.y, f.r, 0, 7); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.arc(x - f.r * .35, f.y - f.r * .35, f.r * .25, 0, 7); ctx.fill();
-    }
-  }
-  ctx.globalAlpha = 1;
 }
 
 function drawOcto() {
   const o = octo;
   if (!o.placed || octoMode !== 'on') return;
   const L = 1, sq = o.pulse;                           // squeeze while jetting
-  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.heading);
+  const tw = o.twirl ? Math.min(1, (t - o.twirl) / 700) : 1;
+  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.heading + (tw < 1 ? (1 - Math.pow(1 - tw, 3)) * Math.PI * 2 : 0));
   if (Math.cos(o.heading) < 0) ctx.scale(1, -1);      // keep its eye on top
   ctx.lineCap = 'round';
-  const skin = '#a2566e', deep = '#6e3049', pale = '#d9a3b0';
+  const bl = o.blush ? Math.max(0, 1 - (t - o.blush) / 1800) : 0;   // flushes pink when tickled
+  const skin = bl ? `rgb(${162 + bl * 70},${86 + bl * 30},${110 + bl * 30})` : '#a2566e', deep = '#6e3049';
   // arms trailing behind, waving; they spread on a jet and close up in the glide
   for (let i = 0; i < 8; i++) {
     const k = (i / 7 - 0.5), spread = 10 + sq * 16, len = 62 - Math.abs(k) * 14;
@@ -1216,7 +1109,7 @@ function drawOcto() {
   }
   // mantle
   const g = ctx.createLinearGradient(0, -16, 0, 16);
-  g.addColorStop(0, '#b8687f'); g.addColorStop(0.6, skin); g.addColorStop(1, deep);
+  g.addColorStop(0, bl ? `rgb(${184 + bl * 60},${104 + bl * 40},${127 + bl * 30})` : '#b8687f'); g.addColorStop(0.6, skin); g.addColorStop(1, deep);
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.ellipse(16, 0, 24 - sq * 3, 15 + sq * 2, 0, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(217,163,176,.45)';
@@ -1225,14 +1118,6 @@ function drawOcto() {
   ctx.fillStyle = '#f1d9a6'; ctx.beginPath(); ctx.ellipse(2, -6, 5, 4.2, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#1a1014'; ctx.beginPath(); ctx.ellipse(2.4, -6, 3.2, 1.2, 0, 0, 7); ctx.fill();
   ctx.restore();
-  // a swipe that missed
-  if (o.whiff && t - o.whiff.t < 350) {
-    const k = (t - o.whiff.t) / 350;
-    ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#a2566e'; ctx.lineWidth = 5; ctx.globalAlpha = 1 - k;
-    const wx = o.x + (o.whiff.x - o.x) * Math.sin(k * Math.PI), wy = o.y + (o.whiff.y - o.y) * Math.sin(k * Math.PI);
-    ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.quadraticCurveTo((o.x + wx) / 2, (o.y + wy) / 2 + 16, wx, wy); ctx.stroke();
-    ctx.restore();
-  }
   // an arm stretched out to an app it is holding
   const held = o.grab ? o.grab.b : game && game.state === 'octo' ? game.app : null;
   if (held) {
@@ -1364,7 +1249,7 @@ function playTrick(c, dt, now) {
   } else if (a.kind === 'octo') {                // play catch with the octopus
     if (!a.started) {
       a.started = true; a.until = now + 30000;
-      if (game || octo.grab || pong || !octoOn() || !c.hold) { c.act = null; return 0; }
+      if (game || octo.grab || !octoOn() || !c.hold) { c.act = null; return 0; }
       startCatch(c, c.hold, now);
     }
     c.dir = octo.x > c.x ? 1 : -1;
@@ -1632,8 +1517,8 @@ cv.addEventListener('pointerdown', e => {
     navigator.vibrate && navigator.vibrate(15);
     return;
   }
-  if (hitOcto(e.clientX, e.clientY)) {       // tapping the octopus ends any game with it
-    stopOctoGames();
+  if (hitOcto(e.clientX, e.clientY)) {       // tickle the octopus
+    tickleOcto(e.clientX, e.clientY);
     ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 0.8 });
     navigator.vibrate && navigator.vibrate(15);
     return;
@@ -1657,8 +1542,6 @@ cv.addEventListener('pointerdown', e => {
     swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), lx: e.clientX, ly: e.clientY, lt: performance.now() };
     return;
   }
-  if (b.shot === 'octo' && pong) { pong.rally++; navigator.vibrate && navigator.vibrate(8); }   // saved!
-  b.shot = false;
   cv.setPointerCapture(e.pointerId);
   Object.assign(drag, { b, id: e.pointerId, sx: e.clientX, sy: e.clientY, st: performance.now(), moved: false,
                         hist: [{ x: e.clientX, y: e.clientY, t: performance.now() }] });
@@ -1705,12 +1588,7 @@ cv.addEventListener('pointerup', e => {
   const h = drag.hist, a = h[0], z = h[h.length - 1], dtm = Math.max(16, z.t - a.t);
   b.vx = Math.max(-30, Math.min(30, (z.x - a.x) / dtm * 16.67));
   b.vy = Math.max(-30, Math.min(30, (z.y - a.y) / dtm * 16.67));
-  if (Math.hypot(b.vx, b.vy) > 5) { b.flung = performance.now(); b.tried = false; }   // thrown by you (for pong)
-  if (pong && !pong.over && b.vy < -3) {             // in a match: a throw up the tank is a shot at the surface
-    const v = Math.max(10, Math.hypot(b.vx, b.vy));
-    const a = Math.atan2(b.vy, b.vx);
-    b.vx = Math.cos(a) * v; b.vy = Math.min(-4, Math.sin(a) * v); b.shot = 'you'; b.tried = false;
-  }
+  if (Math.hypot(b.vx, b.vy) > 5) b.flung = performance.now();   // thrown by you: the octopus may catch it
   endDrag();
 });
 cv.addEventListener('pointercancel', () => { if (swipe && swipe.pull) settleDrawer(false); swipe = null; endDrag(); });
@@ -1747,6 +1625,7 @@ function wave(dir, strength) {
 
 function splash(x, y) {
   ripples.push({ x, y, r: 4, a: 0.7 });
+  if (octoOn() && octo.placed && Math.hypot(x - octo.x, y - octo.y) < 220) octo.curious = { x, y, until: performance.now() + 4000 };
   if (nearCrab(x, y, 150)) crabScare();
   agitate(0.12, y);
   for (const b of bubbles) {
