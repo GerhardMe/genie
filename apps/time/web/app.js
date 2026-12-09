@@ -29,7 +29,7 @@ const DEFAULTS = {
     light: { bg: '#ffffff', fg: '#5c5c5c' },
     dark: { bg: '#9a9a9a', fg: '#000000' },
     h24: true, seconds: false,
-    sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },
+    sleep: { bed: '23:00', wake: '07:00', days: [1, 2, 3, 4, 5], remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
     widget: { color: '#ffffff', follow: false, date: true, next: true, shadow: .5, align: 'center' },   // home-screen clock
   },
@@ -54,6 +54,8 @@ function load() {
   } catch (e) { return structuredClone(DEFAULTS); }
 }
 function save() { localStorage.setItem('time.v1', JSON.stringify(S)); pushWidget(); }
+// One "starts early" for both became separate leads for the light and the sound.
+for (const a of S.alarms) if (a.lightLead == null) { a.lightLead = a.soundLead = a.ramp || 0; delete a.ramp; }
 // The home-screen clock widget draws itself natively: hand it the colours, theme and format.
 let widgetSent = '';
 function pushWidget() {
@@ -143,6 +145,8 @@ function occurrences(a, now, horizon) {
   return out;
 }
 const alarmId = (a, wake) => 'a:' + a.id + ':' + wake;
+/** How many minutes before the wake time an alarm begins: the earlier of its light and its sound. */
+const lead = a => Math.max(a.light ? a.lightLead || 0 : 0, a.sound !== 'none' ? a.soundLead || 0 : 0);
 function schedule(now = Date.now()) {
   const list = [];
   for (const a of S.alarms) {
@@ -150,7 +154,7 @@ function schedule(now = Date.now()) {
     for (const wake of occurrences(a, now, 60)) {
       const id = alarmId(a, wake);
       if (S.done.includes(id)) continue;
-      list.push({ id, at: Math.max(wake - a.ramp * MIN, now + 2000), label: a.label || 'Alarm ' + fmtHM(a.time) });
+      list.push({ id, at: Math.max(wake - lead(a) * MIN, now + 2000), label: a.label || 'Alarm ' + fmtHM(a.time) });
     }
   }
   for (const s of S.snoozes) if (s.at > now - MIN) list.push({ id: 's:' + s.alarm + ':' + s.at, at: s.at, label: 'Snoozed alarm' });
@@ -209,12 +213,13 @@ function show(v) {
   render();
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
-const VIEWS = ['alarm', 'timer', 'watch', 'fidget'];
+const VIEWS = ['alarm', 'sleep', 'timer', 'watch', 'fidget'];
 const fromHash = () => { const v = location.hash.slice(1); return VIEWS.includes(v) ? v : null; };
 addEventListener('hashchange', () => { const v = fromHash(); if (v) { if (!$('#sheet').hidden) closeSheet(); show(v); } });
 
 function render() {
   if (view === 'alarm') renderAlarms();
+  if (view === 'sleep') renderSleep();
   if (view === 'timer') renderTimer(true);
   if (view === 'watch') renderWatch(true);
   if (view === 'fidget') renderSpins();
@@ -222,9 +227,12 @@ function render() {
 
 // ------------------------------------------------------------------ alarm list and editor
 
+// Birds, waves, chimes and the tone are made here, from nothing (no files, they work offline).
 const SOUNDS = [
-  ['nrk', 'NRK radio'], ['tone', 'Soft tone'], ['media', 'Music app'], ['url', 'Stream URL'], ['none', 'Light only'],
+  ['nrk', 'NRK radio'], ['birds', 'Birds'], ['waves', 'Waves'], ['chimes', 'Chimes'], ['tone', 'Soft tone'],
+  ['file', 'Your song'], ['media', 'Music app'], ['url', 'Stream URL'], ['none', 'Light only'],
 ];
+const MADE = ['birds', 'waves', 'chimes', 'tone'];
 const CHANNELS = [
   ['p1', 'P1'], ['p2', 'P2'], ['p3', 'P3'], ['mp3', 'mP3'], ['p13', 'P13'], ['klassisk', 'Klassisk'],
   ['jazz', 'Jazz'], ['alltid_nyheter', 'Alltid Nyheter'], ['folkemusikk', 'Folkemusikk'],
@@ -258,11 +266,11 @@ function renderAlarms() {
   const box = $('#alarms');
   box.replaceChildren();
   if (!S.alarms.length) box.append(el('div', { class: 'empty' }, 'No alarms'));
-  const sorted = [...S.alarms].sort((x, y) => x.time.localeCompare(y.time));
+  const sorted = [...S.alarms].sort((x, y) => (y.sleep ? 1 : 0) - (x.sleep ? 1 : 0) || x.time.localeCompare(y.time));
   for (const a of sorted) {
-    const meta = [a.label, daysText(a.days)].filter(Boolean).join(' · ');
-    box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') },
-      el('button', { class: 'info', style: 'text-align:left', onclick: () => editAlarm(a) },
+    const meta = [a.sleep ? 'Sleep schedule' : a.label, daysText(a.days)].filter(Boolean).join(' · ');
+    box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') + (a.sleep ? ' sleep' : '') },
+      el('button', { class: 'info', style: 'text-align:left', onclick: () => a.sleep ? show('sleep') : editAlarm(a) },
         el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta)),
       el('button', { class: 'toggle' + (a.on ? ' on' : ''), onclick: () => {
         a.on = !a.on; sync(); renderAlarms(); if (a.on) toast(a);
@@ -305,7 +313,8 @@ $('#add-alarm').onclick = () => {
 
 function newAlarm(base) {
   return Object.assign({ id: Date.now().toString(36), time: S.settings.sleep.wake, days: [1, 2, 3, 4, 5], on: true, label: '',
-    ramp: 15, sound: netOk() ? 'nrk' : 'tone', channel: 'p1', url: '', light: true, volume: .5, snooze: 9 }, base || {}, { id: Date.now().toString(36), on: true });
+    lightLead: 20, soundLead: 10, sound: netOk() ? 'nrk' : 'birds', channel: 'p1', url: '', file: '', light: true, volume: .6, snooze: 9 },
+    base || {}, { id: Date.now().toString(36), on: true });
 }
 
 function sheet(build) {
@@ -315,7 +324,7 @@ function sheet(build) {
   s.hidden = false;
   inner.scrollTop = 0;
 }
-function closeSheet() { $('#sheet').hidden = true; stopPreview(); previewMode = null; applyTheme(); render(); }
+function closeSheet() { $('#sheet').hidden = true; stopPreview(); stopListening(); previewMode = null; applyTheme(); render(); }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
 function seg(options, value, onpick) {
@@ -366,65 +375,188 @@ const netButton = () => el('div', { class: 'warn' }, el('button', { onclick: () 
   'Radio needs network access. Allow it in Time’s settings →'));
 
 function wakeSummary(a) {
-  return [a.ramp ? a.ramp + ' min rise' : 'no rise', soundName(a), a.light ? 'light' : '', a.label].filter(Boolean).join(' · ');
+  const parts = [];
+  if (a.light) parts.push(a.lightLead ? 'light ' + a.lightLead + ' min before' : 'light');
+  if (a.sound !== 'none') parts.push(soundName(a) + (a.soundLead ? ' ' + a.soundLead + ' min before' : ''));
+  return parts.join(' · ');
 }
 
+// A slider with its label and value on one line above it.
+function slider(label, min, max, step, value, show, onchange) {
+  const out = el('span', { class: 'rv' }, show(value));
+  const r = el('input', { type: 'range', min, max, step, value });
+  r.oninput = () => { out.textContent = show(+r.value); onchange(+r.value); };
+  return el('label', { class: 'range' }, el('span', { class: 'rl' }, label, out), r);
+}
+const minsBefore = m => m ? m + ' min before' : 'at the wake-up time';
+
+// The wake-up at a glance: when the light starts, when the sound starts, both full at the wake time.
+function timeline(a) {
+  const max = Math.max(30, a.light ? a.lightLead : 0, a.sound !== 'none' ? a.soundLead : 0);
+  const [h, m] = hm(a.time), wake = new Date(); wake.setHours(h, m, 0, 0);
+  const at = mins => fmtTime(new Date(wake - mins * MIN));
+  const bar = (cls, mins, label) => el('div', { class: 'tl-row' }, el('span', { class: 'tl-name' }, label),
+    el('div', { class: 'tl-track' }, el('div', { class: 'tl-bar ' + cls, style: `left:${(1 - Math.max(mins, .6) / max) * 100}%` })),
+    el('span', { class: 'tl-at' }, mins ? at(mins) : '—'));
+  return el('div', { class: 'timeline' },
+    a.light ? bar('light', a.lightLead, 'Light') : '',
+    a.sound !== 'none' ? bar('sound', a.soundLead, soundName(a)) : '',
+    el('div', { class: 'tl-foot' }, el('span', {}, max + ' min before'), el('span', {}, 'wake up ' + fmtTime(wake))));
+}
+
+let listening = null;   // the sound being listened to in the editor
+function stopListening() { if (listening) { listening(); listening = null; } }
+
+// The editor: everything in view, no hidden menus. For the sleep schedule's alarm (sleep: true) the
+// time and days come from the Sleep tab and aren't shown here.
 function editAlarm(orig, base) {
   const a = orig ? structuredClone(orig) : newAlarm(base);
+  const sleep = !!a.sleep;
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
-    time.onchange = () => a.time = time.value || a.time;
+    time.onchange = () => { a.time = time.value || a.time; drawLine(); };
     const days = el('div', { class: 'days' });
     const drawDays = () => days.replaceChildren(...ORDER.map(d => el('button', { class: a.days.includes(d) ? 'on' : '', onclick: () => {
       a.days = a.days.includes(d) ? a.days.filter(x => x !== d) : [...a.days, d]; drawDays();
     } }, DAYS[d][0])));
     drawDays();
+    const label = el('input', { type: 'text', placeholder: 'Label (optional)', value: a.label, style: 'width:100%' });
+    label.oninput = () => a.label = label.value;
 
-    const more = fold('Wake-up', () => wakeSummary(a), body => {
-      const soundExtra = el('div');
-      const drawSound = () => {
-        soundExtra.replaceChildren();
-        if ((a.sound === 'nrk' || a.sound === 'url') && !netOk()) soundExtra.append(netButton());
-        if (a.sound === 'nrk') soundExtra.append(el('div', { class: 'gap' }), seg(CHANNELS, a.channel, k => a.channel = k));
-        if (a.sound === 'url') {
-          const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin-top:10px' });
-          u.oninput = () => a.url = u.value.trim();
-          soundExtra.append(u);
-        }
-        if (a.sound === 'media') soundExtra.append(el('p', { class: 'note' },
-          'Plays whatever app played music last, e.g. Spotify, and turns it up slowly.'));
-      };
-      drawSound();
-      const label = el('input', { type: 'text', placeholder: 'Label', value: a.label, style: 'width:100%' });
-      label.oninput = () => a.label = label.value;
-      body.append(
-        el('h3', {}, 'Starts early'),
-        seg([[0, 'Off'], [10, '10 min'], [15, '15'], [20, '20'], [30, '30']], a.ramp, k => a.ramp = k),
-        el('h3', {}, 'Sound'),
-        seg(SOUNDS, a.sound, k => { a.sound = k; drawSound(); }),
-        soundExtra,
-        el('h3', {}, 'Volume'),
-        seg(VOLUMES, nearest(a.volume), k => a.volume = k),
-        field('Sunrise light', toggleBtn(a.light, v => a.light = v)),
-        el('h3', {}, 'Snooze'),
-        seg([[0, 'Off'], [5, '5 min'], [10, '10']], a.snooze, k => a.snooze = k),
-        el('div', { class: 'gap' }),
-        label,
-        el('button', { class: 'link', onclick: () => preview(a) }, 'Try it (30 seconds)'),
-      );
-    });
+    const line = el('div');
+    const drawLine = () => line.replaceChildren(timeline(a));
+    drawLine();
+
+    // light
+    const lightBox = el('div');
+    const drawLight = () => lightBox.replaceChildren(
+      field('Sunrise light', toggleBtn(a.light, v => { a.light = v; drawLight(); drawLine(); }), 'The screen glows from deep red to warm white'),
+      a.light ? slider('Starts', 0, 60, 5, a.lightLead, minsBefore, v => { a.lightLead = v; drawLine(); }) : '');
+    drawLight();
+
+    // sound
+    const soundBox = el('div');
+    const listenBtn = el('button', { class: 'pill listen' });
+    const drawListen = () => { listenBtn.textContent = listening ? '■ Stop' : '▶ Listen'; listenBtn.hidden = ['none', 'media'].includes(a.sound); };
+    listenBtn.onclick = () => {
+      if (listening) stopListening();
+      else { const stop = startSound(a, () => 1); setLevel(a.volume); listening = stop; setTimeout(() => setLevel(a.volume), 300); }
+      drawListen();
+    };
+    const drawSound = () => {
+      const extra = [];
+      if ((a.sound === 'nrk' || a.sound === 'url') && !netOk()) extra.push(netButton());
+      if (a.sound === 'nrk') extra.push(el('div', { class: 'gap' }), seg(CHANNELS, a.channel, k => { a.channel = k; if (listening) { stopListening(); listenBtn.click(); } }));
+      if (a.sound === 'url') {
+        const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin-top:10px' });
+        u.oninput = () => a.url = u.value.trim();
+        extra.push(u);
+      }
+      if (a.sound === 'file') {
+        const pick = el('input', { type: 'file', accept: 'audio/*', hidden: true });
+        pick.onchange = async () => {
+          const f = pick.files[0];
+          if (!f) return;
+          await songs.put(a.id, f);
+          a.fileName = f.name;
+          drawSound();
+        };
+        extra.push(el('div', { class: 'song' }, el('span', {}, a.fileName || 'No song chosen yet'),
+          el('button', { class: 'pill', onclick: () => pick.click() }, a.fileName ? 'Change' : 'Choose…'), pick),
+          el('p', { class: 'note' }, 'Any music file on the phone. Time keeps its own copy, so it plays without internet.'));
+      }
+      if (a.sound === 'media') extra.push(el('p', { class: 'note' }, 'Plays whatever app played music last, e.g. Spotify, and turns it up slowly.'));
+      if (MADE.includes(a.sound)) extra.push(el('p', { class: 'note' }, 'Made by Time itself: works without internet.'));
+      soundBox.replaceChildren(
+        el('div', { class: 'sounds' }, ...SOUNDS.map(([k, name]) => el('button', { class: k === a.sound ? 'on' : '', onclick: () => {
+          stopListening(); a.sound = k; drawSound(); drawLine();
+        } }, name))),
+        ...extra,
+        a.sound === 'none' ? '' : slider('Starts', 0, 60, 5, a.soundLead, minsBefore, v => { a.soundLead = v; drawLine(); }),
+        a.sound === 'none' ? '' : slider('Volume at the wake-up time', 10, 100, 5, Math.round(a.volume * 100), v => v + '%',
+          v => { a.volume = v / 100; if (listening) setLevel(a.volume); }),
+        listenBtn);
+      drawListen();
+    };
+    drawSound();
 
     box.append(
-      time, days, more,
+      sleep ? el('h2', {}, 'Wake-up for the sleep schedule') : time,
+      sleep ? el('p', { class: 'note', style: 'margin-top:0' }, 'At ' + fmtHM(a.time) + ', ' + daysText(a.days).toLowerCase() + '. Change the time and days in the Sleep tab.') : days,
+      sleep ? '' : label,
+      el('h3', {}, 'How you wake up'),
+      line,
+      lightBox,
+      el('h3', {}, 'Sound'),
+      soundBox,
+      el('h3', {}, 'Snooze'),
+      slider('Snooze', 0, 20, 1, a.snooze, v => v ? v + ' min' : 'off', v => a.snooze = v),
+      el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } }, 'Try the whole wake-up (20 seconds)'),
       el('div', { class: 'btns' },
-        orig ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
+        orig && !sleep ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
         el('button', { class: 'pill main', onclick: () => {
+          stopListening();
           a.on = true;
           if (orig) Object.assign(orig, a); else S.alarms.push(a);
           sync(); closeSheet(); toast(a);
         } }, 'Save')),
     );
   });
+}
+
+// ------------------------------------------------------------------ sleep
+// The Sleep tab: bedtime and wake-up. It owns one alarm (sleep: true, its time and days from here),
+// the bedtime reminder, and "dark at night" (the theme follows the schedule).
+
+function sleepAlarm() {
+  let a = S.alarms.find(x => x.sleep);
+  if (!a) {
+    a = Object.assign(newAlarm(), { id: 'sleep', sleep: true, on: false, lightLead: 30, soundLead: 15 });
+    S.alarms.push(a);
+  }
+  const sl = S.settings.sleep;
+  a.time = sl.wake;
+  a.days = sl.days;
+  return a;
+}
+const minutesOf = s => { const [h, m] = hm(s); return h * 60 + m; };
+const sleepLength = (bed, wake) => ((minutesOf(wake) - minutesOf(bed)) % 1440 + 1440) % 1440 || 1440;
+const fmtLen = m => Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+
+function renderSleep() {
+  const sl = S.settings.sleep, a = sleepAlarm(), box = $('#sleep');
+  const now = new Date(), bedToday = new Date(now); bedToday.setHours(...hm(sl.bed), 0, 0);
+  let untilBed = bedToday - now; if (untilBed < -6 * HOUR) untilBed += DAY;
+  const n = a.on && upcoming(8).find(u => u.a === a);
+  $('#s-in').textContent = untilBed > 0 ? 'Bedtime ' + fmtIn(untilBed) : 'Bedtime';
+  $('#s-when').textContent = fmtLen(sleepLength(sl.bed, sl.wake)) + ' of sleep'
+    + (n && untilBed <= 0 ? ' · if you sleep now, ' + fmtLen(Math.round((n.wake - now) / MIN)) : '');
+
+  const change = () => { sleepAlarm(); sync(); applyTheme(); renderSleep(); };
+  const bed = el('input', { type: 'time', class: 'time-in', value: sl.bed, 'aria-label': 'Bedtime' });
+  const wake = el('input', { type: 'time', class: 'time-in', value: sl.wake, 'aria-label': 'Wake up' });
+  bed.onchange = () => { sl.bed = bed.value || sl.bed; change(); };
+  wake.onchange = () => { sl.wake = wake.value || sl.wake; change(); };
+  const days = el('div', { class: 'days' }, ...ORDER.map(d => el('button', { class: sl.days.includes(d) ? 'on' : '', onclick: () => {
+    sl.days = sl.days.includes(d) ? sl.days.filter(x => x !== d) : [...sl.days, d]; change();
+  } }, DAYS[d][0])));
+  box.replaceChildren(
+    el('div', { class: 'pair' },
+      el('label', {}, el('span', {}, 'Bedtime'), bed),
+      el('label', {}, el('span', {}, 'Wake up'), wake)),
+    el('div', { class: 'days-label' }, 'Wake-up days'), days,
+    field('Wake-up alarm', toggleBtn(a.on, v => { a.on = v; if (v && !sl.days.length) sl.days = [1, 2, 3, 4, 5]; change(); if (v) toast(a); }),
+      a.on ? wakeSummary(a) : 'Off: the schedule only sets bedtime'),
+    a.on ? el('button', { class: 'settings-row small', onclick: () => editAlarm(a) }, el('span', {}, 'Light and sound'), el('span', { class: 'fold-sum' }, 'change →')) : '',
+    field('Bedtime reminder', toggleBtn(sl.remind, v => {
+      sl.remind = v; change();
+      if (v && G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
+    }), sl.remind ? 'A quiet notification' : null),
+    sl.remind ? slider('Remind me', 0, 60, 5, sl.before, v => v ? v + ' min before bedtime' : 'at bedtime', v => { sl.before = v; sync(); }) : '',
+    field('Dark at night', toggleBtn(S.settings.theme === 'sleep', v => { S.settings.theme = v ? 'sleep' : 'system'; save(); applyTheme(); }),
+      'Time turns dark from bedtime to wake-up'),
+  );
+  renderAccess();
 }
 
 // ------------------------------------------------------------------ sound
@@ -455,7 +587,7 @@ function playStream(urls, level) {
   const next = () => {
     if (stopped) return;
     if (a) { a.removeAttribute('src'); a.load(); }
-    if (i >= urls.length) { audio = null; startTone(); setLevel(level()); return; }
+    if (i >= urls.length) { audio = null; startSynth('birds'); setLevel(level()); return; }   // no network: birds
     a = audio = new Audio();
     a.volume = clamp(level(), 0, 1);
     let ok = false;
@@ -469,34 +601,140 @@ function playStream(urls, level) {
   next();
   return () => { stopped = true; if (a) { a.pause(); a.removeAttribute('src'); a.load(); } audio = null; };
 }
-// A soft two-note chime, repeated, built from sine waves (no files, works offline).
-function startTone() {
-  stopTone();
+// Generated sounds. All of them play into one gain (toneGain) whose level the wake-up raises slowly.
+let synthTimers = [];
+function audioOut() {
   ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
   ctx.resume();
   toneGain = ctx.createGain();
   toneGain.gain.value = 0;
   toneGain.connect(ctx.destination);
-  const notes = [523.25, 659.25, 783.99, 659.25];
-  let n = 0;
-  const beat = () => {
-    const t = ctx.currentTime;
-    for (const [k, f] of [[0, notes[n % 4]], [.32, notes[(n + 2) % 4] * (n % 2 ? 1 : 1.5)]]) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0, t + k); g.gain.linearRampToValueAtTime(.5, t + k + .02);
-      g.gain.exponentialRampToValueAtTime(.001, t + k + 1.6);
-      o.connect(g); g.connect(toneGain); o.start(t + k); o.stop(t + k + 1.7);
-    }
-    n++;
-  };
-  beat();
-  toneTimer = setInterval(beat, 2200);
+  return toneGain;
 }
+const rnd = (a, b) => a + Math.random() * (b - a);
+const later = (fn, ms) => synthTimers.push(setTimeout(fn, ms));
+function every(fn, ms) { fn(); synthTimers.push(setInterval(fn, ms)); }
+function voice(out, type, f, at, peak, attack, decay, pan = 0) {
+  const o = ctx.createOscillator(), g = ctx.createGain(), sp = ctx.createStereoPanner();
+  o.type = type; o.frequency.value = f; sp.pan.value = pan;
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(peak, at + attack);
+  g.gain.exponentialRampToValueAtTime(.0001, at + attack + decay);
+  o.connect(g); g.connect(sp); sp.connect(out); o.start(at); o.stop(at + attack + decay + .05);
+  return o;
+}
+function startSynth(kind) {
+  stopTone();
+  const out = audioOut();
+  if (kind === 'tone') {   // a soft two-note chime, repeated
+    const notes = [523.25, 659.25, 783.99, 659.25];
+    let n = 0;
+    every(() => {
+      const t = ctx.currentTime;
+      voice(out, 'sine', notes[n % 4], t, .5, .02, 1.6);
+      voice(out, 'sine', notes[(n + 2) % 4] * (n % 2 ? 1 : 1.5), t + .32, .5, .02, 1.6);
+      n++;
+    }, 2200);
+  } else if (kind === 'chimes') {   // wind chimes: bell partials on a pentatonic scale, at random
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+    const bell = () => {
+      const t = ctx.currentTime, f = scale[Math.floor(Math.random() * scale.length)], pan = rnd(-.6, .6);
+      [[1, .35, 4.5], [2.76, .12, 2.2], [5.4, .06, 1.2], [8.93, .03, .7]].forEach(([k, g, d]) => voice(out, 'sine', f * k, t, g, .005, d, pan));
+      later(bell, rnd(350, 2200));
+    };
+    bell();
+  } else if (kind === 'waves') {   // surf: brown noise through a filter that opens and closes with each wave
+    const len = ctx.sampleRate * 4, buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      let last = 0;
+      for (let i = 0; i < len; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+    }
+    const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = buf; src.loop = true; lp.type = 'lowpass'; lp.frequency.value = 400; g.gain.value = .15;
+    src.connect(lp); lp.connect(g); g.connect(out); src.start();
+    const wave = () => {
+      const t = ctx.currentTime, rise = rnd(2.5, 4), fall = rnd(4, 6.5), top = rnd(.6, 1);
+      g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(top, t, rise / 3); g.gain.setTargetAtTime(.12, t + rise, fall / 3);
+      lp.frequency.cancelScheduledValues(t); lp.frequency.setTargetAtTime(rnd(1400, 2400), t, rise / 3); lp.frequency.setTargetAtTime(380, t + rise, fall / 3);
+      later(wave, (rise + fall) * 1000 * rnd(.85, 1.05));
+    };
+    wave();
+    synthTimers.push({ stop: () => { try { src.stop(); } catch (e) {} } });
+  } else if (kind === 'birds') {   // a few birds, each with its own song, some near and some further off
+    const birds = [
+      { f: 3600, song: 'chirps' }, { f: 4300, song: 'trill' }, { f: 2900, song: 'whistle' }, { f: 5000, song: 'chirps' },
+    ].map(b => ({ ...b, pan: rnd(-.8, .8), near: rnd(.4, 1) }));
+    const sing = b => {
+      const t = ctx.currentTime + .02, peak = .22 * b.near;
+      const sweep = (at, f0, f1, dur, g) => {
+        const o = ctx.createOscillator(), e = ctx.createGain(), sp = ctx.createStereoPanner();
+        o.type = 'sine'; sp.pan.value = b.pan;
+        o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+        e.gain.setValueAtTime(0, at); e.gain.linearRampToValueAtTime(g, at + dur * .2); e.gain.exponentialRampToValueAtTime(.0001, at + dur);
+        o.connect(e); e.connect(sp); sp.connect(out); o.start(at); o.stop(at + dur + .02);
+      };
+      if (b.song === 'chirps') {
+        const n = Math.floor(rnd(2, 6));
+        for (let i = 0; i < n; i++) sweep(t + i * rnd(.11, .16), b.f * rnd(.8, .9), b.f * rnd(1.15, 1.35), rnd(.06, .09), peak);
+      } else if (b.song === 'trill') {
+        const n = Math.floor(rnd(8, 16)), step = rnd(.045, .06);
+        for (let i = 0; i < n; i++) sweep(t + i * step, b.f * 1.1, b.f * .92, step * .9, peak * (.6 + .4 * Math.sin(i / n * Math.PI)));
+      } else {   // two clear notes, the second lower ("fee-bee")
+        sweep(t, b.f * 1.18, b.f * 1.15, .38, peak * .9);
+        sweep(t + .45, b.f, b.f * .97, .42, peak * .9);
+      }
+      later(() => sing(b), rnd(1200, 5500));
+    };
+    birds.forEach((b, i) => later(() => sing(b), i * 700 + rnd(0, 900)));
+  }
+}
+function startTone() { startSynth('tone'); }
 function stopTone() {
-  clearInterval(toneTimer); toneTimer = 0;
+  for (const t of synthTimers) { if (t && t.stop) t.stop(); else { clearTimeout(t); clearInterval(t); } }
+  synthTimers = [];
   if (toneGain) { try { toneGain.disconnect(); } catch (e) {} toneGain = null; }
 }
+
+// Your own song: an audio file from the phone, kept inside Time (IndexedDB), so it plays offline.
+const songs = {
+  db: null,
+  open() {
+    return this.db || (this.db = new Promise((ok, no) => {
+      const r = indexedDB.open('time-songs', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('songs');
+      r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+    }));
+  },
+  async put(id, file) {
+    const db = await this.open();
+    return new Promise((ok, no) => { const tx = db.transaction('songs', 'readwrite'); tx.objectStore('songs').put(file, id); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  },
+  async get(id) {
+    const db = await this.open();
+    return new Promise(ok => { const r = db.transaction('songs').objectStore('songs').get(id); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); });
+  },
+};
+
+/** Starts an alarm's sound (radio, generated, a song…); level() gives its loudness 0..1. Returns a stop function. */
+function startSound(a, level) {
+  const snd = a.sound;
+  let stop = () => {}, stopped = false;
+  if (MADE.includes(snd)) startSynth(snd);
+  else if (snd === 'nrk') nrkStreams(a.channel || 'p1').then(urls => { if (!stopped) stop = playStream(urls, level); });
+  else if (snd === 'url' && a.url) stop = playStream([a.url], level);
+  else if (snd === 'file') songs.get(a.id).then(f => {
+    if (stopped) return;
+    if (!f) { startSynth('birds'); return; }
+    const url = URL.createObjectURL(f);
+    const el = audio = new Audio(url);
+    el.loop = true; el.volume = clamp(level(), 0, 1);
+    el.play().catch(() => { audio = null; startSynth('birds'); });
+    stop = () => { el.pause(); URL.revokeObjectURL(url); if (audio === el) audio = null; };
+  });
+  else if (snd === 'url') startTone();
+  return () => { stopped = true; stop(); stopTone(); };
+}
+
 function setLevel(v) {
   v = clamp(v, 0, 1);
   if (audio) audio.volume = v;
@@ -525,18 +763,20 @@ function parseRing(info) {
   const [kind, x, y] = info.id.split(':');
   if (kind === 'a') {
     const a = S.alarms.find(q => q.id === x);
-    if (!a) return null;
-    return { id: info.id, kind, a, wake: +y, start: +y - a.ramp * MIN };
+    return a ? { id: info.id, kind, a, wake: +y } : null;
   }
-  if (kind === 's') {
+  if (kind === 's') {   // snoozed: straight back, a short fade-in
     const a = S.alarms.find(q => q.id === x);
-    return a ? { id: info.id, kind, a: { ...a, ramp: 0 }, wake: +y, start: +y - 30e3 } : null;
+    return a ? { id: info.id, kind, a: { ...a, lightLead: 0, soundLead: 0 }, wake: +y } : null;
   }
-  if (kind === 't') return { id: info.id, kind, a: { label: 'Timer', light: false, sound: 'tone', volume: S.settings.timerVolume, snooze: 0 }, wake: +x, start: +x - 1 };
+  if (kind === 't') return { id: info.id, kind, a: { label: 'Timer', light: false, sound: 'tone', volume: S.settings.timerVolume, snooze: 0, lightLead: 0, soundLead: 0 }, wake: +x };
   if (kind === 'p') return info.preview;
   return null;
 }
 
+// A wake-up has two parts with their own start: the light (a sunrise) and the sound. Each rises from
+// its start to full at the wake time (at least 30 seconds, e.g. for an alarm set a minute ahead).
+// Before the light starts, and with no light, the screen stays black.
 function ring(info) {
   if (R && R.id === info.id) return;
   if (S.done.includes(info.id)) { if (G) G.alarms.done(); return; }
@@ -545,67 +785,74 @@ function ring(info) {
   if (R) stopRing(false);
   R = r;
   if (!r.preview) closeSheet();
-  r.began = Date.now();
-  r.end = r.wake;
-  if (r.kind === 't') r.start = r.end = r.wake;
-  else if (r.end - Math.max(r.start, r.began) < 30e3) { r.start = r.began; r.end = r.began + 30e3; }   // at least a short fade-in
-  const ringEl = $('#ring');
-  ringEl.hidden = false;
-  $('#r-label').textContent = r.a.label || (r.kind === 't' ? 'Timer' : r.kind === 's' ? 'Snoozed alarm' : 'Alarm');
-  $('#r-snooze').hidden = !r.a.snooze;
+  const now = r.began = Date.now(), a = r.a;
+  // "Try it": the whole wake-up squeezed into the 20 seconds before r.wake
+  const scale = r.preview ? 20e3 / Math.max(1, lead(a) * MIN) : MIN;
+  const span = (minutes, on) => {
+    let start = r.wake - (on ? minutes || 0 : 0) * scale, end = r.wake;
+    if (on && end - Math.max(start, now) < 30e3 && r.kind !== 't') { start = Math.max(start, now); end = start + 30e3; }
+    return { start, end };
+  };
+  r.light = span(a.lightLead, a.light);
+  r.sound = span(a.soundLead, a.sound !== 'none');
+  if (r.kind === 't') r.sound = { start: now, end: now };
+  r.end = Math.max(r.light.end, r.sound.end, r.wake);
+  $('#ring').hidden = false;
+  $('#r-label').textContent = a.label || (r.kind === 't' ? 'Timer' : r.kind === 's' ? 'Snoozed alarm' : 'Alarm');
+  $('#r-snooze').hidden = !a.snooze;
   if (G) {
     r.volBefore = G.media.volume();
     if (!r.preview) { G.screen.keepOn(true); G.screen.fullscreen(true); }
   }
   // Loudness 0..1 of the chosen volume: slow at first (most of the rise comes late).
-  const level = () => Math.pow(progress(), 1.6);
-  r.level = level;
-  const snd = r.a.sound;
-  if (snd === 'tone') startTone();
-  else if (snd === 'nrk') nrkStreams(r.a.channel || 'p1').then(urls => { if (R === r) r.stop = playStream(urls, level); });
-  else if (snd === 'url' && r.a.url) r.stop = playStream([r.a.url], level);
-  else if (snd === 'url') startTone();
-  else if (snd === 'media' && G) { G.media.setVolume(.05); G.media.key('play'); r.media = true; }
+  r.level = () => Math.pow(along(r.sound), 1.6);
   r.timer = setInterval(stepRing, 250);
   stepRing();
 }
-function progress() {
-  const r = R, now = Date.now();
-  if (!r) return 0;
-  return r.end <= r.start ? 1 : clamp((now - r.start) / (r.end - r.start), 0, 1);
-}
+const along = span => { const now = Date.now(); return span.end <= span.start ? (now >= span.start ? 1 : 0) : clamp((now - span.start) / (span.end - span.start), 0, 1); };
+function progress() { return R ? along(R.light) : 0; }
 function stepRing() {
   const r = R;
   if (!r) return;
-  const p = progress(), now = Date.now();
+  const now = Date.now(), a = r.a;
   $('#r-time').textContent = fmtTime(new Date());
   const ringEl = $('#ring');
-  if (r.a.light) {
+  if (a.light && now >= r.light.start) {
+    const p = along(r.light);
     ringEl.style.background = sunrise(p);
     ringEl.style.color = p > .45 ? 'rgba(60,30,10,.55)' : 'rgba(255,190,140,.45)';
     if (G && !r.preview) G.screen.brightness(Math.max(.01, Math.pow(p, 1.5)));
-  } else {
+  } else if (r.kind === 't' || (!a.light && now >= r.wake)) {   // a timer, or past the wake time without a light: the app's colours
     ringEl.style.background = 'var(--bg)';
     ringEl.style.color = 'var(--fg)';
+  } else {   // night: black, the time faint
+    ringEl.style.background = '#000';
+    ringEl.style.color = 'rgba(255,255,255,.28)';
+    if (G && !r.preview) G.screen.brightness(.01);
   }
-  if (r.kind !== 't' && now < r.wake) $('#r-label').textContent = (r.a.label || 'Wake up') + ' · ' + fmtTime(new Date(r.wake));
-  else if (r.kind !== 't') $('#r-label').textContent = r.a.label || 'Good morning';
+  if (r.kind !== 't' && now < r.wake) $('#r-label').textContent = (a.label || 'Wake up') + ' · ' + fmtTime(new Date(r.wake));
+  else if (r.kind !== 't') $('#r-label').textContent = a.label || 'Good morning';
+  // The sound starts at its own time (a few seconds early, so a stream can buffer).
+  if (!r.stop && a.sound !== 'none' && now >= r.sound.start - 4000) {
+    if (a.sound === 'media' && G) { G.media.setVolume(.05); G.media.key('play'); r.media = true; r.stop = () => {}; }
+    else r.stop = startSound(a, r.level);
+  }
   const v = r.level();
   if (r.media) {   // another app plays: only the phone's media volume can be turned up
-    const want = Math.max(.05, r.a.volume * v);
+    const want = Math.max(.05, a.volume * v);
     if (Math.abs((r.lastVol || 0) - want) > .02) { G.media.setVolume(want); r.lastVol = want; }
-  } else {
+  } else if (r.stop) {
     // The phone's media volume carries the chosen loudness in coarse steps; the page's own volume
     // makes the very start fine-grained.
     setLevel(Math.sqrt(v));
     if (G && !r.preview) {
-      const want = Math.max(.07, r.a.volume * Math.min(1, p * 1.5));
+      const want = Math.max(.07, a.volume * Math.min(1, along(r.sound) * 1.5));
       if (Math.abs((r.lastVol || 0) - want) > .03) { G.media.setVolume(want); r.lastVol = want; }
     }
   }
   if (r.kind === 't' && G && (now - r.began) % 2000 < 250) G.device.vibrate(400);
-  if (r.kind !== 't' && now > r.wake && r.a.sound === 'none' && G && !r.preview && (now - r.wake) % 4000 < 250) G.device.vibrate(300);
-  const limit = r.preview ? r.wake + 15e3 : r.wake + (r.kind === 't' ? 10 : 45) * MIN;
+  if (r.kind !== 't' && now > r.wake && a.sound === 'none' && G && !r.preview && (now - r.wake) % 4000 < 250) G.device.vibrate(300);
+  const limit = r.preview ? r.end + 15e3 : r.end + (r.kind === 't' ? 10 : 45) * MIN;
   if (now > limit) stop(false);
 }
 function stopRing(restore = true) {
@@ -646,7 +893,7 @@ $('#r-snooze').onclick = () => stop(true);
 // "Try": the whole wake-up squeezed into 20 seconds.
 function preview(a) {
   const now = Date.now();
-  ring({ id: 'p:' + now, preview: { id: 'p:' + now, kind: 'p', preview: true, a: { ...a, label: 'Preview' }, wake: now + 20e3, start: now } });
+  ring({ id: 'p:' + now, preview: { id: 'p:' + now, kind: 'p', preview: true, a: { ...a, label: 'Preview' }, wake: now + 20e3 } });
 }
 function stopPreview() { if (R && R.preview) stopRing(); }
 
@@ -867,33 +1114,17 @@ function openWidget() {
   sheet(inner => { inner.append(el('h2', {}, 'Home-screen clock'), preview, box); draw(); });
 }
 function openSettings() {
-  const s = S.settings, sl = s.sleep;
+  const s = S.settings;
   const themeName = { system: 'System', light: 'Light', dark: 'Dark', sleep: 'By sleep schedule' };
   sheet(box => {
     box.append(
       fold('Theme', () => themeName[s.theme] + ' · ' + (isDark() ? 'dark' : 'light') + ' now', (body, refresh) => body.append(
         seg(Object.entries(themeName), s.theme, k => { s.theme = k; previewMode = null; save(); applyTheme(); refresh(); }),
-        el('p', { class: 'note' }, 'By sleep schedule: dark from bedtime to wake-up (set under Sleep).'))),
+        el('p', { class: 'note' }, 'By sleep schedule: dark from bedtime to wake-up (set in the Sleep tab).'))),
       fold('Colours', () => '', body => { body.replaceChildren(colourEditor()); }, false, () => { previewMode = null; applyTheme(); }),
-      fold('Sleep', () => fmtHM(sl.bed) + ' – ' + fmtHM(sl.wake) + (sl.remind ? ' · reminder' : ''), body => {
-        const bed = el('input', { type: 'time', value: sl.bed }), wake = el('input', { type: 'time', value: sl.wake });
-        bed.onchange = () => { sl.bed = bed.value || sl.bed; sync(); applyTheme(); };
-        wake.onchange = () => { sl.wake = wake.value || sl.wake; sync(); applyTheme(); };
-        const remindBox = el('div');
-        const drawRemind = () => remindBox.replaceChildren(...(sl.remind ? [el('div', { class: 'gap' }),
-          seg([[0, 'At bedtime'], [15, '15 min before'], [30, '30'], [60, '60']], sl.before, k => { sl.before = k; sync(); })] : []));
-        drawRemind();
-        body.append(field('Bedtime', bed), field('Wake up', wake),
-          field('Bedtime reminder', toggleBtn(sl.remind, v => {
-            sl.remind = v; sync(); drawRemind();
-            if (v && G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
-          })),
-          remindBox);
-      }),
       fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
-        el('h3', {}, 'Timer volume'),
-        seg(VOLUMES, nearest(s.timerVolume), k => { s.timerVolume = k; save(); }))),
+        slider('Timer volume', 10, 100, 5, Math.round(s.timerVolume * 100), v => v + '%', v => { s.timerVolume = v / 100; save(); }))),
       el('button', { class: 'settings-row', onclick: openWidget }, el('span', {}, 'Home-screen clock'),
         el('span', { class: 'fold-sum' }, 'look and lines →')),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
@@ -935,6 +1166,7 @@ function frame() {
     lastMinute = now.getMinutes();
     applyTheme(); sync(); refreshSchedule();
     if (view === 'alarm') renderAlarms();
+    if (view === 'sleep') renderSleep();
   }
   if (view === 'timer') renderTimer(false);
   if (view === 'watch' && S.watch.start) renderWatch(false);

@@ -1,8 +1,8 @@
 id: io.github.gerhardme.time
 name: Time
-summary: A quiet clock. Gradual wake-up alarms with NRK radio and a sunrise light.
+summary: A quiet clock. Gentle wake-ups with a sunrise light, birds, radio or your own song.
 description: |
-  A quiet clock app that can replace the phone's own: alarms, timer and stopwatch, and a
+  A quiet clock app that can replace the phone's own: alarms, a sleep schedule, timer and stopwatch, and a
   home-screen clock (with the next alarm, a drop shadow and your colours) that opens the alarms.
   Hold the next alarm for a small fidget spinner.
   Wake-up alarms can start gently before the wake time: a warm full-screen light rises like

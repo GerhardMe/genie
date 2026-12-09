@@ -138,11 +138,51 @@ nav button.on { color: var(--fg); font-weight: 600; }
             linear-gradient(160deg, #c48b5e, #3e5f80 60%, #1d2b3a); }
 .wp.light { background: linear-gradient(160deg, #f4efe7, #dfe6ea); }
 .wp.dark { background: linear-gradient(160deg, #1d2127, #0c0e11); }
-.wp .t { font-size: 92px; font-weight: 300; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.wp .d { font-size: 11.5px; font-style: italic; margin-top: 10px; }
-.wp .n { font-size: 9.7px; font-style: italic; margin-top: 4px; opacity: .78; }
+.wp .t { font-size: 80px; font-weight: 300; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.wp .d { font-size: 17.5px; font-style: italic; margin-top: 30px; }
+.wp .n { font-size: 13px; font-style: italic; margin-top: 4px; opacity: .78; }
 .wp-bg { display: flex; justify-content: flex-end; gap: 6px; margin: -2px 0 6px; }
 .wp-bg button { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line); }
 .wp-bg button.on { outline: 2px solid var(--fg); outline-offset: 2px; }
 .settings-row { width: 100%; min-height: 58px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
                 font-size: 21px; text-align: left; padding: 14px 0 10px; border-bottom: 1px solid var(--line); }
+
+/* sliders: a hairline track and a round thumb, in the two colours */
+.range { display: block; padding: 12px 0 6px; }
+.range .rl { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; margin-bottom: 4px; }
+.range .rv { color: var(--soft); font-style: italic; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 36px; padding: 0; background: transparent; min-height: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 2px; background: var(--line); border-radius: 1px; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -12px; border-radius: 50%;
+  background: var(--bg); border: 1.5px solid var(--fg); box-shadow: 0 1px 4px color-mix(in srgb, var(--fg) 25%, transparent); }
+input[type=range]:active::-webkit-slider-thumb { background: var(--fg); }
+
+/* the alarm editor */
+.sounds { display: flex; flex-wrap: wrap; gap: 6px; }
+.sounds button { min-height: 42px; padding: 0 14px; border-radius: 21px; border: 1px solid var(--line); font-size: 15px; }
+.sounds button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.pill.listen { min-width: 0; min-height: 44px; margin-top: 8px; font-size: 15px; }
+.pill.try { width: 100%; margin-top: 22px; font-size: 16px; }
+.song { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.song span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
+.song .pill { min-width: 0; min-height: 44px; font-size: 15px; }
+.timeline { margin: 4px 0 6px; padding: 12px 14px 10px; background: var(--fill); border-radius: 3px; }
+.tl-row { display: grid; grid-template-columns: 78px 1fr 52px; align-items: center; gap: 8px; min-height: 30px; font-size: 14px; }
+.tl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-at { text-align: right; font-variant-numeric: tabular-nums; color: var(--soft); }
+.tl-track { position: relative; height: 14px; }
+.tl-bar { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 2px; }
+.tl-bar.light { background: linear-gradient(90deg, #3a0d05, #b5441b 40%, #ffb46b 80%, #fff1dc); }
+.tl-bar.sound { background: var(--fg); clip-path: polygon(0 100%, 100% 0, 100% 100%); }
+.tl-foot { display: flex; justify-content: space-between; font-size: 12px; font-style: italic; color: var(--soft); margin-top: 4px; padding-left: 86px; }
+
+/* sleep */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 0 6px; }
+.pair label { display: flex; flex-direction: column; align-items: center; }
+.pair span { font-size: 15px; font-style: italic; color: var(--soft); }
+.pair .time-in { font-size: 44px; padding: 6px 0; }
+.days-label { font-size: 15px; font-style: italic; color: var(--soft); margin-top: 14px; }
+#sleep .field { border-bottom: 1px solid var(--line); }
+#sleep .range { border-bottom: 1px solid var(--line); }
+.settings-row.small { font-size: 17px; min-height: 52px; }
+.alarm.sleep .meta { font-style: italic; }

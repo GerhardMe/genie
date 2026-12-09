@@ -18,6 +18,11 @@
     <button class="add" id="add-alarm" aria-label="Add alarm">+</button>
   </section>
 
+  <section id="v-sleep" class="view">
+    <div class="head"><div class="h-in" id="s-in"></div><div class="h-when" id="s-when"></div></div>
+    <div id="sleep"></div>
+  </section>
+
   <section id="v-timer" class="view">
     <div class="face">
       <div class="big mid" id="t-show">00:00</div>
@@ -48,6 +53,7 @@
 
 <nav id="tabs">
   <button data-v="alarm">alarm</button>
+  <button data-v="sleep">sleep</button>
   <button data-v="timer">timer</button>
   <button data-v="watch">stopwatch</button>
 </nav>

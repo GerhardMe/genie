@@ -237,9 +237,9 @@ public class ClockWidget extends AppWidgetProvider {
         String date = DateFormat.format(datePattern, now).toString();
         String next = nextLine(cfg.optJSONArray("next"), System.currentTimeMillis());
 
-        // Time's clock screen: Newsreader Light digits (tabular), the date in italics 1/8 of their
-        // size with a gap of about 1/9 above it (21px under 168px digits, 18px apart), the next alarm
-        // under it, a little smaller and softer.
+        // Time's clock screen as it looked on a phone: Newsreader Light digits (tabular), the date in
+        // italics about a fifth of their size, well below them (21px, 50px under 111px digits), the next
+        // alarm under it, a little smaller and softer.
         Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         tp.setTypeface(font(ctx, "widget_font"));
         tp.setFontFeatureSettings("tnum");
@@ -257,8 +257,8 @@ public class ClockWidget extends AppWidgetProvider {
         longest.set(2026, Calendar.SEPTEMBER, 30);                        // a long weekday and month
         java.util.List<Line> lines = new java.util.ArrayList<>();
         if (cfg.optBoolean("date", true))
-            lines.add(new Line(date, DateFormat.format(datePattern, longest).toString(), 0.125f, 255, 0.11f));
-        if (next != null) lines.add(new Line(next, next, 0.105f, 200, 0.045f));
+            lines.add(new Line(date, DateFormat.format(datePattern, longest).toString(), 0.19f, 255, 0.42f));
+        if (next != null) lines.add(new Line(next, next, 0.14f, 200, 0.07f));
         for (Line l : lines) {
             l.paint.setTypeface(font(ctx, italic ? "widget_date_font" : "widget_font"));
             if (!italic) l.paint.setTextSkewX(-0.25f);
