@@ -25,9 +25,9 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 const DEFAULTS = {
   settings: {
-    theme: 'light',             // light: Day · dark: Night · sleep: Night from bedtime to wake-up
+    theme: 'light',             // light: your theme always · sleep: the Night theme from bedtime to wake-up (Sleep tab)
     light: { bg: '#ffffff', fg: '#5c5c5c' },   // Day
-    dark: { bg: '#000000', fg: '#7a7a7a' },    // Night: black and grey
+    dark: { bg: '#000000', fg: '#8e8e8e' },    // Night: black and a soft grey
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
@@ -57,8 +57,9 @@ function save() { localStorage.setItem('time.v1', JSON.stringify(S)); pushWidget
 // One "starts early" for both became separate leads for the light and the sound.
 // Day is the theme, always; Night only by choice or at night (no longer the phone's dark mode).
 if (S.settings.theme === 'system') S.settings.theme = 'light';
+if (S.settings.theme === 'dark') S.settings.theme = 'sleep';   // Night is only ever the night's, set in Sleep
 // Night was a dimmed grey day; it is black and grey now (unless its colours were chosen by hand).
-if (['#9a9a9a#000000', '#6e6e6e#000000'].includes(S.settings.dark.bg + S.settings.dark.fg)) S.settings.dark = { bg: '#000000', fg: '#7a7a7a' };
+if (['#9a9a9a#000000', '#6e6e6e#000000', '#000000#7a7a7a'].includes(S.settings.dark.bg + S.settings.dark.fg)) S.settings.dark = { bg: '#000000', fg: '#8e8e8e' };
 // The Sleep tab owned an alarm; now any alarm may follow the schedule's wake-up (peg).
 for (const a of S.alarms) if (a.sleep) {
   delete a.sleep;
@@ -122,7 +123,7 @@ function fmtIn(ms) {
 
 const PRESETS = {
   light: [['#ffffff', '#5c5c5c'], ['#f4f1ea', '#5e5446'], ['#eef1ee', '#465448'], ['#eef1f5', '#46526a'], ['#fbefe9', '#7a4a38'], ['#ffffff', '#111111']],
-  dark: [['#000000', '#7a7a7a'], ['#000000', '#a8a8a8'], ['#121212', '#8a8a8a'], ['#000000', '#a0583a'], ['#1b2230', '#9fadc6'], ['#000000', '#d0d0d0']],
+  dark: [['#000000', '#8e8e8e'], ['#000000', '#6e6e6e'], ['#000000', '#b0b0b0'], ['#000000', '#a0583a'], ['#0d1118', '#8f9cb3'], ['#000000', '#d0d0d0']],
 };
 function inSleep(now = new Date()) {
   const [bh, bm] = hm(S.settings.sleep.bed), [wh, wm] = hm(S.settings.sleep.wake);
@@ -653,8 +654,10 @@ function renderSleep() {
       if (v && G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
     }), sl.remind ? 'A quiet notification' : null),
     sl.remind ? slider('Remind me', 0, 60, 5, sl.before, v => v ? v + ' min before bedtime' : 'at bedtime', v => { sl.before = v; sync(); }) : '',
-    field('Night theme at night', toggleBtn(S.settings.theme === 'sleep', v => { S.settings.theme = v ? 'sleep' : 'light'; save(); applyTheme(); }),
-      'Black and grey from bedtime to wake-up'),
+    field('Night theme at night', toggleBtn(S.settings.theme === 'sleep', v => { S.settings.theme = v ? 'sleep' : 'light'; save(); applyTheme(); renderSleep(); }),
+      'From bedtime to wake-up, Time and the home-screen clock turn to the night colours'),
+    S.settings.theme === 'sleep' ? fold('Night colours', () => '', body => { body.replaceChildren(colourEditor('dark')); }, false,
+      () => { previewMode = null; applyTheme(); }) : '',
   );
   renderAccess();
 }
@@ -1139,9 +1142,9 @@ const GRID = (() => {
     rows.push(hues.map(h => hsl(h, sat, l)));
   return rows.flat();
 })();
-function colourEditor() {
+function colourEditor(mode) {
   const st = S.settings;
-  let mode = isDark() ? 'dark' : 'light', part = 'bg';
+  let part = 'bg';
   previewMode = mode; applyTheme();
   const wrap = el('div');
   const draw = () => {
@@ -1150,8 +1153,6 @@ function colourEditor() {
     hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) set(v[0] === '#' ? v : '#' + v); else hex.value = c[part]; };
     const set = v => { c[part] = v.toLowerCase(); save(); applyTheme(); draw(); };
     wrap.replaceChildren(
-      seg([['light', 'Day'], ['dark', 'Night']], mode, k => { mode = k; previewMode = k; applyTheme(); draw(); }),
-      el('div', { class: 'gap' }),
       seg([['bg', 'Background'], ['fg', 'Text']], part, k => { part = k; draw(); }),
       el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
         class: g === c[part] ? 'on' : '', style: 'background:' + g, 'aria-label': g, onclick: () => set(g),
@@ -1216,13 +1217,9 @@ function openWidget() {
 }
 function openSettings() {
   const s = S.settings;
-  const themeName = { light: 'Day', dark: 'Night', sleep: 'Night while sleeping' };
   sheet(box => {
     box.append(
-      fold('Theme', () => (themeName[s.theme] || 'Day') + (s.theme === 'sleep' ? ' · ' + (isDark() ? 'night' : 'day') + ' now' : ''), (body, refresh) => body.append(
-        seg(Object.entries(themeName), s.theme, k => { s.theme = k; previewMode = null; save(); applyTheme(); refresh(); }),
-        el('p', { class: 'note' }, 'Day is Time’s look. Night is black and grey; “while sleeping” uses it from bedtime to wake-up (Sleep tab). Colours: under Colours.'))),
-      fold('Colours', () => '', body => { body.replaceChildren(colourEditor()); }, false, () => { previewMode = null; applyTheme(); }),
+      fold('Colours', () => '', body => { body.replaceChildren(colourEditor('light')); }, false, () => { previewMode = null; applyTheme(); }),
       fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
         slider('Timer volume', 10, 100, 5, Math.round(s.timerVolume * 100), v => v + '%', v => { s.timerVolume = v / 100; save(); }))),

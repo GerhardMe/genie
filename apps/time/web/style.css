@@ -10,6 +10,13 @@
   color-scheme: light;
 }
 :root.dark { color-scheme: dark; }
+/* At night the text is a dim grey on black: the mixed tones need more of it to stay visible. */
+:root.dark {
+  --soft: color-mix(in srgb, var(--fg) 82%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 40%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 17%, var(--bg));
+}
+:root.dark .alarm.off .t, :root.dark .alarm.off .meta { opacity: .6; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
 body {
