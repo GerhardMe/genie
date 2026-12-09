@@ -1193,13 +1193,11 @@ function renderTimer(full) {
   if (!full) return;
   $('#t-setup').hidden = !idle;
   if (idle) {
-    const sec = Math.round(T.dur / 1000);
-    const parts = [Math.min(9, Math.floor(sec / 86400)), Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, sec % 60];
-    const set = (i, v) => { parts[i] = v; T.dur = (((parts[0] * 24 + parts[1]) * 60 + parts[2]) * 60 + parts[3]) * 1000; save(); };
+    const sec = Math.round(T.dur / 1000), parts = [Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, sec % 60];
+    const set = (i, v) => { parts[i] = v; T.dur = (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000; save(); };
     const col = (n, i, unit) => el('div', { class: 'wh-col' }, wheel(n, parts[i], unit, v => set(i, v)), el('div', { class: 'wh-unit' }, unit));
     $('#t-pad').replaceChildren(el('div', { class: 'wheels' },
-      col(10, 0, 'days'), el('div', { class: 'wh-colon' }, ''), col(24, 1, 'hours'), el('div', { class: 'wh-colon' }, ':'),
-      col(60, 2, 'minutes'), el('div', { class: 'wh-colon' }, ':'), col(60, 3, 'seconds')));
+      col(24, 0, 'hours'), el('div', { class: 'wh-colon' }, ':'), col(60, 1, 'minutes'), el('div', { class: 'wh-colon' }, ':'), col(60, 2, 'seconds')));
   }
   const ctl = $('#t-ctl');
   ctl.replaceChildren();
