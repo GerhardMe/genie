@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.os.BatteryManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -259,6 +262,55 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Screen brightness for this window only, 0..1; a negative value returns to the system setting. */
+        @JavascriptInterface
+        public void setBrightness(float level) {
+            runOnUiThread(() -> {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = level < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.min(1f, level);
+                getWindow().setAttributes(lp);
+            });
+        }
+
+        /** Battery charge in percent (0-100), or -1 if unknown. */
+        @JavascriptInterface
+        public int battery() {
+            BatteryManager bm = getSystemService(BatteryManager.class);
+            int v = bm == null ? -1 : bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            return v < 0 || v > 100 ? -1 : v;
+        }
+
+        @JavascriptInterface
+        public boolean charging() {
+            BatteryManager bm = getSystemService(BatteryManager.class);
+            return bm != null && bm.isCharging();
+        }
+
+        /** The flashlight: 0 = none, 1 = on/off only, n > 1 = dimmable in n steps (Android 13+). */
+        @JavascriptInterface
+        public int torchLevels() {
+            return torchCamera() == null ? 0 : torchMax;
+        }
+
+        /** Sets the flashlight: 0 is off, 1..torchLevels() is on at that strength. False if it failed. */
+        @JavascriptInterface
+        public boolean torch(int level) {
+            String id = torchCamera();
+            if (id == null) return false;
+            try {
+                CameraManager cm = getSystemService(CameraManager.class);
+                if (level > 0 && torchMax > 1 && Build.VERSION.SDK_INT >= 33) {
+                    cm.turnOnTorchWithStrengthLevel(id, Math.min(level, torchMax));
+                } else {
+                    cm.setTorchMode(id, level > 0);
+                }
+                torchOn = level > 0;
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
         /** Newest version the store knows of, or -1 if the store isn't installed or hasn't synced. */
         @JavascriptInterface
         public long latestVersionCode() {
@@ -373,6 +425,48 @@ public class MainActivity extends Activity {
                 throw new IllegalStateException(e);
             }
         }
+    }
+
+    // ------------------------------------------------------------ flashlight
+
+    private String torchId;
+    private int torchMax = 1;
+    private boolean torchSearched, torchOn;
+
+    /** The back camera with a flash, found once. No permission is needed to switch its torch. */
+    private synchronized String torchCamera() {
+        if (torchSearched) return torchId;
+        torchSearched = true;
+        try {
+            CameraManager cm = getSystemService(CameraManager.class);
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics c = cm.getCameraCharacteristics(id);
+                if (!Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) continue;
+                Integer facing = c.get(CameraCharacteristics.LENS_FACING);
+                if (torchId != null && (facing == null || facing != CameraCharacteristics.LENS_FACING_BACK)) continue;
+                torchId = id;
+                torchMax = 1;
+                if (Build.VERSION.SDK_INT >= 33) {
+                    Integer max = c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+                    if (max != null && max > 1) torchMax = max;
+                }
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) break;
+            }
+        } catch (Exception e) {
+            torchId = null;
+        }
+        return torchId;
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (torchOn && torchId != null) {
+            try {
+                getSystemService(CameraManager.class).setTorchMode(torchId, false);
+            } catch (Exception ignored) {
+            }
+        }
+        super.onDestroy();
     }
 
     @Override
