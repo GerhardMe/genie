@@ -804,7 +804,7 @@ function renderSleep() {
       if (v && G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
     }), 'A quiet notification at bedtime'),
     field('Night theme at night', toggleBtn(S.settings.theme === 'sleep', v => { S.settings.theme = v ? 'sleep' : 'light'; previewMode = null; save(); applyTheme(); renderSleep(); }),
-      'From bedtime to wake-up, Time and its widget turn to the night colours (Settings → Colours)'),
+      'From bedtime to wake-up'),
   );
   renderAccess();
 }

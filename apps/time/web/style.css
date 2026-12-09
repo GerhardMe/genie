@@ -70,7 +70,8 @@ nav button.on { color: var(--fg); font-weight: 600; }
                    background: var(--fg); transform: scale(0); transition: transform .25s cubic-bezier(.3, .7, .3, 1); }
 .switch.on i::after { transform: scale(1); }   /* on: a small solid dot in the ring */
 .empty { text-align: center; color: var(--soft); margin-top: 30vh; }
-.add { position: sticky; bottom: 36px; margin-bottom: 36px; align-self: center; margin-top: auto; width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid var(--fg); font-size: 34px; font-weight: 400; line-height: 1; flex: none; background: var(--bg); }
+.add { position: sticky; bottom: 36px; margin-bottom: 36px; align-self: center; margin-top: auto; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line); font-size: 34px; font-weight: 400; line-height: 1; flex: none; background: var(--bg); }
+.add { color: var(--soft); opacity: .8; }   /* softer: there, but not the first thing you see */
 .warn { margin: 14px 0; display: flex; flex-direction: column; gap: 8px; }
 .warn:empty { display: none; }
 .warn button { text-align: left; padding: 12px 14px; border-radius: 3px; background: var(--fill); font-size: 15px; }
