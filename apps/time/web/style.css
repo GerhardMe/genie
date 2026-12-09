@@ -160,9 +160,9 @@ nav button.on { color: var(--fg); font-weight: 600; }
             linear-gradient(160deg, #c48b5e, #3e5f80 60%, #1d2b3a); }
 .wp.light { background: linear-gradient(160deg, #f4efe7, #dfe6ea); }
 .wp.dark { background: linear-gradient(160deg, #1d2127, #0c0e11); }
-.wp .t { font-size: 80px; font-weight: 300; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.wp .d { font-size: 17.5px; font-style: italic; margin-top: 30px; }
-.wp .n { font-size: 13px; font-style: italic; margin-top: 4px; opacity: .78; }
+.wp .t { font-size: calc(80px * var(--wsize, 1)); font-weight: 300; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.wp .d { font-size: calc(17.5px * var(--wsize, 1)); font-style: italic; margin-top: calc(30px * var(--wsize, 1)); }
+.wp .n { font-size: calc(13px * var(--wsize, 1)); font-style: italic; margin-top: calc(4px * var(--wsize, 1)); opacity: .78; }
 .wp-bg { display: flex; justify-content: flex-end; gap: 6px; margin: -2px 0 6px; }
 .wp-bg button { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line); }
 .wp-bg button.on { outline: 2px solid var(--fg); outline-offset: 2px; }
@@ -260,7 +260,8 @@ input[type=time]::-webkit-calendar-picker-indicator { display: none; }
 .dial .rim { fill: none; stroke: var(--line); stroke-width: 1; }
 .dial .mark { fill: var(--soft); }
 .dial .mark-star { fill: var(--fg); }
-.dial .hand .blade { fill: var(--fg); stroke: var(--bg); stroke-width: .6; stroke-linejoin: round; }
+.dial .hand line { stroke: var(--fg); stroke-width: 1.3; stroke-linecap: round; }
+.dial .hand .tip-blade { fill: var(--fg); }
 .dial .hand .hit { fill: transparent; cursor: grab; }
 .dial .hand .tip { fill: var(--fg); }
 .dial .hand .ray { stroke: var(--fg); stroke-width: 1.4; stroke-linecap: round; }

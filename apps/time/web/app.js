@@ -31,7 +31,7 @@ const DEFAULTS = {
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
-    widget: { pair: null, date: true, next: true, shadow: .5, align: 'center' },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
+    widget: { pair: null, date: true, next: true, shadow: .5, align: 'center', size: 1 },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -82,7 +82,7 @@ function pushWidget() {
   const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
     schedule: { dark: s.sleep.bed, light: s.sleep.wake }, h24: s.h24,
     // the text in the pair's light colour (bg), the shadow in its dark one (fg); the Day theme's unless it has its own
-    date: w.date, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
+    date: w.date, size: w.size, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
     // the widget shows the first of these still to come (it redraws itself each minute)
     next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
   const json = JSON.stringify(cfg);
@@ -733,11 +733,13 @@ function sleepDial(bed, wake, onmove, ondone) {
     }
     // the two hands: bedtime ends in a crescent, wake-up in a sun, just past the rim
     const hand = (m, cls) => {
-      const [tx, ty] = pos(m, R + 24), g = mk('g', { class: 'hand ' + cls });
-      // a slender blade: from a point at the middle, widest just inside the rim, to a sharp tip past it
+      const [tx, ty] = pos(m, R + 27), g = mk('g', { class: 'hand ' + cls });
+      // a fine straight line to the rim, and past it a small pointed tip
       const t = m / 1440 * 2 * Math.PI, ux = Math.sin(t), uy = -Math.cos(t), nx = -uy, ny = ux;
       const at = (r, side) => `${C + ux * r + nx * side},${C + uy * r + ny * side}`;
-      g.append(mk('polygon', { class: 'blade', points: [at(0, 0), at(R * .82, 2.1), at(R + 9, 0), at(R * .82, -2.1)].join(' ') }),
+      const [ex, ey] = pos(m, R);
+      g.append(mk('line', { x1: C, y1: C, x2: ex, y2: ey }),
+        mk('polygon', { class: 'tip-blade', points: [at(R - 1, 0), at(R + 4, 2.4), at(R + 13, 0), at(R + 4, -2.4)].join(' ') }),
         mk('circle', { cx: tx, cy: ty, r: 20, class: 'hit' }));
       if (cls === 'bed') crescent(g, tx, ty, 6.5, 'tip');
       else {
@@ -1350,13 +1352,10 @@ function openColours(tab, back) {
       if (tab !== 'widget') parts.push(pairPicker(S.settings[tab], [['bg', 'Background'], ['fg', 'Text']], PRESETS[tab], () => { save(); applyTheme(); }));
       else {
         const preview = widgetPreview();
+        if (!w.pair) w.pair = { ...S.settings.light };   // starts as the Day colours the other way round
         parts.push(preview,
-          seg([['theme', 'Like the theme'], ['own', 'Its own']], w.pair ? 'own' : 'theme', k => {
-            w.pair = k === 'own' ? { ...(w.pair || S.settings.light) } : null; save(); draw();
-          }),
-          el('div', { class: 'gap' }),
-          w.pair ? pairPicker(w.pair, [['bg', 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); preview.redraw(); })
-            : el('p', { class: 'note' }, 'The Day colours the other way round: the time in the light one, its shadow in the dark one. The widget stays the same at night.'));
+          pairPicker(w.pair, [['bg', 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); preview.redraw(); }),
+          el('p', { class: 'note' }, 'The time in the text colour, its shadow in the shadow colour. The widget stays the same at night.'));
       }
       box.replaceChildren(...parts);
     };
@@ -1384,7 +1383,7 @@ function widgetPreview() {
     preview.replaceChildren(
       el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
         'aria-label': k + ' wallpaper', onclick: () => { backdrop = k; localStorage.setItem('time.wp', k); drawPreview(); } }))),
-      el('div', { class: 'wp ' + backdrop, style: `color:${fg};text-align:${w.align}` },
+      el('div', { class: 'wp ' + backdrop, style: `color:${fg};text-align:${w.align};--wsize:${w.size || 1}` },
         el('div', { class: 't', style: 'text-shadow:' + sh(92) }, fmtTime(new Date()).replace(/ [ap]m$/, '')),
         w.date ? el('div', { class: 'd', style: 'text-shadow:' + lsh(17.5) }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '',
         n ? el('div', { class: 'n', style: 'text-shadow:' + lsh(13) }, alarmLine(n.wake)) : ''));
@@ -1402,12 +1401,13 @@ function openWidget() {
     box.replaceChildren(
       field('Date', toggleBtn(w.date, v => { w.date = v; change(); })),
       field('Next alarm', toggleBtn(w.next, v => { w.next = v; change(); }), w.next && !upcoming(14).length ? 'Shows when an alarm is on' : null),
+      slider('Size', 40, 100, 5, Math.round((w.size || 1) * 100), v => v === 100 ? 'fills the widget' : v + '%', v => { w.size = v / 100; save(); preview.redraw(); }),
       el('h3', {}, 'Shadow'),
       seg([[0, 'None'], [.5, 'Soft'], [1, 'Strong']], w.shadow, k => { w.shadow = k; change(); }),
       el('h3', {}, 'Position'),
       seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
       el('button', { class: 'settings-row small', onclick: () => openColours('widget', openWidget) },
-        el('span', {}, 'Colours'), el('span', { class: 'fold-sum' }, (w.pair ? 'its own' : 'like the theme') + ' →')),
+        el('span', {}, 'Colours'), el('span', { class: 'fold-sum' }, 'text and shadow →')),
       el('p', { class: 'note' }, 'Tap the clock on the home screen to open your alarms. To add it, hold the home screen and choose Widgets, then Time.'),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
     );

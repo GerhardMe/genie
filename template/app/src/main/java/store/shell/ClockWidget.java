@@ -42,7 +42,7 @@ public class ClockWidget extends AppWidgetProvider {
     static final String TICK = "store.shell.WIDGET_TICK";
 
     /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
-     *  color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
+     *  size (0.3..1 of the widget), color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
      *  next: [{at, text}], open (e.g. "#alarm")}. */
     static final class Api {
         private final Context ctx;
@@ -291,6 +291,10 @@ public class ClockWidget extends AppWidgetProvider {
             if (ok || lines.isEmpty()) { timeSize = t; break; }
             lines.remove(lines.size() - 1);
         }
+        // cfg.size (0.3..1): the clock smaller than the widget, with room around it
+        float size = (float) Math.max(0.3, Math.min(1, cfg.optDouble("size", 1)));
+        timeSize *= size;
+        for (Line l : lines) l.size *= size;
 
         // A drop shadow (0..1) keeps the clock readable over a busy wallpaper: dark under light text, light under dark.
         // The small lines under the time get a wider, darker shadow than the digits: they are what gets lost first.
