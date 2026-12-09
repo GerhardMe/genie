@@ -25,11 +25,11 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 const DEFAULTS = {
   settings: {
-    theme: 'system',            // system | light | dark | sleep
-    light: { bg: '#ffffff', fg: '#5c5c5c' },
-    dark: { bg: '#9a9a9a', fg: '#000000' },
+    theme: 'light',             // light: Day · dark: Night · sleep: Night from bedtime to wake-up
+    light: { bg: '#ffffff', fg: '#5c5c5c' },   // Day
+    dark: { bg: '#000000', fg: '#7a7a7a' },    // Night: black and grey
     h24: true, seconds: false,
-    sleep: { bed: '23:00', wake: '07:00', days: [1, 2, 3, 4, 5], remind: false, before: 0 },   // the Sleep tab
+    sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
     widget: { color: '#ffffff', follow: false, date: true, next: true, shadow: .5, align: 'center' },   // home-screen clock
   },
@@ -55,6 +55,18 @@ function load() {
 }
 function save() { localStorage.setItem('time.v1', JSON.stringify(S)); pushWidget(); }
 // One "starts early" for both became separate leads for the light and the sound.
+// Day is the theme, always; Night only by choice or at night (no longer the phone's dark mode).
+if (S.settings.theme === 'system') S.settings.theme = 'light';
+// Night was a dimmed grey day; it is black and grey now (unless its colours were chosen by hand).
+if (['#9a9a9a#000000', '#6e6e6e#000000'].includes(S.settings.dark.bg + S.settings.dark.fg)) S.settings.dark = { bg: '#000000', fg: '#7a7a7a' };
+// The Sleep tab owned an alarm; now any alarm may follow the schedule's wake-up (peg).
+for (const a of S.alarms) if (a.sleep) {
+  delete a.sleep;
+  a.peg = { offset: 0 };
+  if (a.id === 'sleep') a.id = 'w' + Date.now().toString(36);
+  a.days = (S.settings.sleep.days || [1, 2, 3, 4, 5]).slice();
+}
+delete S.settings.sleep.days;
 // Older alarms: one "starts early" (ramp), then a start per track (…Lead); now a soft start per track and an offset.
 for (const a of S.alarms) if (a.lightRamp == null) {
   a.lightRamp = a.lightLead ?? a.ramp ?? 0; a.soundRamp = a.soundLead ?? a.ramp ?? 0; a.offset = 0;
@@ -110,9 +122,8 @@ function fmtIn(ms) {
 
 const PRESETS = {
   light: [['#ffffff', '#5c5c5c'], ['#f4f1ea', '#5e5446'], ['#eef1ee', '#465448'], ['#eef1f5', '#46526a'], ['#fbefe9', '#7a4a38'], ['#ffffff', '#111111']],
-  dark: [['#9a9a9a', '#000000'], ['#6e6e6e', '#000000'], ['#1c1c1c', '#a8a8a8'], ['#000000', '#a0583a'], ['#1b2230', '#9fadc6'], ['#6b8270', '#0b120d'], ['#000000', '#d0d0d0']],
+  dark: [['#000000', '#7a7a7a'], ['#000000', '#a8a8a8'], ['#121212', '#8a8a8a'], ['#000000', '#a0583a'], ['#1b2230', '#9fadc6'], ['#000000', '#d0d0d0']],
 };
-const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function inSleep(now = new Date()) {
   const [bh, bm] = hm(S.settings.sleep.bed), [wh, wm] = hm(S.settings.sleep.wake);
   const t = now.getHours() * 60 + now.getMinutes(), b = bh * 60 + bm, w = wh * 60 + wm;
@@ -122,7 +133,7 @@ let previewMode = null;   // while editing a theme's colours, show that theme
 function isDark() {
   if (previewMode) return previewMode === 'dark';
   const t = S.settings.theme;
-  return t === 'dark' || (t === 'system' && darkQuery.matches) || (t === 'sleep' && inSleep());
+  return t === 'dark' || (t === 'sleep' && inSleep());
 }
 function applyTheme() {
   const dark = isDark(), c = S.settings[dark ? 'dark' : 'light'];
@@ -131,7 +142,6 @@ function applyTheme() {
   r.style.setProperty('--bg', c.bg);
   r.style.setProperty('--fg', c.fg);
 }
-darkQuery.addEventListener('change', applyTheme);
 
 // ------------------------------------------------------------------ alarms → Android
 
@@ -279,11 +289,11 @@ function renderAlarms() {
   const box = $('#alarms');
   box.replaceChildren();
   if (!S.alarms.length) box.append(el('div', { class: 'empty' }, 'No alarms'));
-  const sorted = [...S.alarms].sort((x, y) => (y.sleep ? 1 : 0) - (x.sleep ? 1 : 0) || x.time.localeCompare(y.time));
+  const sorted = [...S.alarms].sort((x, y) => x.time.localeCompare(y.time));
   for (const a of sorted) {
-    const meta = [a.sleep ? 'Sleep schedule' : a.label, daysText(a.days)].filter(Boolean).join(' · ');
-    box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') + (a.sleep ? ' sleep' : '') },
-      el('button', { class: 'info', style: 'text-align:left', onclick: () => a.sleep ? show('sleep') : editAlarm(a) },
+    const meta = [a.label, daysText(a.days), a.peg ? 'follows sleep' : ''].filter(Boolean).join(' · ');
+    box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') },
+      el('button', { class: 'info', style: 'text-align:left', onclick: () => editAlarm(a) },
         el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta)),
       el('button', { class: 'toggle' + (a.on ? ' on' : ''), onclick: () => {
         a.on = !a.on; sync(); renderAlarms(); if (a.on) toast(a);
@@ -426,12 +436,11 @@ const melodyName = a => a.sound === 'file' && a.fileName ? a.fileName.replace(/\
 
 // The alarm editor. The wake-up is two tracks side by side, the light and the sound, each starting
 // some minutes before the wake-up time and full at it; the melody has a page of its own. For the
-// sleep schedule's alarm (sleep: true) the time and days come from the Sleep tab.
+// time is either set, or follows the sleep schedule's wake-up (peg) with an offset.
 // `draft` carries unsaved changes between the editor and the melody page.
 function editAlarm(orig, base, draft) {
   const a = draft || (orig ? structuredClone(orig) : newAlarm(base));
   if (a.sound !== 'none') a.melody = a.sound;
-  const sleep = !!a.sleep;
   const [wh, wm] = hm(a.time);
   const at = mins => { const d = new Date(); d.setHours(wh, wm - mins, 0, 0); return fmtTime(d); };
   let drawSound = () => {};   // the melody and volume, shown while the sound is on
@@ -494,6 +503,18 @@ function editAlarm(orig, base, draft) {
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
     time.onchange = () => { a.time = time.value || a.time; editAlarm(orig, base, a); };
+    const when = el('div', { class: 'when' },
+      seg([['set', 'At a set time'], ['peg', 'With the sleep schedule']], a.peg ? 'peg' : 'set', k => {
+        a.peg = k === 'peg' ? { offset: 0 } : null;
+        if (a.peg) a.time = pegTime(0);
+        editAlarm(orig, base, a);
+      }));
+    const timeBox = a.peg ? el('div', { class: 'peg' },
+      el('div', { class: 'time-in peg-time' }, fmtHM(a.time)),
+      slider('Wake-up ' + fmtHM(S.settings.sleep.wake), -60, 60, 5, a.peg.offset, pegText, v => {
+        a.peg.offset = v; a.time = pegTime(v); timeBox.querySelector('.peg-time').textContent = fmtHM(a.time);
+      }),
+      el('button', { class: 'link', onclick: () => { closeSheet(); show('sleep'); } }, 'Change the sleep schedule →')) : time;
     const days = el('div', { class: 'days' });
     const drawDays = () => days.replaceChildren(...ORDER.map(d => el('button', { class: a.days.includes(d) ? 'on' : '', onclick: () => {
       a.days = a.days.includes(d) ? a.days.filter(x => x !== d) : [...a.days, d]; drawDays();
@@ -514,9 +535,7 @@ function editAlarm(orig, base, draft) {
     drawWake();
 
     box.append(
-      sleep ? el('h2', {}, 'Sleep schedule wake-up') : time,
-      sleep ? el('p', { class: 'note', style: 'margin-top:0' }, fmtHM(a.time) + ', ' + daysText(a.days).toLowerCase() + ' · set in the Sleep tab') : days,
-      sleep ? '' : label,
+      when, timeBox, days, label,
       el('div', { class: 'sec-title' }, 'Wake-up'),
       wakeBox,
       soundBox,
@@ -524,11 +543,12 @@ function editAlarm(orig, base, draft) {
       slider('Snooze', 0, 20, 1, a.snooze, v => v ? v + ' min' : 'off', v => a.snooze = v),
       el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } }, 'Try the whole wake-up · 20 s'),
       el('div', { class: 'btns' },
-        orig && !sleep ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
+        orig ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
         el('button', { class: 'pill', onclick: closeSheet }, 'Cancel'),
         el('button', { class: 'pill main', onclick: () => {
           stopListening();
           delete a.melody;
+          if (a.peg) a.time = pegTime(a.peg.offset || 0);
           a.on = true;
           if (orig) Object.assign(orig, a); else S.alarms.push(a);
           sync(); closeSheet(); toast(a);
@@ -588,56 +608,53 @@ function melodyPage(orig, base, a) {
 }
 
 // ------------------------------------------------------------------ sleep
-// The Sleep tab: bedtime and wake-up. It owns one alarm (sleep: true, its time and days from here),
-// the bedtime reminder, and "dark at night" (the theme follows the schedule).
+// The Sleep tab is the schedule itself: bedtime and wake-up, the bedtime reminder, and Night at
+// night. Alarms may follow its wake-up (peg: {offset}), which moves them when it moves.
 
-function sleepAlarm() {
-  let a = S.alarms.find(x => x.sleep);
-  if (!a) {
-    a = Object.assign(newAlarm(), { id: 'sleep', sleep: true, on: false, lightRamp: 30, soundRamp: 15, offset: 0 });
-    S.alarms.push(a);
-  }
-  const sl = S.settings.sleep;
-  a.time = sl.wake;
-  a.days = sl.days;
-  return a;
+/** An alarm that follows the sleep schedule: the wake-up time plus its offset (minutes, ±). */
+function pegTime(offset) {
+  const t = (minutesOf(S.settings.sleep.wake) + offset + 1440) % 1440;
+  return pad2(Math.floor(t / 60)) + ':' + pad2(t % 60);
 }
+function syncPegs() { for (const a of S.alarms) if (a.peg) a.time = pegTime(a.peg.offset || 0); }
+const pegText = o => !o ? 'at the sleep schedule’s wake-up' : Math.abs(o) + ' min ' + (o < 0 ? 'before' : 'after') + ' the wake-up';
 const minutesOf = s => { const [h, m] = hm(s); return h * 60 + m; };
 const sleepLength = (bed, wake) => ((minutesOf(wake) - minutesOf(bed)) % 1440 + 1440) % 1440 || 1440;
 const fmtLen = m => Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 
 function renderSleep() {
-  const sl = S.settings.sleep, a = sleepAlarm(), box = $('#sleep');
+  const sl = S.settings.sleep, box = $('#sleep');
   const now = new Date(), bedToday = new Date(now); bedToday.setHours(...hm(sl.bed), 0, 0);
   let untilBed = bedToday - now; if (untilBed < -6 * HOUR) untilBed += DAY;
-  const n = a.on && upcoming(8).find(u => u.a === a);
+  const n = nextAlarm();
   $('#s-in').textContent = untilBed > 0 ? 'Bedtime ' + fmtIn(untilBed) : 'Bedtime';
   $('#s-when').textContent = fmtLen(sleepLength(sl.bed, sl.wake)) + ' of sleep'
-    + (n && untilBed <= 0 ? ' · if you sleep now, ' + fmtLen(Math.round((n.wake - now) / MIN)) : '');
+    + (n && untilBed <= 0 ? ' · if you sleep now, ' + fmtLen(Math.round((n.wake - now) / MIN)) + ' until the alarm' : '');
 
-  const change = () => { sleepAlarm(); sync(); applyTheme(); renderSleep(); };
+  const change = () => { syncPegs(); sync(); applyTheme(); renderSleep(); };
   const bed = el('input', { type: 'time', class: 'time-in', value: sl.bed, 'aria-label': 'Bedtime' });
   const wake = el('input', { type: 'time', class: 'time-in', value: sl.wake, 'aria-label': 'Wake up' });
   bed.onchange = () => { sl.bed = bed.value || sl.bed; change(); };
   wake.onchange = () => { sl.wake = wake.value || sl.wake; change(); };
-  const days = el('div', { class: 'days' }, ...ORDER.map(d => el('button', { class: sl.days.includes(d) ? 'on' : '', onclick: () => {
-    sl.days = sl.days.includes(d) ? sl.days.filter(x => x !== d) : [...sl.days, d]; change();
-  } }, DAYS[d][0])));
+  const following = S.alarms.filter(a => a.peg);
   box.replaceChildren(
     el('div', { class: 'pair' },
       el('label', {}, el('span', {}, 'Bedtime'), bed),
       el('label', {}, el('span', {}, 'Wake up'), wake)),
-    el('div', { class: 'days-label' }, 'Wake-up days'), days,
-    field('Wake-up alarm', toggleBtn(a.on, v => { a.on = v; if (v && !sl.days.length) sl.days = [1, 2, 3, 4, 5]; change(); if (v) toast(a); }),
-      a.on ? wakeSummary(a) : 'Off: the schedule only sets bedtime'),
-    a.on ? el('button', { class: 'settings-row small', onclick: () => editAlarm(a) }, el('span', {}, 'Light and sound'), el('span', { class: 'fold-sum' }, 'change →')) : '',
+    el('div', { class: 'sec-title' }, 'Alarms that follow it'),
+    ...following.map(a => el('button', { class: 'row-btn', onclick: () => editAlarm(a) },
+      el('span', {}, fmtHM(a.time) + (a.label ? ' · ' + a.label : '')),
+      el('span', { class: 'row-val' }, (a.on ? daysText(a.days) : 'off') + ' · ' + (a.peg.offset ? (a.peg.offset > 0 ? '+' : '−') + Math.abs(a.peg.offset) + ' min' : 'wake-up') + ' ›'))),
+    following.length ? '' : el('p', { class: 'note' }, 'None yet. An alarm can follow the wake-up time (or some minutes before or after it), and moves when it moves.'),
+    el('button', { class: 'pill add-peg', onclick: () => editAlarm(null, { peg: { offset: 0 }, time: sl.wake }) }, '+ Alarm at the wake-up time'),
+    el('div', { class: 'sec-title' }, 'Evening'),
     field('Bedtime reminder', toggleBtn(sl.remind, v => {
       sl.remind = v; change();
       if (v && G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
     }), sl.remind ? 'A quiet notification' : null),
     sl.remind ? slider('Remind me', 0, 60, 5, sl.before, v => v ? v + ' min before bedtime' : 'at bedtime', v => { sl.before = v; sync(); }) : '',
-    field('Dark at night', toggleBtn(S.settings.theme === 'sleep', v => { S.settings.theme = v ? 'sleep' : 'system'; save(); applyTheme(); }),
-      'Time turns dark from bedtime to wake-up'),
+    field('Night theme at night', toggleBtn(S.settings.theme === 'sleep', v => { S.settings.theme = v ? 'sleep' : 'light'; save(); applyTheme(); }),
+      'Black and grey from bedtime to wake-up'),
   );
   renderAccess();
 }
@@ -1133,7 +1150,7 @@ function colourEditor() {
     hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) set(v[0] === '#' ? v : '#' + v); else hex.value = c[part]; };
     const set = v => { c[part] = v.toLowerCase(); save(); applyTheme(); draw(); };
     wrap.replaceChildren(
-      seg([['light', 'Light theme'], ['dark', 'Dark theme']], mode, k => { mode = k; previewMode = k; applyTheme(); draw(); }),
+      seg([['light', 'Day'], ['dark', 'Night']], mode, k => { mode = k; previewMode = k; applyTheme(); draw(); }),
       el('div', { class: 'gap' }),
       seg([['bg', 'Background'], ['fg', 'Text']], part, k => { part = k; draw(); }),
       el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
@@ -1199,12 +1216,12 @@ function openWidget() {
 }
 function openSettings() {
   const s = S.settings;
-  const themeName = { system: 'System', light: 'Light', dark: 'Dark', sleep: 'By sleep schedule' };
+  const themeName = { light: 'Day', dark: 'Night', sleep: 'Night while sleeping' };
   sheet(box => {
     box.append(
-      fold('Theme', () => themeName[s.theme] + ' · ' + (isDark() ? 'dark' : 'light') + ' now', (body, refresh) => body.append(
+      fold('Theme', () => (themeName[s.theme] || 'Day') + (s.theme === 'sleep' ? ' · ' + (isDark() ? 'night' : 'day') + ' now' : ''), (body, refresh) => body.append(
         seg(Object.entries(themeName), s.theme, k => { s.theme = k; previewMode = null; save(); applyTheme(); refresh(); }),
-        el('p', { class: 'note' }, 'By sleep schedule: dark from bedtime to wake-up (set in the Sleep tab).'))),
+        el('p', { class: 'note' }, 'Day is Time’s look. Night is black and grey; “while sleeping” uses it from bedtime to wake-up (Sleep tab). Colours: under Colours.'))),
       fold('Colours', () => '', body => { body.replaceChildren(colourEditor()); }, false, () => { previewMode = null; applyTheme(); }),
       fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
@@ -1259,6 +1276,7 @@ function frame() {
 }
 let ticks = 0;
 
+syncPegs();
 applyTheme();
 calm();
 show(fromHash() || (VIEWS.includes(localStorage.getItem('time.view')) ? localStorage.getItem('time.view') : 'alarm'));

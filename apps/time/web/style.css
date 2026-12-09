@@ -205,3 +205,11 @@ input[type=range]:active::-webkit-slider-thumb { background: var(--fg); }
 .alarm.sleep .meta { font-style: italic; }
 /* tapping a time opens the phone's own picker; no extra clock button next to it */
 input[type=time]::-webkit-calendar-picker-indicator { display: none; }
+
+/* an alarm's time: set, or following the sleep schedule */
+.when { margin: 0 0 6px; }
+.when .seg { justify-content: center; }
+.peg { text-align: center; }
+.peg .range { text-align: left; }
+.peg .link { font-size: 15px; }
+.pill.add-peg { width: 100%; margin-top: 12px; font-size: 16px; }
