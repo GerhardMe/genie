@@ -41,9 +41,21 @@
   .panel li { display: flex; align-items: center; gap: 14px; padding: 9px 18px; font-size: 15px; }
   .panel li img, .panel li canvas { width: 40px; height: 40px; border-radius: 50%; flex: none; }
   .panel li span { flex: 1; }
-  .seg { display: flex; border: 1px solid rgba(255,255,255,.25); border-radius: 16px; overflow: hidden; flex: none; }
-  .seg button { border: 0; background: none; color: rgba(224,247,255,.7); font-size: 12px; padding: 7px 7px; }
-  .seg button.on { background: #67e8f9; color: #042f3e; font-weight: 600; }
+  .pill { flex: none; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 14px; border-radius: 18px;
+          border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); color: #e0f7ff; font-size: 13px; }
+  .pill::after { content: ''; width: 5px; height: 5px; margin: 0 0 3px 2px; border: 2px solid currentColor; border-top: 0; border-left: 0;
+                 transform: rotate(45deg); opacity: .7; }
+  .pill.g-protected, .pill.g-always { border-color: #67e8f9; color: #67e8f9; }
+  .pill.g-hidden { opacity: .55; }
+  #pickPop { position: fixed; z-index: 30; display: none; width: 230px; padding: 6px; border-radius: 16px; background: rgba(2,30,50,.97);
+             border: 1px solid rgba(255,255,255,.18); color: #e0f7ff; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  #pickPop.open { display: block; }
+  #pickPop button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; }
+  #pickPop button small { display: block; font-size: 12px; opacity: .6; margin-top: 1px; }
+  #pickPop button.on { background: rgba(103,232,249,.16); }
+  #pickPop button { position: relative; padding-right: 30px; }
+  #pickPop button.on::after { content: '✓'; position: absolute; right: 12px; top: 10px; color: #67e8f9; }
+  #pickPop button:active { background: rgba(255,255,255,.08); }
   .panel input { margin: 10px 18px 4px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
                  color: #fff; font-size: 15px; padding: 0 16px; outline: none; }
   .panel input::placeholder { color: rgba(224,247,255,.55); }
@@ -58,6 +70,7 @@
   ul.grid li img { width: 54px; height: 54px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(225,250,255,.6), 0 4px 10px rgba(0,0,0,.3); }
   ul.grid li span { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
   ul.grid li.hidden img { opacity: .45; }
+  #menu button.on::after { content: ' ✓'; color: #67e8f9; }
   .panel li .tick { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); flex: none; display: flex; align-items: center; justify-content: center; }
   .panel li.on .tick { background: #67e8f9; border-color: #67e8f9; }
   .panel li.on .tick::after { content: ''; width: 10px; height: 6px; border: 2.5px solid #042f3e; border-top: 0; border-right: 0; transform: translate(0,-1px) rotate(-45deg); }
@@ -67,19 +80,6 @@
   #menu b { display: block; padding: 8px 12px 4px; font-size: 13px; opacity: .7; font-weight: 600; }
   #menu button { display: block; width: 100%; text-align: left; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; }
   #menu button:active { background: rgba(255,255,255,.08); }
-  #menu { min-width: 0; width: 200px; }
-  #menu b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #mTank { display: flex !important; align-items: center; gap: 8px; }
-  #mTank span { flex: 1; }
-  #mTank em { font-style: normal; font-size: 14px; color: #67e8f9; }
-  #mTank em::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: 2px solid currentColor;
-                     border-top: 0; border-left: 0; transform: rotate(45deg); transition: transform .15s; vertical-align: middle; }
-  #mTank[aria-expanded="true"] em::after { transform: translateY(3px) rotate(-135deg); }
-  #mOpts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 2px 4px 6px; }
-  #mOpts[hidden] { display: none; }
-  #mOpts button { padding: 10px 8px; text-align: center; font-size: 14px; border-radius: 10px; background: rgba(255,255,255,.07); }
-  #mOpts button.on { background: #67e8f9; color: #042f3e; font-weight: 600; }
-  #mOpts small { grid-column: 1 / -1; font-size: 12px; opacity: .65; padding: 2px 4px 0; }
 </style>
 </head>
 <body>
@@ -107,6 +107,7 @@
 <div class="panel" id="picker">
   <header><h2>Choose apps<small id="pickCount"></small></h2><button id="pickDone">Done</button></header>
   <ul id="pickList"></ul>
+  <div id="pickPop"></div>
 </div>
 <div class="panel" id="drawer">
   <div class="grabber"></div>
@@ -115,11 +116,8 @@
   <ul class="grid" id="drawerGrid"></ul>
 </div>
 <div id="menu"><b id="menuTitle"></b>
-  <button id="mTank" aria-expanded="false"><span>In tank</span><em id="mTankVal"></em></button>
-  <div id="mOpts" hidden>
-    <button data-grp="protected">Protected</button><button data-grp="always">Always</button>
-    <button data-grp="visits">Visits</button><button data-grp="hidden">Hidden</button>
-  </div>
+  <button id="mProtected">Protected<small style="display:block;opacity:.65;font-size:12px">Always in the tank, safe from the shark and the crab</small></button>
+  <button id="mAlways">Always in the tank</button><button id="mVisits">Visits now and then</button><button id="mHidden">Never in the tank</button>
   <button id="mInfo">App info</button></div>
 <script>
 'use strict';
@@ -1294,20 +1292,38 @@ function iconEl(a) {
   if (icon instanceof HTMLCanvasElement) { const c = document.createElement('img'); c.src = icon.toDataURL(); return c; }
   return icon.cloneNode();
 }
+const GROUPS = [['protected', 'Protected', 'Always here, safe from the shark and crab'], ['always', 'Always', 'Always in the tank'],
+                ['visits', 'Visits', 'Drops by now and then'], ['hidden', 'Hidden', 'Only in the app list']];
+const pickPop = document.getElementById('pickPop');
+function closePickPop() { pickPop.classList.remove('open'); }
+function openPickPop(pill, key) {
+  pickPop.innerHTML = '';
+  for (const [g, label, hint] of GROUPS) {
+    const btn = document.createElement('button');
+    btn.innerHTML = `${label}<small>${hint}</small>`;
+    btn.classList.toggle('on', groupOf(key) === g);
+    btn.onclick = () => { setGroup(key, g); pill.refresh(); countPick(); closePickPop(); };
+    pickPop.append(btn);
+  }
+  pickPop.classList.add('open');
+  const r = pill.getBoundingClientRect(), w = pickPop.offsetWidth, h = pickPop.offsetHeight;
+  pickPop.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.right - w)) + 'px';
+  pickPop.style.top = (r.bottom + 6 + h < innerHeight - 10 ? r.bottom + 6 : Math.max(10, r.top - h - 6)) + 'px';
+}
+picker.addEventListener('pointerdown', e => { if (!pickPop.contains(e.target) && !e.target.closest('.pill')) closePickPop(); });
+pickList.addEventListener('scroll', closePickPop);
 function openPicker() {
   pickList.innerHTML = '';
   for (const a of allApps) {
-    const key = keyOf(a), li = document.createElement('li'), seg = document.createElement('div');
-    seg.className = 'seg';
-    for (const [g, label] of [['protected', 'Protected'], ['always', 'Always'], ['visits', 'Visits'], ['hidden', 'Hidden']]) {
-      const btn = document.createElement('button');
-      btn.textContent = label; btn.dataset.g = g;
-      btn.onclick = () => { setGroup(key, g); refresh(); countPick(); };
-      seg.append(btn);
-    }
-    const refresh = () => { for (const btn of seg.children) btn.classList.toggle('on', btn.dataset.g === groupOf(key)); };
-    refresh();
-    li.append(iconEl(a), Object.assign(document.createElement('span'), { textContent: a.label }), seg);
+    const key = keyOf(a), li = document.createElement('li'), pill = document.createElement('button');
+    pill.refresh = () => {
+      const g = groupOf(key);
+      pill.className = 'pill g-' + g;
+      pill.textContent = GROUPS.find(x => x[0] === g)[1];
+    };
+    pill.refresh();
+    pill.onclick = () => pickPop.classList.contains('open') ? closePickPop() : openPickPop(pill, key);
+    li.append(iconEl(a), Object.assign(document.createElement('span'), { textContent: a.label }), pill);
     pickList.append(li);
   }
   countPick();
@@ -1317,7 +1333,7 @@ function countPick() {
   document.getElementById('pickCount').textContent = `${guarded.length} protected · ${tank.length - guarded.length} always · ${hidden.length} hidden · the rest visit`;
   updatePickInfo();
 }
-document.getElementById('pickDone').onclick = () => picker.classList.remove('open');
+document.getElementById('pickDone').onclick = () => { closePickPop(); picker.classList.remove('open'); };
 
 // ---- all apps (swipe up)
 const drawer = document.getElementById('drawer'), grid = document.getElementById('drawerGrid'), filter = document.getElementById('drawerFilter');
@@ -1392,39 +1408,25 @@ document.getElementById('drawerDone').onclick = closeDrawer;
 
 // ---- long-press menu (bubbles and the app list)
 const menu = document.getElementById('menu');
-const mTank = document.getElementById('mTank'), mOpts = document.getElementById('mOpts');
-const GROUP_NAMES = { protected: 'Protected', always: 'Always', visits: 'Visits', hidden: 'Hidden' };
-const GROUP_HINTS = { protected: 'Always here, safe from the shark and the crab', always: 'Always in the tank',
-                      visits: 'Visits the tank now and then', hidden: 'Only in the app list' };
-let menuFor = null, menuAt = null;
-function placeMenu() {
-  const [x, y] = menuAt, w = menu.offsetWidth, h = menu.offsetHeight;
+let menuFor = null;
+function openMenu(a, x = a.x, y = a.y + (a.r || 0)) {
+  menuFor = a;
+  document.getElementById('menuTitle').textContent = a.label;
+  const g = groupOf(keyOf(a));
+  for (const [id, grp] of [['mProtected', 'protected'], ['mAlways', 'always'], ['mVisits', 'visits'], ['mHidden', 'hidden']]) {
+    document.getElementById(id).classList.toggle('on', g === grp);
+  }
+  menu.classList.add('open');
+  const w = menu.offsetWidth, h = menu.offsetHeight;
   menu.style.left = Math.max(10, Math.min(W - w - 10, x - w / 2)) + 'px';
   menu.style.top = Math.max(60, Math.min(H - h - 10, y + 8)) + 'px';
 }
-function showTankOpts(open) {
-  mOpts.hidden = !open; mTank.setAttribute('aria-expanded', open);
-  if (menu.classList.contains('open')) placeMenu();
-}
-function openMenu(a, x = a.x, y = a.y + (a.r || 0)) {
-  menuFor = a; menuAt = [x, y];
-  document.getElementById('menuTitle').textContent = a.label;
-  const g = groupOf(keyOf(a));
-  document.getElementById('mTankVal').textContent = GROUP_NAMES[g] || '';
-  for (const btn of mOpts.querySelectorAll('button')) btn.classList.toggle('on', btn.dataset.grp === g);
-  mOpts.querySelector('small')?.remove();
-  if (GROUP_HINTS[g]) mOpts.insertAdjacentHTML('beforeend', `<small>${GROUP_HINTS[g]}</small>`);
-  showTankOpts(false);
-  menu.classList.add('open');
-  placeMenu();
-}
-function closeMenu() { menu.classList.remove('open'); menuFor = null; showTankOpts(false); }
-mTank.onclick = () => showTankOpts(mOpts.hidden);
+function closeMenu() { menu.classList.remove('open'); menuFor = null; }
 document.getElementById('mInfo').onclick = () => { const a = menuFor; closeMenu(); if (G) G.appInfo(a.pkg); };
-for (const btn of mOpts.querySelectorAll('button')) {
-  btn.onclick = () => {
+for (const [id, grp] of [['mProtected', 'protected'], ['mAlways', 'always'], ['mVisits', 'visits'], ['mHidden', 'hidden']]) {
+  document.getElementById(id).onclick = () => {
     const a = menuFor; closeMenu();
-    setGroup(keyOf(a), btn.dataset.grp);
+    setGroup(keyOf(a), grp);
     if (drawer.classList.contains('open')) renderDrawer();
   };
 }
@@ -1463,7 +1465,7 @@ function shake(power = 1, dx = 0, dy = 0) {
 window.addEventListener('resize', resize);
 window.addEventListener('genie:resume', () => { loadApps(); for (const b of bubbles) b.pop = 0; });
 window.addEventListener('genie:home', () => { closeSearch(); closeSheet(); closeMenu(); closeDrawer(); picker.classList.remove('open'); shake(0.6); });
-window.addEventListener('genie:back', () => { closeSearch(); closeSheet(); closeMenu(); closeDrawer(); picker.classList.remove('open'); });
+window.addEventListener('genie:back', () => { closeSearch(); closeSheet(); closeMenu(); closeDrawer(); closePickPop(); picker.classList.remove('open'); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) running = false;
   else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); loadApps(); }
