@@ -109,8 +109,9 @@ function fmtDur(ms, cs) {
   ms = Math.max(0, ms);
   const t = cs ? Math.floor(ms / 10) : Math.ceil(ms / 1000);
   const total = cs ? Math.floor(t / 100) : t;
-  const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = total % 60;
-  const base = h ? h + ':' + pad2(m) + ':' + pad2(s) : (cs ? m : pad2(m)) + ':' + pad2(s);
+  const d = Math.floor(total / 86400), h = Math.floor(total / 3600) % 24, m = Math.floor(total / 60) % 60, s = total % 60;
+  const base = d ? d + ' d ' + pad2(h) + ':' + pad2(m) + ':' + pad2(s)
+    : h ? h + ':' + pad2(m) + ':' + pad2(s) : (cs ? m : pad2(m)) + ':' + pad2(s);
   return cs ? base + '.' + pad2(t % 100) : base;
 }
 function fmtIn(ms) {
@@ -786,7 +787,7 @@ function renderSleep() {
       if (v && G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
     }), 'A quiet notification at bedtime'),
     field('Night theme at night', toggleBtn(S.settings.theme === 'sleep', v => { S.settings.theme = v ? 'sleep' : 'light'; previewMode = null; save(); applyTheme(); renderSleep(); }),
-      'From bedtime to wake-up, Time and the home-screen clock turn to the night colours (Settings → Colours)'),
+      'From bedtime to wake-up, Time and its widget turn to the night colours (Settings → Colours)'),
   );
   renderAccess();
 }
@@ -1152,20 +1153,31 @@ function refreshSchedule() { lastSchedule = schedule(Date.now() - 2 * MIN); }
 
 let typed = '';   // (kept for other apps' SET_TIMER requests)
 
-// A spinning wheel of numbers that snaps to one; the middle row is the value.
+// A wheel of numbers that spins round and round (after 59 comes 00) and snaps to one; the middle
+// row is the value. It is the numbers many times over; when it comes to rest it moves, unseen, back
+// to the same number near the middle, so it never runs out.
 function wheel(count, value, label, onchange) {
-  const H = 72, box = el('div', { class: 'wheel', tabindex: '0', 'aria-label': label });   // one row: .wh-item's height
-  const list = el('div', { class: 'wh-list' }, ...Array.from({ length: count }, (_, i) => el('div', { class: 'wh-item' }, pad2(i))));
-  box.append(list, el('div', { class: 'wh-label' }, label));
-  let t = 0;
+  const H = 72;   // one row: .wh-item's height
+  const reps = Math.max(5, Math.ceil(600 / count)) | 1, mid = (reps >> 1) * count;
+  const box = el('div', { class: 'wheel', tabindex: '0', 'aria-label': label });
+  const list = el('div', { class: 'wh-list' }, ...Array.from({ length: count * reps }, (_, i) => el('div', { class: 'wh-item' }, pad2(i % count))));
+  box.append(list);
+  let t = 0, lit = null;
+  const mark = () => {
+    const i = clamp(Math.round(box.scrollTop / H), 0, count * reps - 1);
+    if (lit !== list.children[i]) { if (lit) lit.classList.remove('on'); lit = list.children[i]; lit.classList.add('on'); }
+    return i;
+  };
   box.addEventListener('scroll', () => {
-    clearTimeout(t);
-    t = setTimeout(() => { const v = clamp(Math.round(box.scrollTop / H), 0, count - 1); if (v !== value) { value = v; onchange(v); } mark(); }, 90);
     mark();
+    clearTimeout(t);
+    t = setTimeout(() => {   // at rest: the value, and back to the middle copy
+      const v = mark() % count;
+      box.scrollTop = (mid + v) * H; mark();
+      if (v !== value) { value = v; onchange(v); }
+    }, 120);
   });
-  const mark = () => { const v = Math.round(box.scrollTop / H); [...list.children].forEach((c, i) => c.classList.toggle('on', i === v)); };
-  requestAnimationFrame(() => { box.scrollTop = value * H; mark(); });
-  box.set = v => { value = v; box.scrollTop = v * H; mark(); };
+  requestAnimationFrame(() => { box.scrollTop = (mid + value) * H; mark(); });
   return box;
 }
 function renderTimer(full) {
@@ -1178,11 +1190,13 @@ function renderTimer(full) {
   if (!full) return;
   $('#t-setup').hidden = !idle;
   if (idle) {
-    const sec = Math.round(T.dur / 1000), parts = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60];
-    const set = (i, v) => { parts[i] = v; T.dur = (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000; save(); };
+    const sec = Math.round(T.dur / 1000);
+    const parts = [Math.min(9, Math.floor(sec / 86400)), Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, sec % 60];
+    const set = (i, v) => { parts[i] = v; T.dur = (((parts[0] * 24 + parts[1]) * 60 + parts[2]) * 60 + parts[3]) * 1000; save(); };
     const col = (n, i, unit) => el('div', { class: 'wh-col' }, wheel(n, parts[i], unit, v => set(i, v)), el('div', { class: 'wh-unit' }, unit));
     $('#t-pad').replaceChildren(el('div', { class: 'wheels' },
-      col(24, 0, 'hours'), el('div', { class: 'wh-colon' }, ':'), col(60, 1, 'minutes'), el('div', { class: 'wh-colon' }, ':'), col(60, 2, 'seconds')));
+      col(10, 0, 'days'), el('div', { class: 'wh-colon' }, ''), col(24, 1, 'hours'), el('div', { class: 'wh-colon' }, ':'),
+      col(60, 2, 'minutes'), el('div', { class: 'wh-colon' }, ':'), col(60, 3, 'seconds')));
   }
   const ctl = $('#t-ctl');
   ctl.replaceChildren();
@@ -1328,14 +1342,17 @@ function openWidget() {
     const light = parseInt(fg.slice(1), 16), lum = ((light >> 16) * .299 + (light >> 8 & 255) * .587 + (light & 255) * .114) / 255;
     const sc = lum > .5 ? `rgba(0,0,0,${.3 + .45 * w.shadow})` : `rgba(255,255,255,${.3 + .45 * w.shadow})`;
     const sh = size => w.shadow ? `0 ${size * .012}px ${size * (.025 + .035 * w.shadow) * 2}px ${sc}` : 'none';
+    // the lines under the time: a wider, darker shadow (as the widget draws it)
+    const lc = lum > .5 ? `rgba(0,0,0,${Math.min(.92, .5 + .42 * w.shadow)})` : `rgba(255,255,255,${Math.min(.92, .5 + .42 * w.shadow)})`;
+    const lsh = size => w.shadow ? `0 ${size * .06}px ${size * (.3 + .4 * w.shadow) * 2}px ${lc}, 0 0 ${size * .2}px ${lc}` : 'none';
     const n = w.next && upcoming(14)[0];
     preview.replaceChildren(
       el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
         'aria-label': k + ' wallpaper', onclick: () => { backdrop = k; localStorage.setItem('time.wp', k); drawPreview(); } }))),
       el('div', { class: 'wp ' + backdrop, style: `color:${fg};text-align:${w.align}` },
         el('div', { class: 't', style: 'text-shadow:' + sh(92) }, fmtTime(new Date()).replace(/ [ap]m$/, '')),
-        w.date ? el('div', { class: 'd', style: 'text-shadow:' + sh(30) }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '',
-        n ? el('div', { class: 'n', style: 'text-shadow:' + sh(26) }, alarmLine(n.wake)) : ''));
+        w.date ? el('div', { class: 'd', style: 'text-shadow:' + lsh(17.5) }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '',
+        n ? el('div', { class: 'n', style: 'text-shadow:' + lsh(13) }, alarmLine(n.wake)) : ''));
   }
   function draw() {
     drawPreview();
@@ -1359,7 +1376,7 @@ function openWidget() {
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
     );
   }
-  sheet(inner => { inner.append(el('h2', {}, 'Home-screen clock'), preview, box); draw(); });
+  sheet(inner => { inner.append(el('h2', {}, 'Widget'), preview, box); draw(); });
 }
 function openSettings() {
   const s = S.settings;
@@ -1369,7 +1386,7 @@ function openSettings() {
       fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
         slider('Timer volume', 10, 100, 5, Math.round(s.timerVolume * 100), v => v + '%', v => { s.timerVolume = v / 100; save(); }))),
-      el('button', { class: 'settings-row', onclick: openWidget }, el('span', {}, 'Home-screen clock'),
+      el('button', { class: 'settings-row', onclick: openWidget }, el('span', {}, 'Widget'),
         el('span', { class: 'fold-sum' }, 'look and lines →')),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
       G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.app.version.name) : '',

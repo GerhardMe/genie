@@ -287,11 +287,14 @@ public class ClockWidget extends AppWidgetProvider {
         }
 
         // A drop shadow (0..1) keeps the clock readable over a busy wallpaper: dark under light text, light under dark.
+        // The small lines under the time get a wider, darker shadow than the digits: they are what gets lost first.
         if (shadow > 0) {
             boolean lightText = Color.luminance(fg) > 0.5f;
-            int sc = ((int) (255 * (0.3f + 0.45f * shadow)) << 24) | (lightText ? 0x000000 : 0xffffff);
+            int base = lightText ? 0x000000 : 0xffffff;
+            int sc = ((int) (255 * (0.3f + 0.45f * shadow)) << 24) | base;
+            int lc = ((int) (255 * Math.min(0.92f, 0.5f + 0.42f * shadow)) << 24) | base;
             tp.setShadowLayer(timeSize * (0.025f + 0.035f * shadow), 0, timeSize * 0.012f, sc);
-            for (Line l : lines) l.paint.setShadowLayer(Math.max(1f, l.size * (0.12f + 0.18f * shadow)), 0, l.size * 0.05f, sc);
+            for (Line l : lines) l.paint.setShadowLayer(Math.max(2f * scale, l.size * (0.3f + 0.4f * shadow)), 0, l.size * 0.06f, lc);
         }
 
         Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
