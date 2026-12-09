@@ -18,8 +18,8 @@
   #search::placeholder { color: rgba(224,247,255,.6); }
   .bar.searching #search { display: block; }
   .bar.searching #gear { display: none; }
-  #sheet { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 8px; border-radius: 22px; background: rgba(2,30,50,.88);
-           border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  #sheet { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 8px; border-radius: 22px; background: rgba(2,30,50,.9);
+           border: 1px solid rgba(255,255,255,.18);
            transform: translateY(120%); transition: transform .25s ease; color: #e0f7ff; }
   #sheet.open { transform: none; }
   #sheet h2 { margin: 10px 14px 6px; font-size: 17px; }
@@ -44,8 +44,8 @@
   #sheet button.more::after { content: ''; position: absolute; right: 18px; top: 50%; width: 7px; height: 7px; margin-top: -5px;
                               border: 2px solid currentColor; border-left: 0; border-bottom: 0; transform: rotate(45deg); opacity: .6; }
   input[type=range] { flex: 1; accent-color: #67e8f9; }
-  .panel { position: fixed; inset: 0; background: rgba(2,24,40,.94); color: #e0f7ff; display: none; flex-direction: column;
-           backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding-top: env(safe-area-inset-top); }
+  .panel { position: fixed; inset: 0; background: rgba(2,24,40,.96); color: #e0f7ff; display: none; flex-direction: column;
+           padding-top: env(safe-area-inset-top); }
   .panel.open { display: flex; }
   .panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,.12); }
   .panel header h2 { margin: 0; font-size: 18px; }
@@ -88,8 +88,8 @@
   .panel li .tick { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); flex: none; display: flex; align-items: center; justify-content: center; }
   .panel li.on .tick { background: #67e8f9; border-color: #67e8f9; }
   .panel li.on .tick::after { content: ''; width: 10px; height: 6px; border: 2.5px solid #042f3e; border-top: 0; border-right: 0; transform: translate(0,-1px) rotate(-45deg); }
-  #menu { position: fixed; display: none; min-width: 190px; padding: 6px; border-radius: 16px; background: rgba(2,30,50,.94);
-          border: 1px solid rgba(255,255,255,.18); color: #e0f7ff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #menu { position: fixed; display: none; min-width: 190px; padding: 6px; border-radius: 16px; background: rgba(2,30,50,.96);
+          border: 1px solid rgba(255,255,255,.18); color: #e0f7ff; }
   #menu.open { display: block; }
   #menu b { display: block; padding: 8px 12px 4px; font-size: 13px; opacity: .7; font-weight: 600; }
   #menu button { display: block; width: 100%; text-align: left; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; }
@@ -159,7 +159,7 @@
 'use strict';
 const G = window.genie && window.genie.listApps ? window.genie : null;
 const cv = document.getElementById('tank');
-const ctx = cv.getContext('2d');
+const ctx = cv.getContext('2d', { alpha: false });   // the water always covers it: opaque is cheaper to show
 let W = 0, H = 0, DPR = 1, SAND = 0, TOP = 0;   // TOP: height of the status bar over the tank
 let t = 0, last = performance.now();
 const store = {
@@ -398,7 +398,11 @@ function renderStatic() {
     }
     return c;
   }
-  if (!wall) {
+  if (wall) {     // the wallpaper looks underwater: tinted blue, deeper toward the bottom
+    const g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgba(14,116,144,.30)'); g.addColorStop(0.5, 'rgba(7,89,133,.42)'); g.addColorStop(1, 'rgba(3,38,63,.7)');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+  } else {
     const g = x.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, '#0e7490'); g.addColorStop(0.45, '#075985'); g.addColorStop(1, '#03263f');
     x.fillStyle = g; x.fillRect(0, 0, W, H);
@@ -451,9 +455,7 @@ function drawWall() {
   const c = wallFit, cw = c.width / DPR, ch = c.height / DPR;
   const ox = (cw - W) / 2 - tilt.x * W * 0.035 - slosh.x * 40;   // parallax: tilting looks into the tank
   const oy = (ch - H) / 2 - tilt.y * H * 0.02 - slosh.y * 40;
-  agit *= 0.985;
-  if (wallKnot) { wallKnot.a *= 0.96; if (wallKnot.a < 0.02) wallKnot = null; }
-  const amp = 2.2 + agit * 12, STRIP = 4, top = 0, bottom = Math.min(H, SAND + 14);
+  const amp = 2.2 + agit * 12, STRIP = 6, top = 0, bottom = Math.min(H, SAND + 14);
   for (let y = top; y < bottom; y += STRIP) {
     let dx = Math.sin(y * 0.022 + t * 0.0017) * amp + Math.sin(y * 0.057 - t * 0.0026) * amp * 0.5;
     let dy = Math.sin(y * 0.031 + t * 0.0012) * amp * 0.35;
@@ -464,10 +466,6 @@ function drawWall() {
     const sx = Math.max(0, Math.min(cw - W, ox + dx)), sy = Math.max(0, Math.min(ch - STRIP, oy + y + dy));
     ctx.drawImage(c, sx * DPR, sy * DPR, W * DPR, STRIP * DPR, 0, y, W, STRIP + 0.5);
   }
-  // look underwater: tinted blue, deeper toward the bottom
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, 'rgba(14,116,144,.30)'); g.addColorStop(0.5, 'rgba(7,89,133,.42)'); g.addColorStop(1, 'rgba(3,38,63,.7)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 }
 function wallBtns(on) {
   const off = document.getElementById('sWallOff');
@@ -677,15 +675,18 @@ function draw() {
   drawApps();
 }
 
+let rayGrad = null;
 function drawScenery() {
   // light rays from the surface
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  if (!rayGrad || rayGrad.h !== SAND) {
+    rayGrad = ctx.createLinearGradient(0, 0, 0, SAND); rayGrad.h = SAND;
+    rayGrad.addColorStop(0, 'rgba(180,240,255,1)'); rayGrad.addColorStop(1, 'rgba(180,240,255,0)');
+  }
+  ctx.fillStyle = rayGrad;
   for (let i = 0; i < 5; i++) {
     const x0 = W * (0.1 + i * 0.22) + Math.sin(t * 0.0003 + i) * 30;
-    const a = 0.035 + 0.025 * Math.sin(t * 0.0006 + i * 2);
-    const g = ctx.createLinearGradient(0, 0, 0, SAND);
-    g.addColorStop(0, `rgba(180,240,255,${a * 2})`); g.addColorStop(1, 'rgba(180,240,255,0)');
-    ctx.fillStyle = g;
+    ctx.globalAlpha = (0.035 + 0.025 * Math.sin(t * 0.0006 + i * 2)) * 2;
     ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0 + 50, 0); ctx.lineTo(x0 + 50 + W * .28, SAND); ctx.lineTo(x0 + W * .12, SAND); ctx.fill();
   }
   ctx.restore();
@@ -714,7 +715,9 @@ function drawScenery() {
 
   // fizz
   ctx.fillStyle = 'rgba(220,250,255,.35)';
-  for (const p of fizz) { ctx.beginPath(); ctx.arc(p.x + Math.sin(t * 0.003 + p.p) * 2, p.y, p.r, 0, 7); ctx.fill(); }
+  ctx.beginPath();
+  for (const p of fizz) { const x = p.x + Math.sin(t * 0.003 + p.p) * 2; ctx.moveTo(x + p.r, p.y); ctx.arc(x, p.y, p.r, 0, 7); }
+  ctx.fill();
 
 }
 
@@ -730,10 +733,9 @@ function drawApps() {
   if (showLabels) {         // second pass so no bubble covers a label
     for (const b of bubbles) {
       if (!b.sprite || b.pop || b.eaten || b.r < 16) continue;
-      const y = b.y + b.r + 4, text = fit(b.label, b.r * 2 + 24);
+      const img = labelImg(fit(b.label, b.r * 2 + 24));
       ctx.globalAlpha = b.alpha * (matches(b) ? 1 : 0.22);
-      ctx.fillStyle = 'rgba(0,20,35,.6)'; ctx.fillText(text, b.x + 1, y + 1);
-      ctx.fillStyle = '#eafcff'; ctx.fillText(text, b.x, y);
+      ctx.drawImage(img, b.x - img.w / 2, b.y + b.r + 4, img.w, 17);
     }
   }
   ctx.globalAlpha = 1;
@@ -767,6 +769,21 @@ function drawBubble(b) {
   ctx.globalAlpha = 1;
 }
 
+/** A label drawn once (with its shadow) and reused every frame: text is slow to draw. */
+const labelCache = new Map();
+function labelImg(text) {
+  let c = labelCache.get(text);
+  if (c && c.dpr === DPR) return c;
+  const w = Math.ceil(ctx.measureText(text).width) + 4;
+  c = document.createElement('canvas'); c.width = Math.ceil(w * DPR); c.height = Math.ceil(17 * DPR); c.w = w; c.dpr = DPR;
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  x.font = ctx.font; x.textAlign = 'center'; x.textBaseline = 'top';
+  x.fillStyle = 'rgba(0,20,35,.6)'; x.fillText(text, w / 2 + 1, 1);
+  x.fillStyle = '#eafcff'; x.fillText(text, w / 2, 0);
+  if (labelCache.size > 300) labelCache.clear();
+  labelCache.set(text, c);
+  return c;
+}
 const fitCache = new Map();
 function fit(text, width) {
   const key = text + '|' + Math.round(width);
@@ -800,6 +817,8 @@ function drawFish(f) {
 }
 
 function animateScenery(dt) {
+  agit *= Math.pow(0.985, dt);
+  if (wallKnot) { wallKnot.a *= Math.pow(0.96, dt); if (wallKnot.a < 0.02) wallKnot = null; }
   for (const p of fizz) {
     p.y -= p.s * dt;
     if (p.y < 6) Object.assign(p, newFizz(false));
@@ -1518,22 +1537,49 @@ function drawHook(h) {
   ctx.restore();
 }
 
-let running = true;
+// Frame pacing, to save battery: about 60 frames a second while something is happening (a touch, a fling,
+// the shark, the hook, a game, a shake), 30 while the tank just drifts, and none at all while a full-screen
+// panel covers it. Phones with 90/120 Hz screens would otherwise draw every frame at that rate.
+// The simulation always advances in steps of at most one 60 Hz frame, so it behaves the same at any rate.
+let running = true, busyUntil = 0, coveredAt = 0;
+const wake = (ms = 2500) => { busyUntil = Math.max(busyUntil, performance.now() + ms); };
+function covered(now) {   // the app list or the picker fills the screen: nothing of the tank shows
+  const on = picker.classList.contains('open') ||
+    (drawer.classList.contains('open') && !drawer.classList.contains('dragging') && !drawer.style.transform);
+  if (!on) { coveredAt = 0; return false; }
+  if (!coveredAt) coveredAt = now;
+  return now - coveredAt > 450;            // let the drawer finish sliding in first
+}
+function lively() {
+  return shark || hook || game || octo.grab || sparks.length || ripples.length || wallKnot || drag.b || query ||
+    Math.abs(slosh.x) + Math.abs(slosh.y) > 0.02 || Math.abs(tiltTarget.x - tilt.x) + Math.abs(tiltTarget.y - tilt.y) > 0.1 || bubbles.some(b => b.pop || b.toss || b.bowl ||   // popping, thrown, or flung (visitors cruise by at a calm pace)
+      (b.kind === 'resident' && !b.entering && Math.abs(b.vx) + Math.abs(b.vy) > 4));
+}
 function frame(now) {
-  const dt = Math.min(3, (now - last) / 16.67);
-  last = now; t = now;
-  animateScenery(dt);
-  maybeVisit(now);
-  maybeShark(now);
-  stepShark(dt, now);
-  maybeCrab(now);
-  stepCrab(dt, now);
-  stepOcto(dt, now);
-  maybeHook(now);
-  stepHook(dt, now);
-  step(dt);
+  if (!running) return;
+  requestAnimationFrame(frame);
+  if (covered(now)) { last = now; return; }
+  if (lively()) busyUntil = Math.max(busyUntil, now + 400);
+  const gap = now - last;
+  if (gap < (now < busyUntil ? 10 : 28)) return;      // skip this refresh
+  const total = Math.min(3, gap / 16.67), n = Math.ceil(total - 0.05), dt = total / n;
+  const t0 = last;
+  last = now;
+  for (let i = 1; i <= n; i++) {
+    const at = t0 + (now - t0) * i / n;
+    t = at;
+    animateScenery(dt);
+    maybeVisit(at);
+    maybeShark(at);
+    stepShark(dt, at);
+    maybeCrab(at);
+    stepCrab(dt, at);
+    stepOcto(dt, at);
+    maybeHook(at);
+    stepHook(dt, at);
+    step(dt);
+  }
   draw();
-  if (running) requestAnimationFrame(frame);
 }
 
 // ------------------------------------------------------------------ touch
@@ -1549,6 +1595,7 @@ function hit(x, y) {
 }
 
 cv.addEventListener('pointerdown', e => {
+  wake();
   closeSheet(); closeMenu();
   if (hitCrab(e.clientX, e.clientY)) {        // poke the crab: it lets go and runs
     crabScare();
@@ -1599,6 +1646,7 @@ cv.addEventListener('pointerdown', e => {
   }, 550);
 });
 cv.addEventListener('pointermove', e => {
+  wake(1500);
   if (swipe && e.pointerId === swipe.id) {
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
     if (!swipe.pull && dy < -14 && -dy > Math.abs(dx) * 1.2) { swipe.pull = true; prepareDrawer(); drawer.classList.add('dragging'); }
@@ -1973,6 +2021,7 @@ function rescue() {
 }
 /** Throw every bubble around; small ones fly further. dx/dy bias the throw in the shake's direction. */
 function shake(power = 1, dx = 0, dy = 0) {
+  wake(3000);
   const n = Math.hypot(dx, dy) || 1;
   agitate(0.4 * power);
   if (power > 0.8) { crabScare(); rescue(); }
