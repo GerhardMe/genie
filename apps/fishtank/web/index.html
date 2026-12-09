@@ -89,15 +89,16 @@
   #menu b { display: block; padding: 8px 12px 4px; font-size: 13px; opacity: .7; font-weight: 600; }
   #menu button { display: block; width: 100%; text-align: left; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; }
   #menu button:active { background: rgba(255,255,255,.08); }
-  /* the simple look: muted greys instead of aquarium blue */
-  body.simple { background: #1c262d; }
-  body.simple #sheet, body.simple #menu, body.simple #pickPop { background: rgba(34,44,51,.96); }
-  body.simple .panel { background: rgba(28,38,45,.97); }
-  body.simple .round { background: rgba(255,255,255,.08); }
-  body.simple input[type=range] { accent-color: #9fb3bd; }
-  body.simple .panel header button, body.simple #update { background: #9fb3bd; color: #1c262d; }
-  body.simple .pill.g-protected, body.simple .pill.g-always { border-color: #9fb3bd; color: #c7d4da; }
-  body.simple #pickPop button.on::after, body.simple #menu button.on::after { color: #c7d4da; }
+  /* the simple look: warm earth tones */
+  body.simple { background: #4e6b55; }
+  body.simple #sheet, body.simple #menu, body.simple #pickPop { background: rgba(52,58,40,.96); color: #f3ead8; }
+  body.simple .panel { background: rgba(47,52,37,.97); color: #f3ead8; }
+  body.simple .round { background: rgba(255,248,230,.16); border-color: rgba(255,248,230,.3); color: #f3ead8; }
+  body.simple input[type=range] { accent-color: #e0a458; }
+  body.simple .panel header button, body.simple #update { background: #e0a458; color: #3a2a12; }
+  body.simple .pill.g-protected, body.simple .pill.g-always { border-color: #e0a458; color: #f0c27f; }
+  body.simple #pickPop button.on { background: rgba(224,164,88,.2); }
+  body.simple #pickPop button.on::after, body.simple #menu button.on::after { color: #f0c27f; }
 </style>
 </head>
 <body>
@@ -378,14 +379,18 @@ function resize() {
 function renderStatic() {
   const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
   const x = c.getContext('2d'); x.scale(DPR, DPR);
-  if (simple()) {           // flat and quiet: a soft gradient and a plain floor
+  if (simple()) {           // flat, calm, earthy: sage water, a clay floor and a few smooth stones
     if (!wall) {
       const g = x.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#2c3e48'); g.addColorStop(1, '#1c262d');
+      g.addColorStop(0, '#8fae8b'); g.addColorStop(0.55, '#6b8f6e'); g.addColorStop(1, '#4e6b55');
       x.fillStyle = g; x.fillRect(0, 0, W, H);
-    } else { x.fillStyle = 'rgba(20,28,34,.35)'; x.fillRect(0, 0, W, H); }
-    x.fillStyle = '#3a4348'; x.fillRect(0, SAND + 4, W, H - SAND - 4);
-    x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(0, SAND + 4, W, 1);
+    }
+    x.fillStyle = '#c98a5b';
+    x.beginPath(); x.moveTo(0, SAND + 6); x.quadraticCurveTo(W * 0.3, SAND - 4, W * 0.55, SAND + 4); x.quadraticCurveTo(W * 0.8, SAND + 10, W, SAND);
+    x.lineTo(W, H); x.lineTo(0, H); x.closePath(); x.fill();
+    for (const [sx, rx, ry, col] of [[0.16, 26, 13, '#a8673f'], [0.24, 15, 9, '#e0b26a'], [0.78, 32, 15, '#7d8a55'], [0.88, 14, 8, '#a8673f']]) {
+      x.fillStyle = col; x.beginPath(); x.ellipse(W * sx, SAND + 8, rx, ry, 0, Math.PI, 0); x.fill();
+    }
     return c;
   }
   if (!wall) {
@@ -490,9 +495,8 @@ function makeSprite(b) {
   x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(0, 0, cx * 2, cy * 2);
   if (b.img) x.drawImage(b.img, cx - r, cy - r, r * 2, r * 2);
   if (simple()) {           // flat: the icon, slightly muted, with a thin quiet ring
-    x.fillStyle = 'rgba(40,52,60,.12)'; x.fillRect(0, 0, cx * 2, cy * 2);
     x.restore();
-    x.strokeStyle = 'rgba(220,230,235,.35)'; x.lineWidth = 1.2;
+    x.strokeStyle = 'rgba(250,240,220,.55)'; x.lineWidth = 1.5;
     x.beginPath(); x.arc(cx, cy, r - .5, 0, 7); x.stroke();
     b.sprite = c; b.spriteR = r; b.spriteSkin = skin;
     return;
@@ -731,7 +735,7 @@ function drawApps() {
   ctx.globalAlpha = 1;
 
   drawFlags();
-  if (simple()) ctx.filter = 'saturate(.35) brightness(.85)';
+  if (simple()) ctx.filter = 'sepia(.3) saturate(.85)';
   if (shark) drawShark(shark);
   if (crab) drawCrab(crab);
   if (hook) drawHook(hook);
