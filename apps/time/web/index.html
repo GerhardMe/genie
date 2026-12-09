@@ -10,16 +10,16 @@
 <main id="views">
   <section id="v-alarm" class="view">
     <button class="corner" id="open-settings" aria-label="Settings">
-      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      <svg viewBox="0 0 24 24" class="gear"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
-    <div class="head" id="a-head"><div class="h-in" id="a-in"></div><div class="h-when" id="a-when"></div></div>
+    <div class="head" id="a-head"><div class="h-label">Next alarm</div><div class="h-in" id="a-in"></div><div class="h-when" id="a-when"></div></div>
     <div class="list" id="alarms"></div>
     <div class="warn" id="access"></div>
     <button class="add" id="add-alarm" aria-label="Add alarm">+</button>
   </section>
 
   <section id="v-sleep" class="view">
-    <div class="head"><div class="h-in" id="s-in"></div><div class="h-when" id="s-when"></div></div>
+    <div class="head"><div class="h-label">Tonight</div><div class="h-in" id="s-in"></div><div class="h-when" id="s-when"></div></div>
     <div id="sleep"></div>
   </section>
 

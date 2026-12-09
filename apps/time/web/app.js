@@ -278,7 +278,7 @@ function daysText(days) {
 // The next alarm, in words: how long until it, and when. Hold it for the fidget spinner.
 function renderHead() {
   const n = nextAlarm();
-  $('#a-in').textContent = n ? fmtIn(n.wake - Date.now()).replace(/^in /, 'In ') : S.alarms.length ? 'No alarm on' : 'No alarms yet';
+  $('#a-in').textContent = n ? fmtIn(n.wake - Date.now()) : S.alarms.length ? 'No alarm on' : 'No alarms yet';
   $('#a-when').textContent = n ? new Date(n.wake).toLocaleDateString(undefined, { weekday: 'long' }) + ' ' + fmtTime(new Date(n.wake))
     + (n.a.label ? ' · ' + n.a.label : '') : '';
 }
@@ -689,6 +689,67 @@ const minutesOf = s => { const [h, m] = hm(s); return h * 60 + m; };
 const sleepLength = (bed, wake) => ((minutesOf(wake) - minutesOf(bed)) % 1440 + 1440) % 1440 || 1440;
 const fmtLen = m => Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 
+// The sleep dial: 24 hours round, midnight at the top. The night (bedtime to wake-up) is the dark
+// part, with stars and a moon; the day the light part, with a sun. Drag the moon (bedtime) or the
+// sun (wake-up) around the rim, in 5-minute steps. onmove(bed, wake) while dragging, ondone() after.
+const STARS = [[.62, .05], [.38, .11], [.78, .17], [.5, .24], [.7, .31], [.3, .36], [.83, .42], [.45, .47], [.66, .55],
+  [.35, .6], [.8, .66], [.52, .71], [.27, .78], [.72, .82], [.42, .88], [.6, .94], [.85, .9], [.33, .99]];
+function sleepDial(bed, wake, onmove, ondone) {
+  const N = 'http://www.w3.org/2000/svg', R = 120, C = 140, mk = (t, a) => { const e = document.createElementNS(N, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = mk('svg', { viewBox: '0 0 280 280', class: 'dial', role: 'img', 'aria-label': 'Sleep schedule' });
+  const pos = (m, r) => { const t = m / 1440 * 2 * Math.PI; return [C + r * Math.sin(t), C - r * Math.cos(t)]; };
+  const span = (a, b) => ((b - a) % 1440 + 1440) % 1440;
+  function draw() {
+    const b = minutesOf(bed), w = minutesOf(wake), night = span(b, w) || 1440;
+    svg.replaceChildren();
+    svg.append(mk('circle', { cx: C, cy: C, r: R, class: 'day' }));
+    const [x1, y1] = pos(b, R), [x2, y2] = pos(w, R);
+    svg.append(mk('path', { class: 'night', d: `M${C},${C} L${x1},${y1} A${R},${R} 0 ${night > 720 ? 1 : 0} 1 ${x2},${y2} Z` }));
+    for (const [r, f] of STARS) {   // stars wherever the night is
+      const m = (f * 1440 + 37) % 1440;
+      if (span(b, m) < night) { const [x, y] = pos(m, r * R); svg.append(mk('circle', { cx: x, cy: y, r: f > .5 ? 1.6 : 1.1, class: 'star' })); }
+    }
+    const [mx, my] = pos(b + night / 2, R * .52);   // a crescent moon in the middle of the night
+    svg.append(mk('circle', { cx: mx, cy: my, r: 11, class: 'moon' }), mk('circle', { cx: mx + 5, cy: my - 3.5, r: 9.5, class: 'moon-cut' }));
+    const [sx, sy] = pos(w + (1440 - night) / 2, R * .55);   // and a sun in the middle of the day
+    const sun = mk('g', { class: 'sun', transform: `translate(${sx},${sy})` });
+    sun.append(mk('circle', { r: 7 }));
+    for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; sun.append(mk('line', { x1: 10 * Math.cos(t), y1: 10 * Math.sin(t), x2: 14 * Math.cos(t), y2: 14 * Math.sin(t) })); }
+    if (1440 - night > 90) svg.append(sun);
+    for (let h = 0; h < 24; h++) {   // the hours round the rim
+      const [a1, b1] = pos(h * 60, R + 6), [a2, b2] = pos(h * 60, R + (h % 6 ? 10 : 14));
+      svg.append(mk('line', { x1: a1, y1: b1, x2: a2, y2: b2, class: 'tick' }));
+      if (h % 6 === 0) { const [lx, ly] = pos(h * 60, R + 24); const t = mk('text', { x: lx, y: ly + 4, class: 'hour' }); t.textContent = pad2(h); svg.append(t); }
+    }
+    const handle = (m, cls) => { const [x, y] = pos(m, R); const g = mk('g', { class: 'handle ' + cls, transform: `translate(${x},${y})` }); g.append(mk('circle', { r: 16 })); return g; };
+    const hb = handle(b, 'bed'), hw = handle(w, 'wake');
+    hb.append(mk('circle', { r: 7, class: 'ico' }), mk('circle', { cx: 3.4, cy: -2.4, r: 6, class: 'ico-cut' }));
+    hw.append(mk('circle', { r: 4.5, class: 'ico' }));
+    for (let i = 0; i < 8; i++) { const t = i * Math.PI / 4; hw.append(mk('line', { x1: 6.5 * Math.cos(t), y1: 6.5 * Math.sin(t), x2: 9 * Math.cos(t), y2: 9 * Math.sin(t), class: 'ico-line' })); }
+    svg.append(hb, hw);
+  }
+  draw();
+  let which = null;
+  const at = e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 280 - C, y = (e.clientY - r.top) / r.height * 280 - C;
+    return Math.round((((Math.atan2(x, -y) / (2 * Math.PI)) * 1440 + 1440) % 1440) / 5) * 5 % 1440; };
+  const near = (m, t) => Math.min(span(m, t), span(t, m));
+  svg.addEventListener('pointerdown', e => {
+    const m = at(e);
+    which = near(m, minutesOf(bed)) <= near(m, minutesOf(wake)) ? 'bed' : 'wake';
+    svg.setPointerCapture(e.pointerId); move(e);
+  });
+  const move = e => {
+    if (!which) return;
+    const m = at(e), v = pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+    if (which === 'bed' && v !== bed && v !== wake) bed = v; else if (which === 'wake' && v !== wake && v !== bed) wake = v; else return;
+    draw(); onmove(bed, wake);
+  };
+  svg.addEventListener('pointermove', move);
+  const up = () => { if (which) { which = null; ondone(); } };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  return svg;
+}
+
 function renderSleep() {
   const sl = S.settings.sleep, box = $('#sleep');
   const now = new Date(), bedToday = new Date(now); bedToday.setHours(...hm(sl.bed), 0, 0);
@@ -703,11 +764,16 @@ function renderSleep() {
   const wake = el('input', { type: 'time', class: 'time-in', value: sl.wake, 'aria-label': 'Wake up' });
   bed.onchange = () => { sl.bed = bed.value || sl.bed; change(); };
   wake.onchange = () => { sl.wake = wake.value || sl.wake; change(); };
+  const dial = sleepDial(sl.bed, sl.wake, (b, w) => {   // while dragging: the times and the hours follow
+    sl.bed = b; sl.wake = w; bed.value = b; wake.value = w;
+    $('#s-when').textContent = fmtLen(sleepLength(b, w)) + ' of sleep';
+  }, change);
   const following = S.alarms.filter(a => a.peg);
   box.replaceChildren(
+    el('div', { class: 'dial-wrap' }, dial),
     el('div', { class: 'pair' },
-      el('label', {}, el('span', {}, 'Bedtime'), bed),
-      el('label', {}, el('span', {}, 'Wake up'), wake)),
+      el('label', {}, el('span', {}, '☾ Bedtime'), bed),
+      el('label', {}, el('span', {}, '☼ Wake up'), wake)),
     el('div', { class: 'sec-title' }, 'Alarms that follow it'),
     ...following.map(a => el('button', { class: 'row-btn', onclick: () => editAlarm(a) },
       el('span', {}, fmtHM(a.time) + (a.label ? ' · ' + a.label : '')),
@@ -1086,33 +1152,43 @@ function refreshSchedule() { lastSchedule = schedule(Date.now() - 2 * MIN); }
 
 // ------------------------------------------------------------------ timer
 
-let typed = '';
-function typedMs() {
-  const t = typed.padStart(6, '0');
-  return (+t.slice(0, 2) * 3600 + +t.slice(2, 4) * 60 + +t.slice(4, 6)) * 1000;
+let typed = '';   // (kept for other apps' SET_TIMER requests)
+
+// A spinning wheel of numbers that snaps to one; the middle row is the value.
+function wheel(count, value, label, onchange) {
+  const H = 56, box = el('div', { class: 'wheel', tabindex: '0', 'aria-label': label });
+  const list = el('div', { class: 'wh-list' }, ...Array.from({ length: count }, (_, i) => el('div', { class: 'wh-item' }, pad2(i))));
+  box.append(list, el('div', { class: 'wh-label' }, label));
+  let t = 0;
+  box.addEventListener('scroll', () => {
+    clearTimeout(t);
+    t = setTimeout(() => { const v = clamp(Math.round(box.scrollTop / H), 0, count - 1); if (v !== value) { value = v; onchange(v); } mark(); }, 90);
+    mark();
+  });
+  const mark = () => { const v = Math.round(box.scrollTop / H); [...list.children].forEach((c, i) => c.classList.toggle('on', i === v)); };
+  requestAnimationFrame(() => { box.scrollTop = value * H; mark(); });
+  box.set = v => { value = v; box.scrollTop = v * H; mark(); };
+  return box;
 }
 function renderTimer(full) {
   if (full) renderAccess();
   const T = S.timer, now = Date.now();
   const running = T.end > 0, paused = !running && T.left > 0, idle = !running && !paused;
-  if (idle && typed) {
-    const t = typed.padStart(6, '0');
-    $('#t-show').textContent = (+t.slice(0, 2) ? t.slice(0, 2) + ':' : '') + t.slice(2, 4) + ':' + t.slice(4, 6);
-  } else $('#t-show').textContent = fmtDur(running ? T.end - now : paused ? T.left : T.dur);
+  $('#v-timer .face').hidden = idle;
+  if (!idle) $('#t-show').textContent = fmtDur(running ? T.end - now : paused ? T.left : T.dur);
   $('#t-sub').textContent = running ? 'ends ' + fmtTime(new Date(T.end)) : paused ? 'paused' : '';
   if (!full) return;
   $('#t-setup').hidden = !idle;
   if (idle) {
-    $('#t-pad').replaceChildren(...['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map(k => el('button', { onclick: () => {
-      if (k === '⌫') typed = typed.slice(0, -1);
-      else if (typed.length < 6 && (typed || k[0] !== '0')) typed = (typed + k).slice(0, 6);
-      renderTimer(true);
-    } }, k)));
+    const sec = Math.round(T.dur / 1000), parts = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60];
+    const set = (i, v) => { parts[i] = v; T.dur = (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000; save(); };
+    const col = (n, i, unit) => el('div', { class: 'wh-col' }, wheel(n, parts[i], unit, v => set(i, v)), el('div', { class: 'wh-unit' }, unit));
+    $('#t-pad').replaceChildren(el('div', { class: 'wheels' },
+      col(24, 0, 'hours'), el('div', { class: 'wh-colon' }, ':'), col(60, 1, 'minutes'), el('div', { class: 'wh-colon' }, ':'), col(60, 2, 'seconds')));
   }
   const ctl = $('#t-ctl');
   ctl.replaceChildren();
   if (idle) ctl.append(el('button', { class: 'main', onclick: () => {
-    if (typed) { T.dur = typedMs(); typed = ''; }
     if (T.dur <= 0) return;
     T.end = Date.now() + T.dur; sync(); refreshSchedule(); renderTimer(true); timerAccess();
   } }, 'Start'));
