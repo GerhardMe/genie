@@ -226,9 +226,9 @@ function renderAlarms() {
     box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') },
       el('button', { class: 'info', style: 'text-align:left', onclick: () => editAlarm(a) },
         el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta)),
-      el('button', { class: 'toggle' + (a.on ? ' on' : ''), 'aria-label': 'On', onclick: () => {
+      el('button', { class: 'toggle' + (a.on ? ' on' : ''), onclick: () => {
         a.on = !a.on; sync(); renderAlarms(); if (a.on) toast(a);
-      } })));
+      } }, a.on ? 'on' : 'off')));
   }
   renderAccess();
 }
@@ -259,7 +259,7 @@ $('#add-alarm').onclick = () => {
 
 function newAlarm(base) {
   return Object.assign({ id: Date.now().toString(36), time: S.settings.sleep.wake, days: [1, 2, 3, 4, 5], on: true, label: '',
-    ramp: 15, sound: 'nrk', channel: 'p1', url: '', light: true, volume: .6, snooze: 9 }, base || {}, { id: Date.now().toString(36), on: true });
+    ramp: 15, sound: 'nrk', channel: 'p1', url: '', light: true, volume: .5, snooze: 9 }, base || {}, { id: Date.now().toString(36), on: true });
 }
 
 function sheet(build) {
@@ -283,10 +283,12 @@ function field(label, control, hint) {
   return el('div', { class: 'field' }, el('span', {}, label, hint ? el('small', {}, hint) : null), control);
 }
 function toggleBtn(on, set) {
-  const b = el('button', { class: 'toggle' + (on ? ' on' : ''), type: 'button' });
-  b.onclick = e => { e.preventDefault(); on = !on; b.classList.toggle('on', on); set(on); };
+  const b = el('button', { class: 'toggle' + (on ? ' on' : ''), type: 'button' }, on ? 'on' : 'off');
+  b.onclick = e => { e.preventDefault(); on = !on; b.classList.toggle('on', on); b.textContent = on ? 'on' : 'off'; set(on); };
   return b;
 }
+const VOLUMES = [[.3, 'Quiet'], [.5, 'Soft'], [.7, 'Loud'], [1, 'Full']];
+const nearest = v => VOLUMES.reduce((a, b) => Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a)[0];
 
 function editAlarm(orig, base) {
   const a = orig ? structuredClone(orig) : newAlarm(base);
@@ -314,8 +316,6 @@ function editAlarm(orig, base) {
         'Presses play for the app that played music last (Spotify, a podcast app…) and slowly turns up the volume. Play something there once so it is ready.'));
     };
     drawSound();
-    const vol = el('input', { type: 'range', min: 10, max: 100, step: 5, value: Math.round(a.volume * 100), style: 'flex:1;max-width:55%;background:none' });
-    vol.oninput = () => a.volume = vol.value / 100;
 
     box.append(
       time, days,
@@ -326,7 +326,8 @@ function editAlarm(orig, base) {
       el('h2', {}, 'Sound'),
       seg(SOUNDS, a.sound, k => { a.sound = k; drawSound(); }),
       soundExtra,
-      field('Volume', vol),
+      el('h2', {}, 'Volume'),
+      seg(VOLUMES, nearest(a.volume), k => a.volume = k),
       field('Sunrise light', toggleBtn(a.light, v => a.light = v), 'Warm full-screen light, brightening'),
       el('h2', {}, 'Snooze'),
       seg([[0, 'Off'], [5, '5 min'], [9, '9'], [10, '10'], [15, '15']], a.snooze, k => a.snooze = k),
@@ -741,7 +742,8 @@ function openSettings() {
       el('h2', {}, 'Clock'),
       field('24-hour clock', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
       field('Seconds', toggleBtn(s.seconds, v => { s.seconds = v; save(); })),
-      field('Timer volume', (() => { const r = el('input', { type: 'range', min: 10, max: 100, step: 5, value: Math.round(s.timerVolume * 100), style: 'max-width:55%;background:none' }); r.oninput = () => { s.timerVolume = r.value / 100; save(); }; return r; })()),
+      el('h2', {}, 'Timer volume'),
+      seg(VOLUMES, nearest(s.timerVolume), k => { s.timerVolume = k; save(); }),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
       G ? el('p', { class: 'sub', style: 'text-align:center' }, 'Time ' + G.versionName()) : null,
     );
