@@ -143,6 +143,30 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            // getUserMedia({audio}) for apps with `microphone: true` (RECORD_AUDIO in the manifest).
+            // Only audio is ever granted; without the manifest permission the request is simply denied.
+            @Override
+            public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                runOnUiThread(() -> {
+                    boolean audio = false;
+                    for (String r : request.getResources())
+                        if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) audio = true;
+                    if (!audio) { request.deny(); return; }
+                    if (checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                        return;
+                    }
+                    if (micRequest != null) micRequest.deny();
+                    micRequest = request;
+                    requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, MIC);
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(android.webkit.PermissionRequest request) {
+                if (micRequest == request) micRequest = null;
+            }
         });
 
         web.setWebViewClient(new WebViewClient() {
@@ -388,6 +412,17 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
+        /** Focus the page and raise the soft keyboard (e.g. to start typing straight away on open). */
+        @JavascriptInterface
+        public void showKeyboard() {
+            runOnUiThread(() -> {
+                web.requestFocus();
+                android.view.inputmethod.InputMethodManager imm =
+                        getSystemService(android.view.inputmethod.InputMethodManager.class);
+                if (imm != null) imm.showSoftInput(web, 0);
             });
         }
 
@@ -886,6 +921,20 @@ public class MainActivity extends Activity {
     }
 
     private static final int PICK_FILE = 41;
+    private static final int MIC = 43;
+    private android.webkit.PermissionRequest micRequest;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        if (requestCode == MIC && micRequest != null) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
+                micRequest.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else micRequest.deny();
+            micRequest = null;
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+    }
     private boolean askedNotifications;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
 

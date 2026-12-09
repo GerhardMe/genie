@@ -1,0 +1,18 @@
+id: io.github.gerhardme.scratchpad
+name: Scratchpad
+summary: One running note. Opens straight to typing; voice memos; every word timestamped.
+description: |
+  A single running document for not forgetting things. It opens with the keyboard up and the
+  cursor at the end, so a thought goes down in a second. Tap the microphone for a voice memo.
+  Every word remembers when it was written: times show in the margin, and tapping a word tells
+  you exactly when. Shows the last 7 days by default; switch to today, 3 days, 30 days or everything.
+  Set in Newsreader (SIL OFL), like Time.
+categories: [Office]
+color: "#f4f4f4"
+icon: "Sp"
+icon_monochrome: icon/monochrome.png
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+internet: false
+microphone: true
+background: "#ffffff"

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Scratchpad</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="periods" aria-label="Show notes from">
+  <button data-p="today">Today</button>
+  <button data-p="3d">3 days</button>
+  <button data-p="7d">Week</button>
+  <button data-p="30d">Month</button>
+  <button data-p="all">All</button>
+</nav>
+<button id="earlier" hidden></button>
+<main id="sheet">
+  <div id="gutter" aria-hidden="true"></div>
+  <div id="field">
+    <div id="mirror" aria-hidden="true"></div>
+    <textarea id="ta" spellcheck="true" autocapitalize="sentences" autocomplete="off"
+              placeholder="Type anything…" aria-label="Notes"></textarea>
+    <div id="memos"></div>
+  </div>
+</main>
+<footer id="bar">
+  <span id="when"></span>
+  <button id="cancel" hidden aria-label="Discard recording">Discard</button>
+  <button id="mic" aria-label="Record a voice memo">
+    <svg viewBox="0 0 24 24" class="i-mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none"/></svg>
+    <svg viewBox="0 0 24 24" class="i-stop"><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+  </button>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

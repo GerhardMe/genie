@@ -25,6 +25,7 @@ The typical request is "make me an app that…".
    internet: false          # true adds the INTERNET permission; keep false unless the app needs the network
    launcher: false          # true: can be the Home app and may list/open all apps (see apps/fishtank)
    alarms: false            # true: a clock app; can set alarms that ring with the app closed (see apps/time)
+   microphone: false        # true: getUserMedia({audio: true}) works (asks the owner once; see apps/scratchpad)
    background: "#121212"    # optional: color shown before the page paints
    ```
 3. Write the app in `apps/<slug>/web/` with `index.html` as the entry point. Rules:
@@ -37,7 +38,7 @@ The typical request is "make me an app that…".
      Links to other hosts open in the system browser. `alert/confirm/prompt` work but prefer in-page UI.
    - `window.genie` (only inside the installed app, so always check `if (window.genie)`):
      `versionCode()`, `versionName()`, `latestVersionCode()` (-1 if unknown), `updateAvailable()`,
-     `openInStore()` (Genie on this app's page), `openStore()` (just Genie's list), `keepScreenOn(bool)`, `fullscreen(bool)` (hide the status and navigation bars; turn it off again when done), `statusBar(bool)` (false: hide only the status bar, page reaches the top edge), `underStatusBar(bool)` (page reaches the top edge under a transparent status bar; `insetTop()` gives its height in CSS px, window event `genie:insets` when it changes), `setBrightness(0..1)` (this window only; `-1` = system setting),
+     `openInStore()` (Genie on this app's page), `openStore()` (just Genie's list), `keepScreenOn(bool)`, `showKeyboard()` (focus the page and raise the soft keyboard: call after focusing an input on open), `fullscreen(bool)` (hide the status and navigation bars; turn it off again when done), `statusBar(bool)` (false: hide only the status bar, page reaches the top edge), `underStatusBar(bool)` (page reaches the top edge under a transparent status bar; `insetTop()` gives its height in CSS px, window event `genie:insets` when it changes), `setBrightness(0..1)` (this window only; `-1` = system setting),
      `barColor(css)` (colour behind the status/navigation bars; normally picked up automatically from the page's top and bottom edges, with icons dark or light to match: only call it if the page changes theme by itself),
      `battery()` (percent, -1 unknown), `charging()`, `torchLevels()` (0 none, 1 on/off, n>1 dimmable)
      and `torch(level)` (0 off; no permission needed; turned off when the app closes). Works offline: "latest" is from the store app's last sync; opening an app also asks the store app to refresh
