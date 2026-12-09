@@ -89,6 +89,15 @@
   #menu b { display: block; padding: 8px 12px 4px; font-size: 13px; opacity: .7; font-weight: 600; }
   #menu button { display: block; width: 100%; text-align: left; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; }
   #menu button:active { background: rgba(255,255,255,.08); }
+  /* the simple look: muted greys instead of aquarium blue */
+  body.simple { background: #1c262d; }
+  body.simple #sheet, body.simple #menu, body.simple #pickPop { background: rgba(34,44,51,.96); }
+  body.simple .panel { background: rgba(28,38,45,.97); }
+  body.simple .round { background: rgba(255,255,255,.08); }
+  body.simple input[type=range] { accent-color: #9fb3bd; }
+  body.simple .panel header button, body.simple #update { background: #9fb3bd; color: #1c262d; }
+  body.simple .pill.g-protected, body.simple .pill.g-always { border-color: #9fb3bd; color: #c7d4da; }
+  body.simple #pickPop button.on::after, body.simple #menu button.on::after { color: #c7d4da; }
 </style>
 </head>
 <body>
@@ -105,6 +114,7 @@
   <button id="sPick">Choose apps<small id="sPickInfo"></small></button>
   <div class="row"><span>Bubble size</span><input id="sSize" type="range" min="0.6" max="1.8" step="0.05"></div>
   <button id="sFoes" class="more">Adversaries<small id="sFoesInfo"></small></button>
+  <button id="sSkin">Look: Aquarium<small>The full, lively tank</small></button>
   <button id="sLabels">Labels: off</button>
   <button id="sStatus">Status bar: hidden<small>Fishtank fills the screen up to the top edge</small></button>
   <button id="sWall">Wallpaper<small>A picture behind the water</small></button>
@@ -150,7 +160,10 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('ft-' + k)) ?? d; } catch { return d; } },
   set(k, v) { localStorage.setItem('ft-' + k, JSON.stringify(v)); },
 };
-let showLabels = store.get('labels', false);  // names off by default; toggle in settings
+let showLabels = store.get('labels', false);
+// Two looks: 'aquarium' (the full, lively tank) and 'simple' (flat, muted, calm: no scenery, slow drift).
+let skin = store.get('skin', 'aquarium');
+const simple = () => skin === 'simple';  // names off by default; toggle in settings
 
 // ------------------------------------------------------------------ apps & usage
 // allApps: everything installed. tank: the apps that live in the tank (residents).
@@ -365,6 +378,16 @@ function resize() {
 function renderStatic() {
   const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
   const x = c.getContext('2d'); x.scale(DPR, DPR);
+  if (simple()) {           // flat and quiet: a soft gradient and a plain floor
+    if (!wall) {
+      const g = x.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#2c3e48'); g.addColorStop(1, '#1c262d');
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+    } else { x.fillStyle = 'rgba(20,28,34,.35)'; x.fillRect(0, 0, W, H); }
+    x.fillStyle = '#3a4348'; x.fillRect(0, SAND + 4, W, H - SAND - 4);
+    x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(0, SAND + 4, W, 1);
+    return c;
+  }
   if (!wall) {
     const g = x.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, '#0e7490'); g.addColorStop(0.45, '#075985'); g.addColorStop(1, '#03263f');
@@ -466,6 +489,14 @@ function makeSprite(b) {
   x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.clip();
   x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(0, 0, cx * 2, cy * 2);
   if (b.img) x.drawImage(b.img, cx - r, cy - r, r * 2, r * 2);
+  if (simple()) {           // flat: the icon, slightly muted, with a thin quiet ring
+    x.fillStyle = 'rgba(40,52,60,.12)'; x.fillRect(0, 0, cx * 2, cy * 2);
+    x.restore();
+    x.strokeStyle = 'rgba(220,230,235,.35)'; x.lineWidth = 1.2;
+    x.beginPath(); x.arc(cx, cy, r - .5, 0, 7); x.stroke();
+    b.sprite = c; b.spriteR = r; b.spriteSkin = skin;
+    return;
+  }
   // glass: darker rim, bright highlight
   const rim = x.createRadialGradient(cx, cy, r * 0.6, cx, cy, r);
   rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(0.85, 'rgba(180,235,255,.12)'); rim.addColorStop(1, 'rgba(200,245,255,.55)');
@@ -477,7 +508,7 @@ function makeSprite(b) {
   x.beginPath(); x.ellipse(cx - r * .38, cy - r * .45, r * .26, r * .13, -0.6, 0, 7); x.fill();
   x.fillStyle = 'rgba(255,255,255,.5)';
   x.beginPath(); x.arc(cx + r * .45, cy + r * .42, r * .06, 0, 7); x.fill();
-  b.sprite = c; b.spriteR = r;
+  b.sprite = c; b.spriteR = r; b.spriteSkin = skin;
 }
 
 // ------------------------------------------------------------------ physics
@@ -517,7 +548,7 @@ function step(dt) {
       continue;
     }
     if (Math.abs(b.r - b.targetR) > 0.3) { b.r += (b.targetR - b.r) * 0.08 * dt; }
-    if (!b.sprite || Math.abs(b.spriteR - b.r) > 1) makeSprite(b);
+    if (!b.sprite || Math.abs(b.spriteR - b.r) > 1 || b.spriteSkin !== skin) makeSprite(b);
     b.alpha = Math.min(1, b.alpha + 0.04 * dt);
     if (b === drag.b) continue;
     if (b.shot) { flyShot(b, dt); continue; }
@@ -568,9 +599,10 @@ function step(dt) {
                        : top + b.r + (0.05 + 0.9 * b.home) * (1 - 0.75 * b.rank) * (bottom - top - 2 * b.r - 18);
     b.vy += (want - b.y) * 0.0006 * dt;
     // lazy wander + tilt
-    b.vx += (Math.sin(t * 0.0007 + b.phase) * 0.018 + tilt.x * 0.13 + slosh.x * (1.3 - b.rank * 0.5)) * dt;
-    b.vy += (Math.cos(t * 0.0009 + b.phase * 1.3) * 0.014 + tilt.y * 0.09 + slosh.y * (1.3 - b.rank * 0.5)) * dt;
-    const damp = Math.pow(0.975, dt);
+    const calm = simple() ? 0.3 : 1;
+    b.vx += (Math.sin(t * 0.0007 + b.phase) * 0.018 * calm + (tilt.x * 0.13 + slosh.x * (1.3 - b.rank * 0.5)) * (simple() ? 0.4 : 1)) * dt;
+    b.vy += (Math.cos(t * 0.0009 + b.phase * 1.3) * 0.014 * calm + (tilt.y * 0.09 + slosh.y * (1.3 - b.rank * 0.5)) * (simple() ? 0.4 : 1)) * dt;
+    const damp = Math.pow(simple() ? 0.95 : 0.975, dt);
     b.vx *= damp; b.vy *= damp;
     b.x += b.vx * dt; b.y += b.vy * dt;
   }
@@ -622,9 +654,22 @@ function step(dt) {
 // ------------------------------------------------------------------ drawing
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (wallFit) drawWall();
+  if (wallFit) {
+    if (simple()) { const cw = wallFit.width / DPR, ch = wallFit.height / DPR; ctx.drawImage(wallFit, (W - cw) / 2, (H - ch) / 2, cw, ch); }   // still
+    else drawWall();
+  }
   ctx.drawImage(staticBg, 0, 0, W, H);
 
+  if (!simple()) drawScenery();
+  // ripples
+  for (const r of ripples) {
+    ctx.strokeStyle = `rgba(220,250,255,${simple() ? r.a * 0.5 : r.a})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke();
+  }
+  drawApps();
+}
+
+function drawScenery() {
   // light rays from the surface
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 5; i++) {
@@ -663,12 +708,9 @@ function draw() {
   ctx.fillStyle = 'rgba(220,250,255,.35)';
   for (const p of fizz) { ctx.beginPath(); ctx.arc(p.x + Math.sin(t * 0.003 + p.p) * 2, p.y, p.r, 0, 7); ctx.fill(); }
 
-  // ripples
-  for (const r of ripples) {
-    ctx.strokeStyle = `rgba(220,250,255,${r.a})`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke();
-  }
+}
 
+function drawApps() {
   // app bubbles
   ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const b of bubbles) {
@@ -689,9 +731,11 @@ function draw() {
   ctx.globalAlpha = 1;
 
   drawFlags();
+  if (simple()) ctx.filter = 'saturate(.35) brightness(.85)';
   if (shark) drawShark(shark);
   if (crab) drawCrab(crab);
   if (hook) drawHook(hook);
+  ctx.filter = 'none';
 
   // pop sparks
   for (const p of sparks) {
@@ -702,7 +746,7 @@ function draw() {
 
 function drawBubble(b) {
     const dim = matches(b) ? 1 : 0.22;
-    let s = 1 + Math.sin(t * 0.002 + b.phase) * 0.015, a = b.alpha * dim;
+    let s = simple() ? 1 : 1 + Math.sin(t * 0.002 + b.phase) * 0.015, a = b.alpha * dim;
     if (b.pop) { const k = Math.min(1, (performance.now() - b.pop) / 220); s *= 1 + k * 0.4; a *= 1 - k; }
     if (b === drag.b) s *= 1.08;
     if (b.hidden) s *= Math.min(1, 22 * CRAB / b.r) * 0.75;
@@ -945,6 +989,7 @@ function endCatch(now, keep) {
 }
 function stepOcto(dt, now) {
   const o = octo;
+  if (simple()) { if (game) endCatch(now, true); o.grab = null; pong = null; return; }   // no octopus in the simple look
   if (!o.placed && W) { o.placed = true; o.x = W * (Math.random() < .5 ? .25 : .75); o.y = SAND * 0.55; octoTarget(); }
   // where it is heading
   let tx = o.tx, ty = o.ty, hover = false;
@@ -1305,7 +1350,7 @@ function playTrick(c, dt, now) {
   } else if (a.kind === 'octo') {                // play catch with the octopus
     if (!a.started) {
       a.started = true; a.until = now + 30000;
-      if (game || octo.grab || pong || !c.hold) { c.act = null; return 0; }
+      if (game || octo.grab || pong || simple() || !c.hold) { c.act = null; return 0; }
       startCatch(c, c.hold, now);
     }
     c.dir = octo.x > c.x ? 1 : -1;
@@ -1752,6 +1797,15 @@ const wallFile = document.getElementById('wallFile');
 document.getElementById('sWall').onclick = () => { closeSheet(); wallFile.value = ''; wallFile.click(); };
 wallFile.onchange = () => { if (wallFile.files[0]) setWall(wallFile.files[0]); };
 document.getElementById('sWallOff').onclick = () => { closeSheet(); localStorage.removeItem(WALL_KEY); loadWall(); };
+const skinBtn = document.getElementById('sSkin');
+function applySkin() {
+  skinBtn.firstChild.textContent = 'Look: ' + (simple() ? 'Simple' : 'Aquarium');
+  skinBtn.querySelector('small').textContent = simple() ? 'Flat, muted and calm' : 'The full, lively tank';
+  document.body.classList.toggle('simple', simple());
+  staticBg = renderStatic();
+}
+skinBtn.onclick = () => { skin = simple() ? 'aquarium' : 'simple'; store.set('skin', skin); applySkin(); };
+applySkin();
 let statusShown = store.get('statusBar', false);
 const statusBtn = document.getElementById('sStatus');
 function applyStatus() {
