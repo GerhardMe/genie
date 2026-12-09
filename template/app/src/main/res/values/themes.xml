@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The window is the app's own background colour from the first frame (app.yml `background`),
+         so nothing flashes in the system's colours before the page paints. -->
     <style name="ShellTheme" parent="android:Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/app_background</item>
     </style>
 </resources>

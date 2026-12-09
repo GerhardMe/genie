@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
 
     WebView web;
     private FrameLayout root;
+    private boolean painted;   // the page has shown its first frame
     private AppApi app;
     private ScreenApi screen;
     private DeviceApi device;
@@ -76,6 +77,18 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+
+        // Keep the launch screen (or the plain background) until the page has painted, at most 2.5 s:
+        // no blank WebView in between, which is what an app looks like while it starts after an update.
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (!painted) return false;
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                return true;
+            }
+        });
+        root.postDelayed(() -> { painted = true; root.invalidate(); }, 2500);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -165,6 +178,11 @@ public class MainActivity extends Activity {
                 if (path.contains("..")) return notFound();
                 String type = mimeType(path);
                 return serve("www" + path, type, "text/html".equals(type));
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                if (!painted) { painted = true; root.invalidate(); }
             }
 
             @Override
