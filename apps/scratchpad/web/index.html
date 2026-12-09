@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <title>Scratchpad</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -14,6 +14,9 @@
   <button data-p="7d">Week</button>
   <button data-p="30d">Month</button>
   <button data-p="all">All</button>
+  <button id="open-settings" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+  </button>
 </nav>
 <button id="earlier" hidden></button>
 <main id="sheet">
@@ -33,6 +36,8 @@
     <svg viewBox="0 0 24 24" class="i-stop"><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
   </button>
 </footer>
+<div id="settings" hidden><div id="settings-in"></div></div>
+<script src="theme.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

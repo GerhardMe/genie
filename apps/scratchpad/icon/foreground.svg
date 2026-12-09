@@ -1,4 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
-  <!-- A large "S" set in Newsreader (web/fonts), like Time's type. -->
-  <text x="216" y="216" dy="0.35em" text-anchor="middle" font-family="Newsreader" font-weight="300" font-size="330" fill="#5c5c5c">S</text>
+  <!-- An "S" in Newsreader (web/fonts), with a pen resting against it. -->
+  <text x="188" y="214" dy="0.35em" text-anchor="middle" font-family="Newsreader" font-weight="300" font-size="240" fill="#5c5c5c">S</text>
+  <g transform="rotate(35 270 230)" fill="none" stroke="#5c5c5c" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M256 128h28v148h-28z"/>
+    <path d="M256 276l14 34 14-34"/>
+    <path d="M256 150h28"/>
+  </g>
 </svg>

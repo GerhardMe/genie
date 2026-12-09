@@ -380,7 +380,8 @@ $('sheet').addEventListener('click', (e) => {
 });
 
 function wake() {
-  if (rec || document.hidden) return;
+  if (window.applyTheme) applyTheme();
+  if (rec || document.hidden || !$('settings').hidden) return;
   const away = Date.now() - lastShown;
   lastShown = Date.now();
   if (away > 5 * 60000) { freshLine(); period = '7d'; computeHidden(); layout(); toEnd(); }
@@ -398,6 +399,7 @@ window.addEventListener('pagehide', save);
 window.addEventListener('genie:resume', wake);
 window.addEventListener('resize', layout);
 
+window.scratchFocus = () => { layout(); toEnd(); };
 load();
 freshLine();
 computeHidden();

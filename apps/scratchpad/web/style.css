@@ -1,5 +1,5 @@
 @font-face { font-family: "Newsreader"; src: url(fonts/newsreader.woff2) format("woff2"); font-weight: 200 800; font-style: normal; }
-/* Same language as Time: two colours (--bg, --fg), Newsreader, thin lines, italic words. Always light. */
+/* Same language as Time: two colours (--bg, --fg, set by theme.js), Newsreader, thin lines, italic words. */
 :root {
   --bg: #ffffff;
   --fg: #5c5c5c;
@@ -124,3 +124,34 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   0%, 100% { box-shadow: 0 0 0 0 var(--line); }
   50% { box-shadow: 0 0 0 12px transparent; }
 }
+
+#open-settings { margin-left: auto; flex: none; width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0 !important; }
+#open-settings svg { width: 20px; height: 20px; fill: var(--soft); }
+
+/* settings: a sheet from the bottom, as in Time */
+input { font: inherit; color: var(--fg); background: var(--fill); border: 0; border-radius: 3px; padding: 10px 12px; min-height: 44px; }
+#settings { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; background: color-mix(in srgb, var(--fg) 30%, transparent); }
+#settings[hidden] { display: none; }
+#settings-in { background: var(--bg); width: 100%; max-height: 92vh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 22px 20px max(20px, env(safe-area-inset-bottom)); }
+.fold { border-bottom: 1px solid var(--line); }
+.fold-head { width: 100%; min-height: 58px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 21px; text-align: left; padding: 14px 0 10px; }
+.fold-sum { font-size: 15px; font-style: italic; color: var(--soft); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fold-body { display: none; padding-bottom: 18px; }
+.fold.open .fold-body { display: block; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
+.field > span { flex: 1; }
+#settings h3 { font-size: 15px; font-weight: 400; font-style: italic; color: var(--soft); margin: 16px 0 8px; }
+.gap { height: 10px; }
+.note { color: var(--soft); font-size: 15px; font-style: italic; margin: 10px 0 0; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { min-height: 40px; padding: 0 12px; border-radius: 3px; background: var(--fill); font-size: 15px; }
+.seg button.on { background: var(--fg); color: var(--bg); }
+.grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 14px 0 6px; }
+.grid button { aspect-ratio: 1; min-height: 40px; border-radius: 3px; border: 1px solid var(--line); }
+.grid button.on { outline: 2px solid var(--fg); outline-offset: 2px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; }
+.swatches button { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; border: 1.5px solid var(--line); }
+.swatches button.on { outline: 2px solid var(--fg); outline-offset: 3px; }
+.btns { display: flex; gap: 10px; margin-top: 20px; }
+.pill { flex: 1; min-height: 52px; padding: 0 20px; border-radius: 3px; border: 1px solid var(--fg); font-size: 18px; }
+.pill.main { background: var(--fg); color: var(--bg); }
