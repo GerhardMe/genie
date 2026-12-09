@@ -82,6 +82,22 @@
   .trn .in { background: var(--card); }
   .trn .op { background: var(--tint); font-weight: 600; }
   .credit { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+  .glancehead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .bigbtn { padding: 8px 12px; margin: 14px 0 6px; border-radius: 4px; border: 1px solid var(--line); background: var(--card); font-size: 13px; font-weight: 600; }
+  .trn { cursor: zoom-in; }
+  #big { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; background: var(--paper);
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #big.on { display: flex; }
+  #big .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  #big .bar b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; }
+  #big .bar button { min-height: 40px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 600; }
+  #big .bar button.close { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  #bigStage { position: relative; flex: 1; overflow: hidden; }
+  #bigBox { position: absolute; transform-origin: center; }
+  #bigBox .trn { cursor: default; font-size: 17px; line-height: 1.3; }
+  #bigBox .trn > div { padding: 10px 12px; }
+  .wakebtn { flex: none; padding: 6px 10px; border-radius: 4px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .wakebtn.on { background: var(--green); border-color: var(--green); color: var(--on-green); }
   @media (min-width: 480px) { .trn { font-size: 13.5px; } .trn > div { padding: 7px 9px; } }
 
   /* guide */
@@ -138,6 +154,11 @@
 
 <div id="guide" class="page">
   <div class="wrap guide" id="guideBody"></div>
+</div>
+
+<div id="big">
+  <div class="bar"><b id="bigTitle"></b><button id="bigTurn">Turn</button><button class="close" id="bigClose">Close</button></div>
+  <div id="bigStage"><div id="bigBox"></div></div>
 </div>
 
 <div id="timers"></div>
@@ -466,6 +487,7 @@ function showRecipe(id) {
   const done = store.get('done-' + r.id, []);
   $('sheet').innerHTML = `
     <div class="rhead"><h2>${typo(r.name)}</h2>
+      <button class="wakebtn${awakePref ? ' on' : ''}" id="awake" aria-pressed="${awakePref}">${awakePref ? 'Screen stays on' : 'Screen may sleep'}</button>
       <button class="mark${favs.includes(r.id) ? ' on' : ''}" id="mark">${favs.includes(r.id) ? 'Saved' : 'Save'}</button></div>
     <p class="lore">${typo(r.lore)}</p>
     <div class="facts">
@@ -479,13 +501,19 @@ function showRecipe(id) {
     <ol class="steps">${r.steps.map((s, i) => `<li data-i="${i}" class="${done.includes(i) ? 'done' : ''}"><span class="n">${i + 1}</span>
       <span class="t">${typo(s.t)}${s.timer ? `<br><button class="timer-link" data-timer="${i}">Timer · ${s.timer} min</button>` : ''}</span></li>`).join('')}</ol>
     <p class="note"><b>Tip.</b> ${typo(r.tip)}</p>
-    <h3 class="label">At a glance</h3>
+    <div class="glancehead"><h3 class="label">At a glance</h3>${TRN[r.id] ? '<button class="bigbtn" id="bigOpen">Big screen</button>' : ''}</div>
     ${glance(r.id)}
     <p class="credit">Read left to right, after Michael Chu’s Cooking for Engineers.</p>
     <p class="fin" id="fin"></p>`;
   renderIng(); checkFin();
   $('minus').onclick = () => { serves = Math.max(1, serves - 1); renderIng(); };
   $('plus').onclick = () => { serves = Math.min(12, serves + 1); renderIng(); };
+  $('awake').onclick = () => {
+    awakePref = !awakePref; store.set('awake', awakePref);
+    $('awake').classList.toggle('on', awakePref); $('awake').setAttribute('aria-pressed', awakePref);
+    $('awake').textContent = awakePref ? 'Screen stays on' : 'Screen may sleep';
+    updateWake();
+  };
   $('mark').onclick = () => { toggleFav(r.id); const on = favs.includes(r.id); $('mark').classList.toggle('on', on); $('mark').textContent = on ? 'Saved' : 'Save'; };
 }
 function renderIng() {
@@ -496,6 +524,7 @@ function renderIng() {
   }).join('');
 }
 $('sheet').onclick = e => {
+  if (e.target.closest('#bigOpen, .trn')) { go('#r/' + current.id + '/big'); return; }
   const tb = e.target.closest('[data-timer]');
   if (tb) { const i = +tb.dataset.timer; startTimer(current.name + ', step ' + (i + 1), current.steps[i].timer); return; }
   const li = e.target.closest('ol.steps li');
@@ -537,7 +566,6 @@ function startTimer(label, minutes) {
   timers.push({ id: Date.now() + Math.random(), label, end: Date.now() + minutes * 60000 });
   store.set('timers', timers);
   navigator.vibrate && navigator.vibrate(15);
-  wake(true);
   tick();
 }
 function beep() {
@@ -566,7 +594,7 @@ function tick() {
   }).join('');
   const ringing = timers.some(t => t.end <= now);
   if (ringing && now - lastRing > 2500) { lastRing = now; beep(); navigator.vibrate && navigator.vibrate([300, 150, 300]); }
-  if (!timers.length) wake(false);
+  updateWake();
 }
 $('timers').onclick = e => {
   const b = e.target.closest('[data-stop]'); if (!b) return;
@@ -574,27 +602,68 @@ $('timers').onclick = e => {
   store.set('timers', timers); tick();
 };
 setInterval(tick, 500);
-let lock = null;   // keep the screen on while something is cooking
+// Keep the screen on while something is cooking, and (unless turned off) while a recipe is open.
+let awakePref = store.get('awake', true), wanted = null;
+function updateWake() {
+  const want = timers.length > 0 || (awakePref && location.hash.startsWith('#r/'));
+  if (want === wanted) return;
+  wanted = want;
+  if (window.genie && window.genie.keepScreenOn) window.genie.keepScreenOn(want);
+  wake(want);
+}
+let lock = null;
 async function wake(on) {
   try {
     if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); }
     if (!on && lock) { lock.release(); lock = null; }
   } catch (e) { lock = null; }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && timers.length) { wake(true); tick(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { wanted = null; tick(); } });
+
+// ------------------------------------------------------------------ big screen for the at-a-glance table
+// Fills the screen; turned sideways when the phone is upright, since these tables are wide.
+let bigTurn = store.get('bigTurn', null);   // null: follow the phone, true/false: the owner's choice
+function layoutBig() {
+  if (!$('big').classList.contains('on')) return;
+  const st = $('bigStage'), box = $('bigBox'), sw = st.clientWidth, sh = st.clientHeight, pad = 12;
+  const turned = bigTurn == null ? sh > sw : bigTurn;
+  const w = (turned ? sh : sw) - pad * 2, ah = (turned ? sw : sh) - pad * 2;
+  box.style.transform = 'none'; box.style.width = w + 'px';
+  const h = box.offsetHeight, scale = Math.min(1, ah / h);   // shrink to fit if it is very tall
+  box.style.left = (sw - w) / 2 + 'px'; box.style.top = (sh - h) / 2 + 'px';
+  box.style.transform = `${turned ? 'rotate(90deg) ' : ''}scale(${scale})`;
+}
+function openBig(id) {
+  $('bigTitle').textContent = RECIPES.find(r => r.id === id).name.replace(/'/g, '’');
+  $('bigBox').innerHTML = glance(id);
+  $('big').classList.add('on');
+  layoutBig();
+}
+$('bigClose').onclick = () => history.back();
+$('bigTurn').onclick = () => {
+  const st = $('bigStage'), now = bigTurn == null ? st.clientHeight > st.clientWidth : bigTurn;
+  bigTurn = !now; store.set('bigTurn', bigTurn); layoutBig();
+};
+window.addEventListener('resize', layoutBig);
 
 // ------------------------------------------------------------------ navigation (hash, so Back works)
 function go(hash, replace) { if (replace) history.replaceState(null, '', hash || '#'); else location.hash = hash; route(); }
 function route() {
   const h = location.hash;
   for (const p of ['home', 'recipe', 'guide']) $(p).classList.remove('on');
-  if (h.startsWith('#r/')) { serves = 2; showRecipe(h.slice(3)); $('recipe').classList.add('on'); window.scrollTo(0, 0); }
+  const [rid, sub] = h.startsWith('#r/') ? h.slice(3).split('/') : [];
+  if (rid && sub === 'big' && TRN[rid]) openBig(rid); else $('big').classList.remove('on');
+  if (rid) {
+    if (!current || current.id !== rid || !$('sheet').innerHTML) { serves = 2; showRecipe(rid); window.scrollTo(0, 0); }
+    $('recipe').classList.add('on');
+  }
   else if (h === '#guide') { tab = 'guide'; $('guide').classList.add('on'); window.scrollTo(0, 0); }
   else { tab = h === '#fav' ? 'fav' : 'recipes'; $('home').classList.add('on'); renderList(); }
   const inRecipe = h.startsWith('#r/');
   $('tRecipes').classList.toggle('on', !inRecipe && tab === 'recipes');
   $('tFav').classList.toggle('on', !inRecipe && tab === 'fav');
   $('tGuide').classList.toggle('on', !inRecipe && tab === 'guide');
+  updateWake();
 }
 window.addEventListener('hashchange', route);
 $('back').onclick = () => history.length > 1 ? history.back() : go('#', true);
