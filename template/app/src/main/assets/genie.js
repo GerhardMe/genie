@@ -188,6 +188,15 @@
   var later = function (ms) { return function () { setTimeout(pick, ms); }; };
   addEventListener('load', function () { pick(); setTimeout(pick, 300); setTimeout(pick, 1500); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later(60));
+  // A page that recolours itself (a class or style on <html> or <body>, e.g. its own night theme)
+  // gets its bars recoloured too: just after the change, and again when a colour transition is done.
+  var soon = 0;
+  var changed = function () { clearTimeout(soon); soon = setTimeout(pick, 80); };
+  new MutationObserver(changed).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+  addEventListener('DOMContentLoaded', function () {
+    new MutationObserver(changed).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+  });
+  addEventListener('transitionend', function (e) { if (e.target === document.body || e.target === document.documentElement) changed(); });
   addEventListener('hashchange', later(120));
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(pick, 60); });
 })();

@@ -142,7 +142,11 @@ function applyTheme() {
   r.classList.toggle('dark', dark);
   r.style.setProperty('--bg', c.bg);
   r.style.setProperty('--fg', c.fg);
+  if (!R) bars(c.bg);
 }
+// The status and navigation bars take the colour Time shows: the theme's, or the sunrise while ringing.
+let barsNow = '';
+function bars(css) { if (G && css && css !== barsNow) { barsNow = css; G.screen.barColor(css); } }
 
 // ------------------------------------------------------------------ alarms → Android
 
@@ -296,9 +300,7 @@ function renderAlarms() {
     box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') },
       el('button', { class: 'info', style: 'text-align:left', onclick: () => editAlarm(a) },
         el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta)),
-      el('button', { class: 'toggle' + (a.on ? ' on' : ''), onclick: () => {
-        a.on = !a.on; sync(); renderAlarms(); if (a.on) toast(a);
-      } }, a.on ? 'on' : 'off')));
+      switchEl(a.on, () => { a.on = !a.on; sync(); renderAlarms(); if (a.on) toast(a); })));
   }
   renderAccess();
 }
@@ -341,14 +343,56 @@ function newAlarm(base) {
     base || {}, { id: Date.now().toString(36), on: true });
 }
 
+// Sheets (editor, settings, pages inside them) slide up from the bottom. Pull one down by its handle,
+// or from its top when it is scrolled up, to close it; Android's Back closes it too.
 function sheet(build) {
   const s = $('#sheet'), inner = $('#sheet-in');
-  inner.replaceChildren();
+  inner.replaceChildren(el('div', { class: 'grab', 'aria-hidden': 'true' }));
   build(inner);
+  inner.style.transform = '';
+  if (s.hidden) history.pushState({ sheet: 1 }, '', location.hash);
   s.hidden = false;
   inner.scrollTop = 0;
 }
-function closeSheet() { $('#sheet').hidden = true; stopPreview(); stopListening(); previewMode = null; applyTheme(); render(); }
+// then: what to do after closing (e.g. switch tab), run once the history step back is done.
+let afterBack = null;
+function closeSheet(then) {
+  if ($('#sheet').hidden) { if (typeof then === 'function') then(); return; }
+  $('#sheet').hidden = true; stopPreview(); stopListening(); previewMode = null; applyTheme(); render();
+  if (history.state && history.state.sheet) { afterBack = typeof then === 'function' ? then : null; history.back(); }
+  else if (typeof then === 'function') then();
+}
+addEventListener('popstate', () => {
+  if (!$('#sheet').hidden) closeSheet();
+  else if (afterBack) { const f = afterBack; afterBack = null; f(); }
+});
+{
+  const inner = $('#sheet-in');
+  let y0 = null, dy = 0, t0 = 0;
+  inner.addEventListener('touchstart', e => {
+    const onHandle = e.target.classList.contains('grab') || e.touches[0].clientY - inner.getBoundingClientRect().top < 40;
+    if (inner.scrollTop > 0 && !onHandle) { y0 = null; return; }
+    if (e.target.closest('input[type=range], .gr-plot')) { y0 = null; return; }   // sliders and graphs drag sideways
+    y0 = e.touches[0].clientY; dy = 0; t0 = Date.now();
+  }, { passive: true });
+  inner.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 0 && inner.scrollTop <= 0) {
+      e.preventDefault();
+      inner.style.transition = 'none';
+      inner.style.transform = `translateY(${dy}px)`;
+    } else if (dy < 0) { y0 = null; inner.style.transform = ''; }
+  }, { passive: false });
+  inner.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    y0 = null;
+    inner.style.transition = 'transform .2s ease-out';
+    const fast = dy > 60 && Date.now() - t0 < 250;
+    if (dy > inner.offsetHeight * .25 || fast) { inner.style.transform = `translateY(${inner.offsetHeight}px)`; setTimeout(closeSheet, 180); }
+    else inner.style.transform = '';
+  });
+}
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
 function seg(options, value, onpick) {
@@ -361,10 +405,31 @@ function seg(options, value, onpick) {
 function field(label, control, hint) {
   return el('div', { class: 'field' }, el('span', {}, label, hint ? el('small', {}, hint) : null), control);
 }
+// On/off: a thin line with a ball, solid at the right when on, hollow at the left when off.
+function switchEl(on, onclick) {
+  return el('button', { class: 'switch' + (on ? ' on' : ''), type: 'button', role: 'switch', 'aria-checked': String(on), onclick }, el('i'));
+}
 function toggleBtn(on, set) {
-  const b = el('button', { class: 'toggle' + (on ? ' on' : ''), type: 'button' }, on ? 'on' : 'off');
-  b.onclick = e => { e.preventDefault(); on = !on; b.classList.toggle('on', on); b.textContent = on ? 'on' : 'off'; set(on); };
+  const b = switchEl(on, e => { e.preventDefault(); on = !on; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); set(on); });
   return b;
+}
+
+// A number picker: − value +, hold to repeat. show(v) gives the value's text (and a line under it).
+function stepper(label, value, min, max, step, show, onchange) {
+  const val = el('div', { class: 'st-val' }), sub = el('div', { class: 'st-sub' });
+  const draw = () => { const [t, u] = [].concat(show(value)); val.textContent = t; sub.textContent = u || ''; };
+  const by = d => { const v = clamp(value + d, min, max); if (v !== value) { value = v; draw(); onchange(v); } };
+  const btn = (txt, d, name) => {
+    const b = el('button', { type: 'button', 'aria-label': name }, txt);
+    let t1 = 0, t2 = 0;
+    const end = () => { clearTimeout(t1); clearInterval(t2); };
+    b.addEventListener('pointerdown', () => { by(d); t1 = setTimeout(() => { t2 = setInterval(() => by(d), 90); }, 420); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, end);
+    return b;
+  };
+  draw();
+  return el('div', { class: 'stepper' }, el('div', { class: 'st-label' }, label),
+    el('div', { class: 'st-row' }, btn('−', -step, 'Less'), el('div', { class: 'st-mid' }, val, sub), btn('+', step, 'More')));
 }
 const VOLUMES = [[.3, 'Quiet'], [.5, 'Soft'], [.7, 'Loud'], [1, 'Full']];
 const nearest = v => VOLUMES.reduce((a, b) => Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a)[0];
@@ -486,7 +551,8 @@ function editAlarm(orig, base, draft) {
   const graphs = [graph('light', 'Light'), graph('sound', 'Sound')];
   const axis = el('div', { class: 'gr-axis' }), offsetBox = el('div');
   const offsetText = o => !o ? 'light and sound full together' : o > 0 ? 'light full ' + o + ' min before sound' : 'sound full ' + -o + ' min before light';
-  const offsetSlider = slider('Offset', -30, 30, 1, a.offset || 0, offsetText, v => {
+  const offsetSlider = stepper('Offset', a.offset || 0, -30, 30, 1,
+    o => [!o ? '0 min' : (o > 0 ? '+' : '−') + Math.abs(o) + ' min', !o ? 'together' : o > 0 ? 'light first' : 'sound first'], v => {
     a.offset = v;
     axisSpan = 60 + Math.abs(v);
     drawGraphs();
@@ -500,7 +566,7 @@ function editAlarm(orig, base, draft) {
     drawGraphs();
     offsetBox.replaceChildren(a.light && a.sound !== 'none' ? offsetSlider : '');
   }
-  wakeBox.append(...graphs.map(g => g.row), axis, offsetBox);
+  wakeBox.append(...graphs.map(g => g.row), axis);
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
     time.onchange = () => { a.time = time.value || a.time; editAlarm(orig, base, a); };
@@ -515,7 +581,7 @@ function editAlarm(orig, base, draft) {
       slider('Wake-up ' + fmtHM(S.settings.sleep.wake), -60, 60, 5, a.peg.offset, pegText, v => {
         a.peg.offset = v; a.time = pegTime(v); timeBox.querySelector('.peg-time').textContent = fmtHM(a.time);
       }),
-      el('button', { class: 'link', onclick: () => { closeSheet(); show('sleep'); } }, 'Change the sleep schedule →')) : time;
+      el('button', { class: 'link', onclick: () => closeSheet(() => show('sleep')) }, 'Change the sleep schedule →')) : time;
     const days = el('div', { class: 'days' });
     const drawDays = () => days.replaceChildren(...ORDER.map(d => el('button', { class: a.days.includes(d) ? 'on' : '', onclick: () => {
       a.days = a.days.includes(d) ? a.days.filter(x => x !== d) : [...a.days, d]; drawDays();
@@ -539,9 +605,9 @@ function editAlarm(orig, base, draft) {
       when, timeBox, days, label,
       el('div', { class: 'sec-title' }, 'Wake-up'),
       wakeBox,
+      el('div', { class: 'steppers' }, offsetBox,
+        stepper('Snooze', a.snooze, 0, 30, 1, v => [v ? v + ' min' : 'off', v ? 'each time' : 'no snooze'], v => a.snooze = v)),
       soundBox,
-      el('div', { class: 'sec-title' }, 'Snooze'),
-      slider('Snooze', 0, 20, 1, a.snooze, v => v ? v + ' min' : 'off', v => a.snooze = v),
       el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } }, 'Try the whole wake-up · 20 s'),
       el('div', { class: 'btns' },
         orig ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
@@ -646,8 +712,7 @@ function renderSleep() {
     ...following.map(a => el('button', { class: 'row-btn', onclick: () => editAlarm(a) },
       el('span', {}, fmtHM(a.time) + (a.label ? ' · ' + a.label : '')),
       el('span', { class: 'row-val' }, (a.on ? daysText(a.days) : 'off') + ' · ' + (a.peg.offset ? (a.peg.offset > 0 ? '+' : '−') + Math.abs(a.peg.offset) + ' min' : 'wake-up') + ' ›'))),
-    following.length ? '' : el('p', { class: 'note' }, 'None yet. An alarm can follow the wake-up time (or some minutes before or after it), and moves when it moves.'),
-    el('button', { class: 'pill add-peg', onclick: () => editAlarm(null, { peg: { offset: 0 }, time: sl.wake }) }, '+ Alarm at the wake-up time'),
+    following.length ? '' : el('p', { class: 'note' }, 'None yet. In an alarm, choose “With the sleep schedule”: it then follows the wake-up time (or some minutes before or after it).'),
     el('div', { class: 'sec-title' }, 'Evening'),
     field('Bedtime reminder', toggleBtn(sl.remind, v => {
       sl.remind = v; change();
@@ -906,7 +971,8 @@ function ring(info) {
   $('#r-snooze').hidden = !a.snooze;
   if (G) {
     r.volBefore = G.media.volume();
-    if (!r.preview) { G.screen.keepOn(true); G.screen.fullscreen(true); }
+    G.screen.keepOn(true);
+    if (!r.preview) G.screen.fullscreen(true);
   }
   // Loudness 0..1 of the chosen volume: slow at first (most of the rise comes late).
   r.level = () => Math.pow(along(r.sound), 1.6);
@@ -919,20 +985,24 @@ function stepRing() {
   const r = R;
   if (!r) return;
   const now = Date.now(), a = r.a;
+  if (G && now - (r.keptAt || 0) > 5000) { r.keptAt = now; G.screen.keepOn(true); }   // the screen stays on all through
   $('#r-time').textContent = fmtTime(new Date());
   const ringEl = $('#ring');
   if (a.light && now >= r.light.start) {
     const p = along(r.light);
     ringEl.style.background = sunrise(p);
+    bars(sunrise(p));
     ringEl.style.color = p > .45 ? 'rgba(60,30,10,.55)' : 'rgba(255,190,140,.45)';
-    if (G && !r.preview) G.screen.brightness(Math.max(.01, Math.pow(p, 1.5)));
+    if (G && !r.preview) G.screen.brightness(Math.max(.03, Math.pow(p, 1.5)));   // visibly on, from a faint ember
   } else if (r.kind === 't' || (!a.light && now >= r.wake)) {   // a timer, or past the wake time without a light: the app's colours
     ringEl.style.background = 'var(--bg)';
     ringEl.style.color = 'var(--fg)';
+    bars(S.settings[isDark() ? 'dark' : 'light'].bg);
   } else {   // night: black, the time faint
     ringEl.style.background = '#000';
+    bars('#000000');
     ringEl.style.color = 'rgba(255,255,255,.28)';
-    if (G && !r.preview) G.screen.brightness(.01);
+    if (G && !r.preview) G.screen.brightness(.03);
   }
   if (r.kind !== 't' && now < r.wake) $('#r-label').textContent = (a.label || 'Wake up') + ' · ' + fmtTime(new Date(r.wake));
   else if (r.kind !== 't') $('#r-label').textContent = a.label || 'Good morning';
@@ -967,13 +1037,13 @@ function stopRing(restore = true) {
   stopTone();
   if (r.media && G) G.media.key('pause');
   if (G && r.volBefore != null && (!r.preview || r.media)) G.media.setVolume(r.volBefore);
-  if (G && !r.preview && restore) {
-    G.screen.brightness(-1);
+  if (G && restore) {
     G.screen.keepOn(false);
-    G.screen.fullscreen(false);
+    if (!r.preview) { G.screen.brightness(-1); G.screen.fullscreen(false); }
   }
   R = null;
   $('#ring').hidden = true;
+  applyTheme();
 }
 function stop(snooze) {
   const r = R;

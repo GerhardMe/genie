@@ -85,7 +85,9 @@ own scripts run. Areas marked with a capability exist only when the app has it (
   `statusBar(bool)` (false: hide only the status bar, page reaches the top edge),
   `underStatusBar(bool)` (page reaches the top edge under a transparent status bar; `insetTop()` gives its
   height in CSS px, `insets` fires when it changes), `barColor(css)` (the bars normally take the colours at
-  the page's top and bottom edges, icons dark or light to match: only call it if the page changes theme by itself).
+  the page's top and bottom edges, icons dark or light to match, and again when the page's own colours change
+  (a class or style on `<html>`/`<body>`). Call it for colours the shell can't see change, e.g. a full-screen
+  overlay that fades; once called, the page decides the colour from then on).
 - `genie.device`: `battery()` (`{level: percent or -1, charging}`), `vibrate(ms)`,
   `torchLevels()` (0 none, 1 on/off, n>1 dimmable) and `torch(level)` (0 off; no permission needed;
   turned off when the app closes).

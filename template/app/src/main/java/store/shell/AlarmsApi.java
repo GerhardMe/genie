@@ -63,9 +63,13 @@ final class AlarmsApi {
         return true;
     }
 
+    /** While an alarm rings: over the lock screen, the screen turned on and kept on (from the first moment,
+     *  before the page has even loaded), until the alarm is stopped or snoozed. */
     private void overLock(boolean on) {
         a.setShowWhenLocked(on);
         a.setTurnScreenOn(on);
+        if (on) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     /** Hands over the upcoming alarm moments, JSON [{id, at (epoch ms), label, kind?, text?}]. False if the system refused. */
