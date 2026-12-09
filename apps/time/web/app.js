@@ -26,8 +26,8 @@ const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const DEFAULTS = {
   settings: {
     theme: 'system',            // system | light | dark | sleep
-    light: { bg: '#ffffff', fg: '#8a8a8a' },
-    dark: { bg: '#4d4d4d', fg: '#000000' },
+    light: { bg: '#ffffff', fg: '#5c5c5c' },
+    dark: { bg: '#6e6e6e', fg: '#000000' },
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },
     timerVolume: .7,
@@ -52,6 +52,9 @@ function load() {
   } catch (e) { return structuredClone(DEFAULTS); }
 }
 function save() { localStorage.setItem('time.v1', JSON.stringify(S)); }
+// The first colours were too dim: move anyone still on them to the brighter ones.
+if (S.settings.light.bg + S.settings.light.fg === '#ffffff#8a8a8a') S.settings.light = { bg: '#ffffff', fg: '#5c5c5c' };
+if (S.settings.dark.bg + S.settings.dark.fg === '#4d4d4d#000000') S.settings.dark = { bg: '#6e6e6e', fg: '#000000' };
 
 // ------------------------------------------------------------------ time formatting
 
@@ -81,8 +84,8 @@ function fmtIn(ms) {
 // ------------------------------------------------------------------ theme and colours
 
 const PRESETS = {
-  light: [['#ffffff', '#8a8a8a'], ['#f4f1ea', '#8c8272'], ['#eef1ee', '#6f7d71'], ['#eef1f5', '#6c7889'], ['#fbefe9', '#a07362'], ['#ffffff', '#111111']],
-  dark: [['#4d4d4d', '#000000'], ['#1c1c1c', '#7a7a7a'], ['#000000', '#5a2a1c'], ['#1b2230', '#6f7d95'], ['#243028', '#0b120d'], ['#000000', '#9a9a9a']],
+  light: [['#ffffff', '#5c5c5c'], ['#f4f1ea', '#5e5446'], ['#eef1ee', '#465448'], ['#eef1f5', '#46526a'], ['#fbefe9', '#7a4a38'], ['#ffffff', '#111111']],
+  dark: [['#6e6e6e', '#000000'], ['#1c1c1c', '#a8a8a8'], ['#000000', '#a0583a'], ['#1b2230', '#9fadc6'], ['#6b8270', '#0b120d'], ['#000000', '#d0d0d0']],
 };
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 function inSleep(now = new Date()) {
@@ -258,6 +261,7 @@ function renderAccess() {
   try { acc = JSON.parse(G.alarmAccess()); } catch (e) {}
   const why = { notifications: 'Allow notifications, or alarms cannot ring', fullScreen: 'Allow full-screen alarms, so they open over the lock screen', exact: 'Allow alarms and reminders' };
   for (const k of Object.keys(why)) if (acc[k] === false) box.append(el('button', { onclick: () => G.fixAlarmAccess(k) }, why[k] + ' →'));
+  if (S.alarms.some(a => a.on && (a.sound === 'nrk' || a.sound === 'url')) && !netOk()) box.append(netButton().firstChild);
 }
 $('#add-alarm').onclick = () => {
   const last = S.alarms[S.alarms.length - 1];
@@ -266,7 +270,7 @@ $('#add-alarm').onclick = () => {
 
 function newAlarm(base) {
   return Object.assign({ id: Date.now().toString(36), time: S.settings.sleep.wake, days: [1, 2, 3, 4, 5], on: true, label: '',
-    ramp: 15, sound: 'nrk', channel: 'p1', url: '', light: true, volume: .5, snooze: 9 }, base || {}, { id: Date.now().toString(36), on: true });
+    ramp: 15, sound: netOk() ? 'nrk' : 'tone', channel: 'p1', url: '', light: true, volume: .5, snooze: 9 }, base || {}, { id: Date.now().toString(36), on: true });
 }
 
 function sheet(build) {
@@ -318,6 +322,12 @@ function fold(title, summary, build, open = false) {
   return wrap;
 }
 
+// Time works without the network; only radio needs it. GrapheneOS lets the owner refuse Network
+// for an app, so ask here, when radio is picked, rather than up front.
+const netOk = () => !G || !G.networkAllowed || G.networkAllowed();
+const netButton = () => el('div', { class: 'warn' }, el('button', { onclick: () => G.openAppSettings() },
+  'Radio needs network access. Allow it in Time’s settings →'));
+
 function wakeSummary(a) {
   return [a.ramp ? a.ramp + ' min rise' : 'no rise', soundName(a), a.light ? 'light' : '', a.label].filter(Boolean).join(' · ');
 }
@@ -337,6 +347,7 @@ function editAlarm(orig, base) {
       const soundExtra = el('div');
       const drawSound = () => {
         soundExtra.replaceChildren();
+        if ((a.sound === 'nrk' || a.sound === 'url') && !netOk()) soundExtra.append(netButton());
         if (a.sound === 'nrk') soundExtra.append(el('div', { class: 'gap' }), seg(CHANNELS, a.channel, k => a.channel = k));
         if (a.sound === 'url') {
           const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin-top:10px' });
