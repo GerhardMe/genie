@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private FrameLayout root;
     private boolean immersive;   // genie.fullscreen(true): system bars hidden, content under the cutout too
+    private boolean hideStatus;  // genie.statusBar(false): only the status bar hidden, navigation kept
     private int cutoutMode;
 
     @Override
@@ -71,15 +72,20 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Android 15+ draws apps edge-to-edge; keep content clear of the system bars and keyboard.
-        if (Build.VERSION.SDK_INT >= 35) {
+        // Android 15+ draws apps edge-to-edge; keep content clear of the system bars and keyboard
+        // (except where the app asked to use that space: genie.fullscreen / genie.statusBar).
+        if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
+                if (Build.VERSION.SDK_INT < 35 && !immersive && !hideStatus) {   // the window fits the bars itself
+                    v.setPadding(0, 0, 0, 0);
+                    return insets;
+                }
                 Insets i = insets.getInsets(
                         android.view.WindowInsets.Type.systemBars()
                                 | android.view.WindowInsets.Type.displayCutout()
                                 | android.view.WindowInsets.Type.ime());
                 if (immersive) v.setPadding(0, 0, 0, 0);
-                else v.setPadding(i.left, i.top, i.right, i.bottom);
+                else v.setPadding(i.left, hideStatus ? 0 : i.top, i.right, i.bottom);
                 return android.view.WindowInsets.CONSUMED;
             });
         }
@@ -309,7 +315,13 @@ public class MainActivity extends Activity {
         /** True fullscreen: hides the status and navigation bars (a swipe from the edge shows them briefly). */
         @JavascriptInterface
         public void fullscreen(boolean on) {
-            runOnUiThread(() -> applyFullscreen(on));
+            runOnUiThread(() -> { immersive = on; applyBars(); });
+        }
+
+        /** Hide (false) or show (true) just the status bar; the navigation buttons stay. The page then reaches the top edge. */
+        @JavascriptInterface
+        public void statusBar(boolean visible) {
+            runOnUiThread(() -> { hideStatus = !visible; applyBars(); });
         }
 
         /** Screen brightness for this window only, 0..1; a negative value returns to the system setting. */
@@ -474,31 +486,33 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ fullscreen
 
     @SuppressWarnings("deprecation")
-    private void applyFullscreen(boolean on) {
-        immersive = on;
+    private void applyBars() {
+        boolean any = immersive || hideStatus;
         android.view.Window w = getWindow();
         WindowManager.LayoutParams lp = w.getAttributes();
-        lp.layoutInDisplayCutoutMode = on && Build.VERSION.SDK_INT >= 30
+        lp.layoutInDisplayCutoutMode = any && Build.VERSION.SDK_INT >= 30
                 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                : on ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : cutoutMode;
+                : any ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : cutoutMode;
         w.setAttributes(lp);
         if (Build.VERSION.SDK_INT >= 30) {
-            if (Build.VERSION.SDK_INT < 35) w.setDecorFitsSystemWindows(!on);
+            if (Build.VERSION.SDK_INT < 35) w.setDecorFitsSystemWindows(!any);
             android.view.WindowInsetsController c = w.getInsetsController();
             if (c != null) {
-                if (on) {
-                    c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (immersive) {
                     c.hide(android.view.WindowInsets.Type.systemBars());
                 } else {
-                    c.show(android.view.WindowInsets.Type.systemBars());
+                    c.show(android.view.WindowInsets.Type.navigationBars());
+                    if (hideStatus) c.hide(android.view.WindowInsets.Type.statusBars());
+                    else c.show(android.view.WindowInsets.Type.statusBars());
                 }
             }
         } else {
-            w.getDecorView().setSystemUiVisibility(on
+            w.getDecorView().setSystemUiVisibility(immersive
                     ? android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
                       | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                       | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    : 0);
+                    : hideStatus ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN : 0);
         }
         root.requestApplyInsets();
     }
@@ -506,7 +520,7 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && immersive) applyFullscreen(true);   // e.g. after a dialog or coming back to the app
+        if (hasFocus && (immersive || hideStatus)) applyBars();   // e.g. after a dialog or coming back to the app
     }
 
     // ------------------------------------------------------------ flashlight

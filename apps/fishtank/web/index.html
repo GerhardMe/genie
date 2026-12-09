@@ -33,6 +33,14 @@
             min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #67e8f9; color: #042f3e; font: 600 14px system-ui, sans-serif;
             box-shadow: 0 6px 18px rgba(0,0,0,.35); white-space: nowrap; }
   #update.show { display: flex; }
+  #score { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
+           height: 40px; padding: 0 16px; border-radius: 20px; background: rgba(2,30,50,.7); color: #e0f7ff;
+           font: 600 15px system-ui, sans-serif; white-space: nowrap; pointer-events: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #score.show { display: flex; }
+  #score b { font-size: 18px; color: #67e8f9; font-variant-numeric: tabular-nums; }
+  #score b.o { color: #f0a8bd; }
+  #score.flash { animation: pop .5s ease; }
+  @keyframes pop { 40% { transform: translateX(-50%) scale(1.15); } }
   #foes, #sheet.foes #sheetMain { display: none; }
   #sheet.foes #foes { display: block; }
   #sheet button.more { position: relative; padding-right: 36px; }
@@ -98,6 +106,7 @@
   <input id="search" type="search" placeholder="Find an app…" autocomplete="off" enterkeyhint="go">
   <button class="round" id="gear" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
 </div>
+<div id="score"></div>
 <button id="update">New version of Fishtank · tap to update</button>
 <div id="sheet">
   <div id="sheetMain">
@@ -106,6 +115,7 @@
   <div class="row"><span>Bubble size</span><input id="sSize" type="range" min="0.6" max="1.8" step="0.05"></div>
   <button id="sFoes" class="more">Adversaries<small id="sFoesInfo"></small></button>
   <button id="sLabels">Labels: off</button>
+  <button id="sStatus">Status bar: hidden<small>Fishtank fills the screen up to the top edge</small></button>
   <button id="sWall">Wallpaper<small>A picture behind the water</small></button>
   <button id="sWallOff" style="display:none">Remove wallpaper</button>
   <input id="wallFile" type="file" accept="image/*" hidden>
@@ -519,6 +529,7 @@ function step(dt) {
     if (!b.sprite || Math.abs(b.spriteR - b.r) > 1) makeSprite(b);
     b.alpha = Math.min(1, b.alpha + 0.04 * dt);
     if (b === drag.b) continue;
+    if (b.shot) { flyShot(b, dt); continue; }
     if (inGame(b)) continue;                // in the octopus's arm, or flying through the air
     if (hook && hook.caught === b) {   // dangling from the hook
       const h = hookTip();
@@ -913,7 +924,7 @@ function drawShark(s) {
 const octo = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, pulse: 0, nextJet: 0, tx: 0, ty: 0, state: 'swim', grab: null, placed: false };
 let game = null;       // catch with the crab: { app, left, state: 'crab' | 'octo' | 'fly', t, fly }
 const BALL_G = 0.22;
-const inGame = b => (game && game.app === b) || (octo.grab && octo.grab.b === b);
+const inGame = b => !!b.shot || (game && game.app === b) || (octo.grab && octo.grab.b === b);
 function octoTarget() {
   octo.tx = 60 + Math.random() * (W - 120); octo.ty = 110 + Math.random() * Math.max(40, SAND - 220);
 }
@@ -950,6 +961,22 @@ function stepOcto(dt, now) {
     hover = Math.hypot(tx - o.x, ty - o.y) < 30;
   } else if (Math.hypot(tx - o.x, ty - o.y) < 40) octoTarget();
   if (o.grab) hover = true;
+  const goalie = pong && !pong.over && o.state === 'swim';
+  if (goalie) {                     // pong: guard the surface, sliding over to meet your throws
+    let gx = W / 2;
+    const ball = bubbles.find(b => b.shot === 'you');
+    if (ball && ball.vy < 0) {
+      const T = Math.max(0, (ball.y - GOALIE_Y) / -ball.vy);
+      let px = ball.x + ball.vx * T;                 // where it will cross, bouncing off the glass
+      const lo = ball.r + 4, hi = W - ball.r - 4, span = hi - lo;
+      px = ((px - lo) % (2 * span) + 2 * span) % (2 * span); px = lo + (px > span ? 2 * span - px : px);
+      gx = px;
+    }
+    const max = 2.6 + Math.min(2, pong.rally * 0.25);
+    o.vx += (Math.max(-max, Math.min(max, (gx - o.x) * 0.08)) - o.vx) * 0.2 * dt;
+    o.vy += ((GOALIE_Y - o.y) * 0.05 - o.vy) * 0.2 * dt;
+    hover = true; o.nextJet = now + 600;
+  }
   // jet propulsion: a squeeze and a push, then a glide
   if (!hover && now > o.nextJet) {
     const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy) || 1, k = Math.min(3.2, 0.6 + d * 0.012);
@@ -957,7 +984,7 @@ function stepOcto(dt, now) {
     o.nextJet = now + 1100 + Math.random() * 900;
   }
   o.pulse = Math.max(0, o.pulse - 0.035 * dt);
-  const damp = Math.pow(hover ? 0.9 : 0.975, dt);
+  const damp = Math.pow(goalie ? 1 : hover ? 0.9 : 0.975, dt);
   o.vx *= damp; o.vy *= damp;
   if (hover) o.vy += Math.sin(now * 0.003) * 0.03 * dt;
   o.x += o.vx * dt; o.y += o.vy * dt;
@@ -969,32 +996,37 @@ function stepOcto(dt, now) {
     o.heading += d * Math.min(1, 0.08 * dt);
   }
 
-  // pong: an app flung at it gets caught and thrown straight back
+  // pong: it catches apps you throw at it and fires them back down at the sand
   if (o.grab) {
-    const g = o.grab, b = g.b, h = octoHand(g.fx, g.fy);
+    const g = o.grab, b = g.b, h = { x: o.x, y: o.y + 40 };
     if (b === drag.b || b.eaten || !bubbles.includes(b)) o.grab = null;
     else {
       b.x += (h.x - b.x) * 0.4; b.y += (h.y - b.y) * 0.4;
-      if (now - g.t > 380) {
-        const a = Math.atan2(g.fy - o.y, g.fx - o.x) + (Math.random() - .5) * 0.35, v = Math.max(16, Math.min(30, g.v * 1.25));
-        b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; b.batCool = now + 900;
-        o.vx -= Math.cos(a) * 1.5; o.vy -= Math.sin(a) * 1.5;     // a little recoil
+      if (now - g.t > 350) {
+        const aimX = 40 + Math.random() * (W - 80), dx = aimX - b.x, dy = SAND - b.y, d = Math.hypot(dx, dy) || 1;
+        const v = 11 + Math.min(9, (pong ? pong.rally : 0) * 0.8) + Math.random() * 3;
+        b.vx = dx / d * v; b.vy = dy / d * v; b.shot = 'octo';
         o.grab = null; navigator.vibrate && navigator.vibrate(12);
         for (let i = 0; i < 6; i++) sparks.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, r: 1.5 + Math.random() * 1.5, a: 0.8 });
       }
     }
   } else if (o.state === 'swim') {
     for (const b of bubbles) {
-      if (b === drag.b || b.eaten || b.pop || b.toss || b.bowl || (b.batCool && now < b.batCool) || onHook(b)) continue;
-      if (crab && [crab.target, crab.hold, crab.ball].includes(b)) continue;
-      if (shark && shark.target === b) continue;
+      if (b === drag.b || b.eaten || b.pop || !(b.shot === 'you' || (b.flung && now - b.flung < 2500))) continue;
       const v = Math.hypot(b.vx, b.vy);
-      if (v < 5 || Math.hypot(b.x - o.x, b.y - o.y) > b.r + 48) continue;
-      o.grab = { b, t: now, v, fx: b.x - b.vx * 25, fy: b.y - b.vy * 25 };   // remember where it came from
-      b.vx = b.vy = 0;
+      if (Math.hypot(b.x - o.x, b.y - o.y) > b.r + 44) continue;
+      if (b.tried) continue;                           // one try per throw
+      b.tried = true;
+      const chance = pong ? Math.max(0.5, Math.min(0.95, 1.25 - (v - 10) / 32)) : 1;   // the first catch starts a match
+      if (Math.random() > chance) { o.whiff = { x: b.x + b.vx * 4, y: b.y + b.vy * 4, t: now }; continue; }
+      b.shot = false; b.flung = 0; b.vx = b.vy = 0;
+      o.grab = { b, t: now };
+      pongStart(now);
       break;
     }
   }
+
+  stepPong(now);
 
   // catch with the crab, using the app it is holding
   if (!game) return;
@@ -1016,6 +1048,53 @@ function stepOcto(dt, now) {
     }
   }
 }
+// ---- pong against the octopus: first to 5. You score when a throw gets past it; it scores when
+// you don't catch (touch) the app it throws back within 3 seconds.
+let pong = null;            // { you, octo, last, rally, over }
+const GOALIE_Y = 128;
+const scoreEl = document.getElementById('score');
+function showScore(text, flash) {
+  scoreEl.innerHTML = text; scoreEl.classList.add('show');
+  if (flash) { scoreEl.classList.remove('flash'); void scoreEl.offsetWidth; scoreEl.classList.add('flash'); }
+}
+const scoreText = () => `You <b>${pong.you}</b> · <b class="o">${pong.octo}</b> Octopus`;
+function pongStart(now) {
+  if (pong && !pong.over) { pong.last = now; return; }
+  pong = { you: 0, octo: 0, last: now, rally: 0, over: 0 };
+  showScore('Get an app past the octopus · catch its throws');
+  setTimeout(() => pong && !pong.over && !pong.you && !pong.octo && showScore(scoreText()), 3500);
+}
+function pongPoint(who, now) {
+  pongStart(now);
+  pong[who]++; pong.last = now; pong.rally = 0;
+  navigator.vibrate && navigator.vibrate(who === 'you' ? [15, 60, 15] : 30);
+  if (pong[who] >= 5) {
+    pong.over = now;
+    if (who === 'you') {
+      const wins = store.get('pongWins', 0) + 1; store.set('pongWins', wins);
+      showScore(`You beat the octopus! ${pong.you}–${pong.octo}` + (wins > 1 ? ` · ${wins} wins` : ''), true);
+      octo.vy -= 4; octo.pulse = 1;                       // it sulks off
+      for (let i = 0; i < 30; i++) { const a = Math.random() * 7; sparks.push({ x: W / 2, y: 60, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, r: 2 + Math.random() * 2, a: 1 }); }
+    } else showScore(`The octopus wins ${pong.octo}–${pong.you}. Rematch?`, true);
+  } else showScore(scoreText(), true);
+}
+function stepPong(now) {
+  if (!pong) return;
+  if (pong.over) { if (now - pong.over > 4500) { pong = null; scoreEl.classList.remove('show'); } return; }
+  const live = bubbles.some(b => b.shot) || octo.grab;
+  if (live) pong.last = now;
+  else if (now - pong.last > 20000) { pong = null; scoreEl.classList.remove('show'); }   // wandered off
+}
+/** A thrown app during a match: flies straight, bounces off the glass, scores at either end. */
+function flyShot(b, dt) {
+  b.x += b.vx * dt; b.y += b.vy * dt;
+  if ((b.x < b.r + 4 && b.vx < 0) || (b.x > W - b.r - 4 && b.vx > 0)) { b.vx = -b.vx; ripples.push({ x: b.x, y: b.y, r: 6, a: 0.5 }); }
+  const now = performance.now();
+  if (b.shot === 'you' && b.y <= 64 + b.r) { b.shot = false; b.vy = 3; pongPoint('you', now); }
+  else if (b.shot === 'octo' && b.y >= SAND - b.r - 2) { b.shot = false; b.vy = -5; pongPoint('octo', now); }
+  else if (b.shot === 'you' && b.vy > 0 && b.y > SAND - b.r - 2) b.shot = false;
+}
+
 function drawOcto() {
   const o = octo;
   if (!o.placed) return;
@@ -1048,6 +1127,14 @@ function drawOcto() {
   ctx.fillStyle = '#f1d9a6'; ctx.beginPath(); ctx.ellipse(2, -6, 5, 4.2, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#1a1014'; ctx.beginPath(); ctx.ellipse(2.4, -6, 3.2, 1.2, 0, 0, 7); ctx.fill();
   ctx.restore();
+  // a swipe that missed
+  if (o.whiff && t - o.whiff.t < 350) {
+    const k = (t - o.whiff.t) / 350;
+    ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#a2566e'; ctx.lineWidth = 5; ctx.globalAlpha = 1 - k;
+    const wx = o.x + (o.whiff.x - o.x) * Math.sin(k * Math.PI), wy = o.y + (o.whiff.y - o.y) * Math.sin(k * Math.PI);
+    ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.quadraticCurveTo((o.x + wx) / 2, (o.y + wy) / 2 + 16, wx, wy); ctx.stroke();
+    ctx.restore();
+  }
   // an arm stretched out to an app it is holding
   const held = o.grab ? o.grab.b : game && game.state === 'octo' ? game.app : null;
   if (held) {
@@ -1179,7 +1266,7 @@ function playTrick(c, dt, now) {
   } else if (a.kind === 'octo') {                // play catch with the octopus
     if (!a.started) {
       a.started = true; a.until = now + 30000;
-      if (game || octo.grab || !c.hold) { c.act = null; return 0; }
+      if (game || octo.grab || pong || !c.hold) { c.act = null; return 0; }
       startCatch(c, c.hold, now);
     }
     c.dir = octo.x > c.x ? 1 : -1;
@@ -1466,6 +1553,8 @@ cv.addEventListener('pointerdown', e => {
     swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), lx: e.clientX, ly: e.clientY, lt: performance.now() };
     return;
   }
+  if (b.shot === 'octo' && pong) { pong.rally++; navigator.vibrate && navigator.vibrate(8); }   // saved!
+  b.shot = false;
   cv.setPointerCapture(e.pointerId);
   Object.assign(drag, { b, id: e.pointerId, sx: e.clientX, sy: e.clientY, st: performance.now(), moved: false,
                         hist: [{ x: e.clientX, y: e.clientY, t: performance.now() }] });
@@ -1512,6 +1601,12 @@ cv.addEventListener('pointerup', e => {
   const h = drag.hist, a = h[0], z = h[h.length - 1], dtm = Math.max(16, z.t - a.t);
   b.vx = Math.max(-30, Math.min(30, (z.x - a.x) / dtm * 16.67));
   b.vy = Math.max(-30, Math.min(30, (z.y - a.y) / dtm * 16.67));
+  if (Math.hypot(b.vx, b.vy) > 5) { b.flung = performance.now(); b.tried = false; }   // thrown by you (for pong)
+  if (pong && !pong.over && b.vy < -3) {             // in a match: a throw up the tank is a shot at the surface
+    const v = Math.max(10, Math.hypot(b.vx, b.vy));
+    const a = Math.atan2(b.vy, b.vx);
+    b.vx = Math.cos(a) * v; b.vy = Math.min(-4, Math.sin(a) * v); b.shot = 'you'; b.tried = false;
+  }
   endDrag();
 });
 cv.addEventListener('pointercancel', () => { if (swipe && swipe.pull) settleDrawer(false); swipe = null; endDrag(); });
@@ -1618,6 +1713,15 @@ const wallFile = document.getElementById('wallFile');
 document.getElementById('sWall').onclick = () => { closeSheet(); wallFile.value = ''; wallFile.click(); };
 wallFile.onchange = () => { if (wallFile.files[0]) setWall(wallFile.files[0]); };
 document.getElementById('sWallOff').onclick = () => { closeSheet(); localStorage.removeItem(WALL_KEY); loadWall(); };
+let statusShown = store.get('statusBar', false);
+const statusBtn = document.getElementById('sStatus');
+function applyStatus() {
+  if (window.genie && window.genie.statusBar) window.genie.statusBar(statusShown);
+  statusBtn.firstChild.textContent = 'Status bar: ' + (statusShown ? 'shown' : 'hidden');
+  statusBtn.querySelector('small').textContent = statusShown ? 'Clock and notification icons at the top' : 'Fishtank fills the screen up to the top edge';
+}
+statusBtn.onclick = () => { statusShown = !statusShown; store.set('statusBar', statusShown); applyStatus(); };
+applyStatus();
 const lbl = document.getElementById('sLabels');
 const setLbl = () => lbl.textContent = 'Labels: ' + (showLabels ? 'on' : 'off');
 setLbl();
