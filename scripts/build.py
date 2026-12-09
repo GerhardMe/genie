@@ -34,7 +34,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 APPS = ROOT / "apps"
 TEMPLATE = ROOT / "template"
-STORE_APP = ROOT / "store-app"
+GENIE = ROOT / "genie"   # the store app: its pages (genie/web) on the shared shell, branded from store.yml
 WORK = ROOT / "build"
 SITE = ROOT / "_site"
 FDROID = WORK / "fdroid"
@@ -80,7 +80,7 @@ def load_store() -> dict:
     store.setdefault("icon", store["name"][:1].upper())
     store["folder"] = ROOT
     store["apk_name"] = re.sub(r"[^a-z0-9]+", "-", store["name"].lower()).strip("-") + ".apk"
-    store["versionCode"], store["versionName"] = version_for(STORE_APP, ["store.yml"])
+    store["versionCode"], store["versionName"] = version_for(GENIE, ["store.yml", "template"])
     return store
 
 
@@ -106,9 +106,9 @@ def load_apps() -> list[dict]:
         if old:
             raise SystemExit(f"{yml}: {', '.join(old)} moved into `capabilities: [...]`")
         meta["capabilities"] = list(meta.get("capabilities") or [])
-        unknown = [c for c in meta["capabilities"] if c not in CAPABILITIES]
+        unknown = [c for c in meta["capabilities"] if c not in CAPABILITIES or c in APP_ONLY]
         if unknown:
-            raise SystemExit(f"{yml}: unknown capabilities {unknown}; known: {', '.join(CAPABILITIES)}")
+            raise SystemExit(f"{yml}: unknown capabilities {unknown}; known: {', '.join(set(CAPABILITIES) - APP_ONLY)}")
         meta["internet"] = "internet" in meta["capabilities"]
         meta.setdefault("icon", meta["name"][:1].upper())
         app_id = meta.get("id", "")
@@ -310,8 +310,32 @@ CAPABILITIES = {
         </receiver>""",
         "setup": lambda meta, res: write_widget(meta, res),
     },
+    # Genie itself (not for apps): downloads, verifies and installs the store's apps (StoreApi, Installer),
+    # and answers apps' "is there a newer me?" (VersionProvider). Its launcher entry is the alias
+    # store.genie.MainActivity, the name the first, native Genie had: home-screen icons and apps'
+    # genie.app.openInStore() keep working across the switch.
+    "store": {
+        "permissions": ["INTERNET", "ACCESS_NETWORK_STATE", "REQUEST_INSTALL_PACKAGES", "REQUEST_DELETE_PACKAGES",
+                        # updates of apps Genie installed need no confirmation (Android 12+), and other
+                        # installers must ask before replacing them (Android 14+)
+                        "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "ENFORCE_UPDATE_OWNERSHIP"],
+        "queries": """
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>""",
+        "activity_attrs": {"launchMode": "singleTask"},
+        "entry_alias": "store.genie.MainActivity",
+        "application": """
+        <receiver android:name="store.shell.InstallReceiver" android:exported="false" />
+        <provider
+            android:name="store.shell.VersionProvider"
+            android:authorities="${applicationId}.versions"
+            android:exported="true" />""",
+    },
 }
 BASE_PERMISSIONS = ["VIBRATE"]   # every app: genie.device.vibrate
+APP_ONLY = {"store"}             # capabilities apps can't ask for
 
 
 def manifest(meta: dict, store: dict) -> str:
@@ -319,6 +343,20 @@ def manifest(meta: dict, store: dict) -> str:
     perms = dict.fromkeys(BASE_PERMISSIONS + [p for c in caps for p in c.get("permissions", [])])
     attrs = {k: v for c in caps for k, v in c.get("activity_attrs", {}).items()}
     part = lambda key: "".join(c.get(key, "") for c in caps)
+    launcher_entry = """
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>"""
+    alias = next((c["entry_alias"] for c in caps if "entry_alias" in c), None)
+    if alias:   # the launcher entry is an alias (a fixed name other apps can rely on)
+        alias_xml = f"""
+        <activity-alias
+            android:name="{alias}"
+            android:targetActivity="store.shell.MainActivity"
+            android:exported="true">{launcher_entry}
+        </activity-alias>"""
+        launcher_entry = ""
     return textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -338,12 +376,8 @@ def manifest(meta: dict, store: dict) -> str:
             android:exported="true"
 {"".join(f'            android:{k}="{v}"{chr(10)}' for k, v in attrs.items())}\
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>{part("activity")}
-        </activity>{part("application")}
+            android:windowSoftInputMode="adjustResize">{launcher_entry}{part("activity")}
+        </activity>{alias_xml if alias else ""}{part("application")}
     </application>
 </manifest>
 """
@@ -401,11 +435,19 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
             <color name="app_background">{meta["background"]}</color>
         </resources>
         """))
+    if meta.get("background_dark"):
+        (res / "values-night").mkdir(parents=True, exist_ok=True)
+        (res / "values-night" / "generated.xml").write_text(textwrap.dedent(f"""\
+            <?xml version="1.0" encoding="utf-8"?>
+            <resources>
+                <color name="app_background">{meta["background_dark"]}</color>
+            </resources>
+            """))
     (inp / "AndroidManifest.xml").write_text(manifest(meta, store))
     for cap in meta["capabilities"]:
         if "setup" in CAPABILITIES[cap]:
             CAPABILITIES[cap]["setup"](meta, res)
-    shutil.copytree(meta["folder"] / "web", inp / "assets" / "www")
+    shutil.copytree(meta.get("web", meta["folder"] / "web"), inp / "assets" / "www")
     return store_icon
 
 
@@ -415,6 +457,7 @@ def build_apk(meta: dict, store: dict) -> Path:
          f"-PversionCode={meta['versionCode']}",
          f"-PversionName={meta['versionName']}",
          f"-PstoreId={store['id']}",
+         f"-PsiteUrl={store['site_url']}",
          f"-Pcapabilities={','.join(meta['capabilities'])}"])
     out = TEMPLATE / "app" / "build" / "outputs" / "apk" / "release"
     apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
@@ -423,12 +466,17 @@ def build_apk(meta: dict, store: dict) -> Path:
     return apks[0]
 
 
-def build_store_app(store: dict) -> Path:
-    """Build the branded store app itself (store-app/)."""
-    inp = STORE_APP / "app" / "build-input"
-    shutil.rmtree(inp, ignore_errors=True)
-    res = inp / "res"
-    make_icons(store, res)
+def genie_meta(store: dict) -> dict:
+    """Genie as an app of the shared shell: store.yml's name, icon and id, pages from genie/web."""
+    meta = {k: store[k] for k in ("id", "name", "color", "icon", "versionCode", "versionName", "folder")}
+    meta.update({k: store[k] for k in ("icon_foreground", "icon_background", "icon_monochrome") if k in store})
+    meta.update(slug="genie", web=GENIE / "web", capabilities=["store"], internet=True,
+                background="#F6F7F8", background_dark="#101216")
+    return meta
+
+
+def brand_css(store: dict) -> str:
+    """store.yml's accent colours for Genie's pages (genie/web/brand.css is written at build time)."""
     accent = store.get("accent", store["color"])
     r, g, b = hex_rgb(accent)
     on_accent = "#1F2328" if (0.299 * r + 0.587 * g + 0.114 * b) > 160 else "#FFFFFF"
@@ -436,33 +484,16 @@ def build_store_app(store: dict) -> Path:
         accent_dark = store["accent_dark"]
     else:  # lighten so it stays readable on a dark background
         accent_dark = "#" + "".join(f"{round(c + (255 - c) * 0.35):02X}" for c in (r, g, b))
-    (res / "values" / "generated.xml").write_text(textwrap.dedent(f"""\
-        <?xml version="1.0" encoding="utf-8"?>
-        <resources>
-            <string name="app_name">{android_string(store["name"])}</string>
-            <color name="ic_launcher_background">{store["color"]}</color>
-            <color name="accent">{accent}</color>
-            <color name="on_accent">{on_accent}</color>
-        </resources>
-        """))
-    (res / "values-night").mkdir(parents=True, exist_ok=True)
-    (res / "values-night" / "generated.xml").write_text(textwrap.dedent(f"""\
-        <?xml version="1.0" encoding="utf-8"?>
-        <resources>
-            <color name="accent">{accent_dark}</color>
-            <color name="on_accent">#101216</color>
-        </resources>
-        """))
-    run(["gradle", "--console=plain", "-p", str(STORE_APP), ":app:assembleRelease",
-         f"-PappId={store['id']}",
-         f"-PversionCode={store['versionCode']}",
-         f"-PversionName={store['versionName']}",
-         f"-PsiteUrl={store['site_url']}"])
-    out = STORE_APP / "app" / "build" / "outputs" / "apk" / "release"
-    apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
-    if not apks:
-        raise RuntimeError(f"no signed APK produced in {out} (is KEYSTORE_PATH set?)")
-    return apks[0]
+    return (f":root {{ --accent: {accent}; --accent-ink: {on_accent}; }}\n"
+            f"@media (prefers-color-scheme: dark) {{ :root {{ --accent: {accent_dark}; --accent-ink: #101216; }} }}\n")
+
+
+def build_store_app(store: dict) -> Path:
+    """Build Genie, the branded store app: the shared shell with the store capability."""
+    meta = genie_meta(store)
+    prepare_input(meta, store)
+    (TEMPLATE / "app" / "build-input" / "assets" / "www" / "brand.css").write_text(brand_css(store))
+    return build_apk(meta, store)
 
 
 def file_info(path: Path) -> dict:

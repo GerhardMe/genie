@@ -92,6 +92,24 @@
     expandNotifications: function () { return l.expandNotifications(); },
   };
 
+  var st = N('store');
+  if (st) genie.store = {
+    /** {id (Genie's), name, description, loading, error, checked, self, apps: [{id, name, summary, description, versionName,
+     *  versionCode, size, internet, capabilities, installed (-1 = not), busy, error, icon}]}. Re-read on 'store'. */
+    state: function () { return parse(st.state()) || { apps: [] }; },
+    refresh: function () { st.refresh(); },
+    /** Install or update (Genie's own id updates Genie). '' = started, else 'network' or 'permission'. */
+    install: function (id) { return st.install(String(id)); },
+    open: function (id) { return st.open(String(id)); },
+    uninstall: function (id) { st.uninstall(String(id)); },
+    /** The app another app asked to show (genie.app.openInStore), once, or null. Fires 'open'. */
+    pending: function () { return st.pending() || null; },
+    /** null when online, else {problem, title, message}. */
+    network: function () { return parse(st.network()); },
+    networkSettings: function (which) { st.networkSettings(which === 'roaming' ? 'roaming' : 'internet'); },
+    allowInstalls: function () { st.allowInstalls(); },
+  };
+
   window.genie = Object.freeze(genie);
 
   // The system bars take the colours at the page's top and bottom edges (a theme-color meta wins

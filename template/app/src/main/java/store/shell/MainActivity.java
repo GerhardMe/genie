@@ -36,6 +36,7 @@ import java.util.Set;
  * window.genie is built by assets/genie.js (added to the top of every page) from one native
  * object per area: __genie_app, __genie_screen, … Areas that need a capability (app.yml
  * `capabilities:`) are only added when the app has it, so `if (genie.alarms)` tells the page.
+ * Genie itself is this shell too, with the store capability (StoreApi) and its pages in genie/web/.
  */
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
@@ -45,10 +46,13 @@ public class MainActivity extends Activity {
 
     private static final Set<String> CAPS = new HashSet<>(Arrays.asList(BuildConfig.CAPABILITIES.split(",")));
 
-    /** Whether app.yml lists this capability (internet, microphone, alarms, launcher, widget). */
+    /** Whether app.yml lists this capability (internet, microphone, alarms, launcher, widget; store for Genie). */
     static boolean can(String capability) {
         return CAPS.contains(capability);
     }
+
+    /** True while this app is on screen (the store can then show install confirmations directly). */
+    static volatile boolean visible;
 
     WebView web;
     private FrameLayout root;
@@ -57,6 +61,7 @@ public class MainActivity extends Activity {
     private DeviceApi device;
     private AlarmsApi alarms;
     private LauncherApi launcher;
+    private StoreApi store;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -92,6 +97,10 @@ public class MainActivity extends Activity {
         if (can("launcher")) {
             launcher = new LauncherApi(this);
             web.addJavascriptInterface(launcher, "__genie_launcher");
+        }
+        if (can("store")) {
+            store = new StoreApi(this);
+            web.addJavascriptInterface(store, "__genie_store");
         }
 
         // Needed for alert()/confirm()/prompt() to show dialogs at all, and for <input type="file">.
@@ -145,6 +154,9 @@ public class MainActivity extends Activity {
                 if (GENIE_JS.equals(path)) return serve("genie.js", "text/javascript", false);
                 if (launcher != null && path != null && path.startsWith(LauncherApi.ICON_PATH)) {
                     return launcher.serveIcon(path.substring(LauncherApi.ICON_PATH.length()).replace(".png", ""));
+                }
+                if (store != null && path != null && path.startsWith(StoreApi.ICON_PATH)) {
+                    return store.serveIcon(path.substring(StoreApi.ICON_PATH.length()).replace(".png", ""));
                 }
                 if (path == null || path.isEmpty() || path.endsWith("/")) path = (path == null ? "/" : path) + "index.html";
                 if (path.contains("..")) return notFound();
@@ -237,15 +249,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        visible = true;
         if (web != null) web.onResume();
         dispatch("resume");
         app.checkForUpdate(0);
+        if (store != null) store.resume();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        visible = false;
         if (web != null) web.onPause(); // stop animations and timers while not on screen
+        if (store != null) store.pause();
     }
 
     @Override
@@ -253,6 +269,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (alarms != null && alarms.handle(intent)) return;
+        if (store != null && store.handle(intent)) return;
         dispatch("home"); // Home pressed while already home
     }
 

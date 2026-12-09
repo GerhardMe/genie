@@ -1,4 +1,4 @@
-package store.genie;
+package store.shell;
 
 import android.content.Context;
 import android.net.ConnectivityManager;

@@ -1,4 +1,4 @@
-package store.genie;
+package store.shell;
 
 import android.app.PendingIntent;
 import android.content.Context;

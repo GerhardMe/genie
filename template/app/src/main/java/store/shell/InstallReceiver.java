@@ -1,4 +1,4 @@
-package store.genie;
+package store.shell;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;

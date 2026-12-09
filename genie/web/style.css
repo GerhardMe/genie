@@ -1,0 +1,76 @@
+/* Genie's look follows I-author / gerhard.page: Literata, hairline borders, 2px corners.
+   The accent colours come from store.yml (brand.css, written by scripts/build.py). */
+@font-face { font-family: 'Literata'; src: url('fonts/literata.woff2') format('woff2'); font-weight: 200 900; }
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f8; --card: #fbfbfc; --fg: #1f2328; --muted: #6e7681; --line: #d9dce1; --danger: #d1242f;
+  --accent: #1f6feb; --accent-ink: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #101216; --card: #16191e; --fg: #e2e5e9; --muted: #8a9099; --line: #262b33; --danger: #e5534b;
+          --accent: #4493f8; --accent-ink: #101216; }
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body { font: 15px/1.45 'Literata', Georgia, serif; color: var(--fg); background: var(--bg);
+       -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+main { padding: 24px 20px 32px; max-width: 640px; margin: 0 auto; }
+
+header { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+#logo { width: 44px; height: 44px; border-radius: 10px; flex: none; }
+#logo:not([src]) { visibility: hidden; }
+.titles { flex: 1; min-width: 0; }
+h1 { font-size: 24px; font-weight: 600; line-height: 1.2; }
+.label { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+#refresh { width: 48px; height: 48px; font: 24px system-ui, sans-serif; color: var(--accent); border-radius: 2px; }
+#refresh:active { background: rgba(136, 136, 136, .13); }
+#refresh.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#list { padding-top: 18px; }
+.note { color: var(--muted); }
+.section { margin-bottom: 8px; }
+
+.banner { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; margin-bottom: 18px;
+          border: 1px solid var(--accent); border-radius: 2px;
+          background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.banner span { flex: 1; }
+
+.apps { background: var(--card); border: 1px solid var(--line); border-radius: 2px; }
+.app { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px; width: 100%; text-align: left; }
+.app + .app { border-top: 1px solid var(--line); }
+.app:active { background: rgba(136, 136, 136, .1); }
+.app img { width: 48px; height: 48px; border-radius: 2px; background: var(--line); flex: none; }
+.app .text { flex: 1; min-width: 0; }
+.app .name { font-size: 16px; font-weight: 600; }
+.app .summary { font-size: 14px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app .error { font-size: 13px; color: var(--danger); margin-top: 2px; }
+
+.btn { flex: none; min-width: 76px; min-height: 36px; padding: 0 14px; border-radius: 2px; font-size: 14px; font-weight: 500;
+       border: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn:disabled { color: var(--muted); cursor: default; }
+.btn:not(:disabled):active { filter: brightness(.92); }
+
+/* A thin progress line under a busy row: glides to the download percentage; while Android verifies
+   and installs, a short segment keeps sliding along it, so a long install never looks frozen. */
+.progress { position: absolute; left: 14px; right: 14px; bottom: 6px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent); border-radius: 2px;
+              transition: width .6s ease-out; }
+.progress.working i { width: 22%; animation: slide 1.3s ease-in-out infinite; transition: none; }
+@keyframes slide { from { left: -22%; } to { left: 100%; } }
+
+#sheet { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
+#sheet[hidden] { display: none; }
+.backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .35); }
+.panel { position: relative; width: 100%; max-width: 640px; max-height: 85vh; overflow: auto; background: var(--bg);
+         border-top: 1px solid var(--line); border-radius: 2px 2px 0 0; padding: 22px 20px 20px; }
+.panel h2 { font-size: 20px; font-weight: 600; margin-bottom: 10px; }
+#s-body p { margin-bottom: 10px; white-space: pre-line; }
+#s-body .facts { color: var(--muted); font-size: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.actions .btn { min-height: 44px; }
+.actions .spacer { flex: 1; }

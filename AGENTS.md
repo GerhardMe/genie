@@ -2,7 +2,7 @@
 
 This repo is a personal app store. Every app in `apps/` is built into a signed APK by GitHub
 Actions and published to GitHub Pages together with `store.json`. The owner's phone (GrapheneOS)
-runs the store's own app (`store-app/`, branded from `store.yml`). It syncs only while open
+runs the store's own app, Genie (`genie/`, branded from `store.yml`). It syncs only while open
 (on open, then every minute) and shows Update buttons; it never installs anything until the
 owner taps. Nothing runs in the background. The site is also a standard F-Droid repo, so Droid-ify works too.
 The typical request is "make me an app that…".
@@ -100,6 +100,7 @@ own scripts run. Areas marked with a capability exist only when the app has it (
   schedule: {dark: '23:00', light: '07:00'}, h24, date, color})` on start and whenever those settings
   change (`color` "#rrggbb" overrides the theme's text colour). The widget is drawn natively, keeps time by
   itself, sizes its text to the widget and opens the app when tapped.
+- `genie.store` (`store`, Genie only): see `genie/web/app.js` and `StoreApi.java`.
 - `genie.launcher` (`launcher`): `apps()` (`[{pkg, activity, label}]`), `iconUrl(pkg)` (for `<img src>`),
   `launch(pkg, activity)`, `appInfo(pkg)`, `homeSettings()`, `expandNotifications()` (pull down the shade;
   false if not allowed). Reload the list on `resume`; `home` is Home pressed while home, and `back`
@@ -110,13 +111,18 @@ Edit its files and push. The version is the time of the last commit touching the
 so every change automatically becomes an update on the phone. Never change `id`.
 
 ## Layout
-- `store.yml`: store name/description/author/colors.
-- `store-app/`: the store app (Java, no dependencies). Reads `<site>/store.json`, installs via
-  PackageInstaller, and refuses any APK whose SHA-256 differs from the index or whose signing
-  certificate differs from its own. Changing it rebuilds and updates the store app.
+- `store.yml`: store name/description/author/colors, and Genie's id and icon.
+- `genie/web/`: Genie, the store app's pages (HTML/JS like any app, `python scripts/check.py genie`).
+  It is the shared shell with the `store` capability (Genie only): `genie.store` lists the apps
+  from `<site>/store.json` and installs them. Downloading, verifying and installing stay native
+  (`StoreApi`, `Installer`): any APK whose SHA-256 differs from the index or whose signing certificate
+  differs from Genie's own is refused. Its launcher entry is the alias `store.genie.MainActivity`, the
+  name the first, native Genie had: keep it, apps and home screens rely on it. Changing `genie/`,
+  `store.yml` or `template/` updates Genie.
 - `template/`: the one Android project (Java, WebView shell, no dependencies) that wraps each web app:
   `MainActivity` (the WebView, serving files, lifecycle), one `*Api.java` per `window.genie` area, and
-  `assets/genie.js`. Changing it rebuilds and updates *every* app.
+  `assets/genie.js`; also Genie's store code (`StoreApi`, `Store`, `Installer`, `InstallReceiver`,
+  `VersionProvider`, `Net`). Changing it rebuilds and updates *every* app and Genie.
 - `scripts/build.py`: builds all apps and the store app, runs `fdroid update`, writes `store.json`
   and renders `site/index.html` into `_site/`.
   `SKIP_ANDROID=1 python scripts/build.py` previews the site without an Android SDK.

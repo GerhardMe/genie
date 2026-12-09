@@ -8,6 +8,7 @@ installed app. Renders at 412x860 in light and dark, saves screenshots and fails
 
   python scripts/check.py                 # every app
   python scripts/check.py time toolbox    # some apps
+  python scripts/check.py genie           # Genie itself (genie/web, with a sample store)
   OUT=/tmp/shots python scripts/check.py  # where screenshots go (default: build/check/)
 
 Needs: pip install playwright pyyaml && playwright install chromium
@@ -25,6 +26,8 @@ from pathlib import Path
 import yaml
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # build.py, for Genie
+
 ROOT = Path(__file__).resolve().parent.parent
 HOST = "https://appassets.androidplatform.net"
 GENIE_JS = ROOT / "template" / "app" / "src" / "main" / "assets" / "genie.js"
@@ -41,6 +44,7 @@ NATIVE = r"""
       o[name] = (...args) => { calls.push(area + '.' + name + '(' + args.map(a => JSON.stringify(a)).join(', ') + ')');
                                return typeof ret === 'function' ? ret(...args) : ret; };
     window['__genie_' + area] = o;
+    return o;
   };
   api('app', { capabilities: JSON.stringify(caps), versionCode: 1, versionName: 'check', latest: 1,
                openStore: true, networkAllowed: caps.includes('internet'), openSettings: undefined });
@@ -54,6 +58,19 @@ NATIVE = r"""
   if (caps.includes('launcher')) api('launcher', { apps: JSON.stringify([
       { pkg: 'org.example.mail', activity: 'Main', label: 'Mail' }, { pkg: 'org.example.maps', activity: 'Main', label: 'Maps' }]),
     launch: true, appInfo: undefined, homeSettings: undefined, expandNotifications: false });
+  if (caps.includes('store')) {
+    // A sample store: tests may replace window.__storeState and dispatch genie:store.
+    const app = (id, name, summary, installed, versionCode, extra) => Object.assign({ id: 'org.example.' + id, name, summary,
+      description: summary + '. A longer description for the details sheet.', versionName: '2026.12.09-2040', versionCode,
+      size: 1834000, internet: false, capabilities: [], installed, busy: null, error: null, icon: '/__store/icon/' + id + '.png' }, extra);
+    window.__storeState = { id: 'org.example.genie', name: 'Genie', description: 'A personal app store', loading: false, error: null,
+      checked: Date.now(), self: app('genie', 'Genie', 'The store', 5, 6),
+      apps: [app('time', 'Time', 'A quiet clock', 10, 10), app('toolbox', 'Toolbox', 'Offline tools and games for two', 8, 9),
+             app('taters', 'Taters', 'Every way to cook a potato', -1, 3),
+             app('fishtank', 'Fishtank', 'A home screen where your apps float as bubbles', 1, 2, { busy: 'Downloading 40%' })] };
+    api('store', { state: () => JSON.stringify(window.__storeState), refresh: undefined, install: '', open: true, uninstall: undefined,
+                   pending: '', network: '', networkSettings: undefined, allowInstalls: undefined });
+  }
 })(CAPS);
 """
 
@@ -71,9 +88,12 @@ def with_genie(html: bytes) -> bytes:
 
 
 def check(page_factory, app: Path, out: Path) -> list[str]:
-    meta = yaml.safe_load((app / "app.yml").read_text()) or {}
-    caps = list(meta.get("capabilities") or [])
-    web = app / "web"
+    if app.name == "genie":   # the store app: store.yml instead of app.yml, its brand.css from there
+        import build
+        caps, web, extra = ["store"], ROOT / "genie" / "web", {"/brand.css": build.brand_css(build.load_store()).encode()}
+    else:
+        meta = yaml.safe_load((app / "app.yml").read_text()) or {}
+        caps, web, extra = list(meta.get("capabilities") or []), app / "web", {}
     problems = []
     for scheme in ("light", "dark"):
         page = page_factory(scheme)
@@ -83,8 +103,10 @@ def check(page_factory, app: Path, out: Path) -> list[str]:
             path = route.request.url.split(HOST, 1)[1].split("?")[0].split("#")[0] or "/"
             if path == "/__genie.js":
                 return route.fulfill(body=GENIE_JS.read_bytes(), content_type="text/javascript")
-            if path.startswith("/__icon/") and "launcher" in caps:   # LauncherApi.serveIcon
-                return route.fulfill(body=ICON, content_type="image/png")
+            if path.startswith("/__icon/") and "launcher" in caps or path.startswith("/__store/icon/") and "store" in caps:
+                return route.fulfill(body=ICON, content_type="image/png")   # LauncherApi / StoreApi.serveIcon
+            if path in extra:
+                return route.fulfill(body=extra[path], content_type=mimetypes.guess_type(path)[0])
             if path.endswith("/"):
                 path += "index.html"
             f = (web / path.lstrip("/")).resolve()
@@ -119,7 +141,7 @@ def check(page_factory, app: Path, out: Path) -> list[str]:
 
 
 def main() -> int:
-    names = sys.argv[1:] or sorted(p.parent.name for p in (ROOT / "apps").glob("*/app.yml"))
+    names = sys.argv[1:] or ["genie"] + sorted(p.parent.name for p in (ROOT / "apps").glob("*/app.yml"))
     out = Path(os.environ.get("OUT", ROOT / "build" / "check"))
     out.mkdir(parents=True, exist_ok=True)
     problems = []
@@ -129,7 +151,7 @@ def main() -> int:
         new_page = lambda scheme: browser.new_context(viewport={"width": 412, "height": 860}, device_scale_factor=2,
                                                       color_scheme=scheme, has_touch=True, is_mobile=True).new_page()
         for name in names:
-            problems += check(new_page, ROOT / "apps" / name, out)
+            problems += check(new_page, ROOT / ("genie" if name == "genie" else "apps/" + name), out)
         browser.close()
     for p in problems:
         print("✗", p)

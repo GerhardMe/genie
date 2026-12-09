@@ -17,6 +17,7 @@ android {
         versionCode = prop("versionCode", "1").toInt()
         versionName = prop("versionName", "1.0")
         buildConfigField("String", "STORE_ID", "\"" + prop("storeId", "") + "\"")
+        buildConfigField("String", "SITE_URL", "\"" + prop("siteUrl", "http://localhost:8000/") + "\"")   // Genie: where store.json is
         // app.yml capabilities, comma-separated (internet,microphone,alarms,launcher,widget)
         buildConfigField("String", "CAPABILITIES", "\"" + prop("capabilities", "") + "\"")
     }

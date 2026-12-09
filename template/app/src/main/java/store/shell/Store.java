@@ -1,4 +1,4 @@
-package store.genie;
+package store.shell;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -36,6 +36,7 @@ final class Store {
         String id, name, summary, description, versionName, apk, sha256, icon, kind;
         long versionCode, size;
         boolean internet;
+        final List<String> capabilities = new ArrayList<>();
 
         boolean isStore() { return "store".equals(kind); }
         String apkUrl() { return BuildConfig.SITE_URL + apk; }
@@ -92,6 +93,8 @@ final class Store {
                 app.icon = a.optString("icon");
                 app.kind = a.optString("kind", "app");
                 app.internet = a.optBoolean("internet");
+                JSONArray caps = a.optJSONArray("capabilities");
+                if (caps != null) for (int k = 0; k < caps.length(); k++) app.capabilities.add(caps.optString(k));
                 if (app.isStore()) idx.self = app; else idx.apps.add(app);
             }
             return idx;
