@@ -28,7 +28,7 @@ const DEFAULTS = {
     theme: 'system',            // system | light | dark | sleep
     light: { bg: '#ffffff', fg: '#8a8a8a' },
     dark: { bg: '#4d4d4d', fg: '#000000' },
-    h24: true, seconds: true,
+    h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },
     timerVolume: .7,
   },
@@ -171,11 +171,11 @@ function show(v) {
   if (view === v) return;
   view = v;
   document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'fidget' ? 'clock' : v)));
   localStorage.setItem('time.view', v);
   render();
 }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { if (view === 'fidget' && b.dataset.v === 'clock') view = ''; show(b.dataset.v); });
 
 function render() {
   if (view === 'clock') renderClock();
@@ -195,7 +195,14 @@ function renderClock() {
   const n = nextAlarm();
   $('#c-next').textContent = n ? 'Alarm ' + DAYS[new Date(n.wake).getDay()].toLowerCase() + ' ' + fmtTime(new Date(n.wake)) + ', ' + fmtIn(n.wake - Date.now()) : '';
 }
-$('#c-time').onclick = () => { S.settings.seconds = !S.settings.seconds; save(); renderClock(); };
+// Hold the time for the fidget spinner (it has no tab, to keep the bar short).
+{
+  let hold = 0;
+  const face = $('#v-clock .face');
+  face.addEventListener('pointerdown', () => { hold = setTimeout(() => { hold = 0; show('fidget'); if (G && G.vibrate) G.vibrate(10); }, 600); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) face.addEventListener(ev, () => clearTimeout(hold));
+  face.addEventListener('contextmenu', e => e.preventDefault());
+}
 
 // ------------------------------------------------------------------ alarm list and editor
 
@@ -222,7 +229,7 @@ function renderAlarms() {
   if (!S.alarms.length) box.append(el('div', { class: 'empty' }, 'No alarms'));
   const sorted = [...S.alarms].sort((x, y) => x.time.localeCompare(y.time));
   for (const a of sorted) {
-    const meta = [daysText(a.days), a.ramp ? a.ramp + ' min rise' : '', soundName(a), a.label].filter(Boolean).join(' · ');
+    const meta = [a.label, daysText(a.days)].filter(Boolean).join(' · ');
     box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') },
       el('button', { class: 'info', style: 'text-align:left', onclick: () => editAlarm(a) },
         el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta)),
@@ -290,6 +297,31 @@ function toggleBtn(on, set) {
 const VOLUMES = [[.3, 'Quiet'], [.5, 'Soft'], [.7, 'Loud'], [1, 'Full']];
 const nearest = v => VOLUMES.reduce((a, b) => Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a)[0];
 
+// A line that opens to show more (one quiet line instead of a wall of options).
+function fold(title, summary, build, open = false) {
+  const wrap = el('div', { class: 'fold' + (open ? ' open' : '') });
+  const sum = el('span', { class: 'fold-sum' });
+  const head = el('button', { class: 'fold-head', type: 'button' }, el('span', {}, title), sum);
+  const body = el('div', { class: 'fold-body' });
+  const refresh = () => { sum.textContent = wrap.classList.contains('open') ? '–' : summary(); };
+  head.onclick = () => {
+    const opening = !wrap.classList.contains('open');
+    if (opening && !body.childElementCount) build(body, refresh);
+    wrap.parentElement.querySelectorAll(':scope > .fold.open').forEach(f => { if (f !== wrap) f.querySelector('.fold-head').click(); });
+    wrap.classList.toggle('open', opening);
+    refresh();
+  };
+  if (open) build(body, refresh);
+  refresh();
+  wrap.append(head, body);
+  wrap.refresh = refresh;
+  return wrap;
+}
+
+function wakeSummary(a) {
+  return [a.ramp ? a.ramp + ' min rise' : 'no rise', soundName(a), a.light ? 'light' : '', a.label].filter(Boolean).join(' · ');
+}
+
 function editAlarm(orig, base) {
   const a = orig ? structuredClone(orig) : newAlarm(base);
   sheet(box => {
@@ -300,39 +332,43 @@ function editAlarm(orig, base) {
       a.days = a.days.includes(d) ? a.days.filter(x => x !== d) : [...a.days, d]; drawDays();
     } }, DAYS[d][0])));
     drawDays();
-    const label = el('input', { type: 'text', placeholder: 'Label', value: a.label, style: 'width:100%;margin-top:10px' });
-    label.oninput = () => a.label = label.value;
 
-    const soundExtra = el('div');
-    const drawSound = () => {
-      soundExtra.replaceChildren();
-      if (a.sound === 'nrk') soundExtra.append(el('h2', {}, 'Channel'), seg(CHANNELS, a.channel, k => a.channel = k));
-      if (a.sound === 'url') {
-        const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin-top:10px' });
-        u.oninput = () => a.url = u.value.trim();
-        soundExtra.append(u);
-      }
-      if (a.sound === 'media') soundExtra.append(el('p', { class: 'sub', style: 'margin:10px 0 0' },
-        'Presses play for the app that played music last (Spotify, a podcast app…) and slowly turns up the volume. Play something there once so it is ready.'));
-    };
-    drawSound();
+    const more = fold('Wake-up', () => wakeSummary(a), body => {
+      const soundExtra = el('div');
+      const drawSound = () => {
+        soundExtra.replaceChildren();
+        if (a.sound === 'nrk') soundExtra.append(el('div', { class: 'gap' }), seg(CHANNELS, a.channel, k => a.channel = k));
+        if (a.sound === 'url') {
+          const u = el('input', { type: 'url', placeholder: 'https://… (mp3, aac or m3u8)', value: a.url, style: 'width:100%;margin-top:10px' });
+          u.oninput = () => a.url = u.value.trim();
+          soundExtra.append(u);
+        }
+        if (a.sound === 'media') soundExtra.append(el('p', { class: 'note' },
+          'Plays whatever app played music last, e.g. Spotify, and turns it up slowly.'));
+      };
+      drawSound();
+      const label = el('input', { type: 'text', placeholder: 'Label', value: a.label, style: 'width:100%' });
+      label.oninput = () => a.label = label.value;
+      body.append(
+        el('h3', {}, 'Starts early'),
+        seg([[0, 'Off'], [10, '10 min'], [15, '15'], [20, '20'], [30, '30']], a.ramp, k => a.ramp = k),
+        el('h3', {}, 'Sound'),
+        seg(SOUNDS, a.sound, k => { a.sound = k; drawSound(); }),
+        soundExtra,
+        el('h3', {}, 'Volume'),
+        seg(VOLUMES, nearest(a.volume), k => a.volume = k),
+        field('Sunrise light', toggleBtn(a.light, v => a.light = v)),
+        el('h3', {}, 'Snooze'),
+        seg([[0, 'Off'], [5, '5 min'], [10, '10']], a.snooze, k => a.snooze = k),
+        el('div', { class: 'gap' }),
+        label,
+        el('button', { class: 'link', onclick: () => preview(a) }, 'Try it (30 seconds)'),
+      );
+    });
 
     box.append(
-      time, days,
-      label,
-      el('h2', {}, 'Gradual start'),
-      seg([[0, 'Off'], [5, '5 min'], [10, '10'], [15, '15'], [20, '20'], [30, '30'], [45, '45']], a.ramp, k => a.ramp = k),
-      el('p', { class: 'sub', style: 'margin:8px 0 0' }, 'Light and sound begin this long before the wake time and rise slowly until then.'),
-      el('h2', {}, 'Sound'),
-      seg(SOUNDS, a.sound, k => { a.sound = k; drawSound(); }),
-      soundExtra,
-      el('h2', {}, 'Volume'),
-      seg(VOLUMES, nearest(a.volume), k => a.volume = k),
-      field('Sunrise light', toggleBtn(a.light, v => a.light = v), 'Warm full-screen light, brightening'),
-      el('h2', {}, 'Snooze'),
-      seg([[0, 'Off'], [5, '5 min'], [9, '9'], [10, '10'], [15, '15']], a.snooze, k => a.snooze = k),
+      time, days, more,
       el('div', { class: 'btns' },
-        el('button', { class: 'pill', onclick: () => preview(a) }, 'Try'),
         orig ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
         el('button', { class: 'pill main', onclick: () => {
           a.on = true;
@@ -584,7 +620,6 @@ function refreshSchedule() { lastSchedule = schedule(Date.now() - 2 * MIN); }
 // ------------------------------------------------------------------ timer
 
 let typed = '';
-const PRESETS_MIN = [1, 3, 5, 10, 15, 20, 30, 45, 60];
 function typedMs() {
   const t = typed.padStart(6, '0');
   return (+t.slice(0, 2) * 3600 + +t.slice(2, 4) * 60 + +t.slice(4, 6)) * 1000;
@@ -600,9 +635,6 @@ function renderTimer(full) {
   if (!full) return;
   $('#t-setup').hidden = !idle;
   if (idle) {
-    $('#t-presets').replaceChildren(...PRESETS_MIN.map(m => el('button', { class: !typed && T.dur === m * MIN ? 'on' : '', onclick: () => {
-      typed = ''; T.dur = m * MIN; save(); renderTimer(true);
-    } }, m < 60 ? m + 'm' : '1h')));
     $('#t-pad').replaceChildren(...['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map(k => el('button', { onclick: () => {
       if (k === '⌫') typed = typed.slice(0, -1);
       else if (typed.length < 6 && (typed || k[0] !== '0')) typed = (typed + k).slice(0, 6);
@@ -720,32 +752,36 @@ function swatchRow(mode) {
 }
 function openSettings() {
   const s = S.settings, sl = s.sleep;
+  const themeName = { system: 'System', light: 'Light', dark: 'Dark', sleep: 'By sleep schedule' };
   sheet(box => {
-    const bed = el('input', { type: 'time', value: sl.bed }), wake = el('input', { type: 'time', value: sl.wake });
-    bed.onchange = () => { sl.bed = bed.value || sl.bed; sync(); applyTheme(); };
-    wake.onchange = () => { sl.wake = wake.value || sl.wake; sync(); applyTheme(); };
-    const remindBox = el('div');
-    const drawRemind = () => remindBox.replaceChildren(sl.remind ? field('Remind me', seg([[0, 'at bedtime'], [15, '15 min before'], [30, '30'], [60, '60']], sl.before, k => { sl.before = k; sync(); })) : '');
-    drawRemind();
     box.append(
-      el('h2', {}, 'Theme'),
-      seg([['system', 'System'], ['light', 'Light'], ['dark', 'Dark'], ['sleep', 'By sleep schedule']], s.theme, k => { s.theme = k; save(); applyTheme(); }),
-      el('h2', {}, 'Light colours'), ...swatchRow('light'),
-      el('h2', {}, 'Dark colours'), ...swatchRow('dark'),
-      el('h2', {}, 'Sleep schedule'),
-      field('Bedtime', bed), field('Wake up', wake, 'Also the time new alarms start at'),
-      field('Bedtime reminder', toggleBtn(sl.remind, v => {
-        sl.remind = v; sync(); drawRemind();
-        if (v && G && G.alarmAccess) { try { if (JSON.parse(G.alarmAccess()).notifications === false) G.fixAlarmAccess('notifications'); } catch (e) {} }
-      }), 'A notification when it is time for bed'),
-      remindBox,
-      el('h2', {}, 'Clock'),
-      field('24-hour clock', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
-      field('Seconds', toggleBtn(s.seconds, v => { s.seconds = v; save(); })),
-      el('h2', {}, 'Timer volume'),
-      seg(VOLUMES, nearest(s.timerVolume), k => { s.timerVolume = k; save(); }),
+      fold('Theme', () => themeName[s.theme], body => body.append(
+        seg(Object.entries(themeName), s.theme, k => { s.theme = k; save(); applyTheme(); }))),
+      fold('Colours', () => '', body => body.append(
+        el('h3', {}, 'Light'), ...swatchRow('light'),
+        el('h3', {}, 'Dark'), ...swatchRow('dark'))),
+      fold('Sleep', () => fmtHM(sl.bed) + ' – ' + fmtHM(sl.wake) + (sl.remind ? ' · reminder' : ''), body => {
+        const bed = el('input', { type: 'time', value: sl.bed }), wake = el('input', { type: 'time', value: sl.wake });
+        bed.onchange = () => { sl.bed = bed.value || sl.bed; sync(); applyTheme(); };
+        wake.onchange = () => { sl.wake = wake.value || sl.wake; sync(); applyTheme(); };
+        const remindBox = el('div');
+        const drawRemind = () => remindBox.replaceChildren(...(sl.remind ? [el('div', { class: 'gap' }),
+          seg([[0, 'At bedtime'], [15, '15 min before'], [30, '30'], [60, '60']], sl.before, k => { sl.before = k; sync(); })] : []));
+        drawRemind();
+        body.append(field('Bedtime', bed), field('Wake up', wake),
+          field('Bedtime reminder', toggleBtn(sl.remind, v => {
+            sl.remind = v; sync(); drawRemind();
+            if (v && G && G.alarmAccess) { try { if (JSON.parse(G.alarmAccess()).notifications === false) G.fixAlarmAccess('notifications'); } catch (e) {} }
+          })),
+          remindBox);
+      }),
+      fold('Clock', () => (s.h24 ? '24-hour' : '12-hour') + (s.seconds ? ' · seconds' : ''), body => body.append(
+        field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
+        field('Seconds', toggleBtn(s.seconds, v => { s.seconds = v; save(); })),
+        el('h3', {}, 'Timer volume'),
+        seg(VOLUMES, nearest(s.timerVolume), k => { s.timerVolume = k; save(); }))),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
-      G ? el('p', { class: 'sub', style: 'text-align:center' }, 'Time ' + G.versionName()) : null,
+      G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.versionName()) : null,
     );
   });
 }

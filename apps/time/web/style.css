@@ -106,3 +106,15 @@ nav button.on { color: var(--fg); font-weight: 600; }
 #ring .sub { color: inherit; opacity: .8; font-size: 18px; }
 .ring-ctl { display: flex; gap: 14px; padding: 20px 20px max(36px, env(safe-area-inset-bottom)); }
 .ring-ctl button { flex: 1; min-height: 72px; border-radius: 3px; border: 1px solid currentColor; font-size: 20px; letter-spacing: .03em; }
+
+/* folds: one quiet line each, opening to its options */
+.fold { border-bottom: 1px solid var(--line); }
+.fold-head { width: 100%; min-height: 58px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 21px; text-align: left; padding: 14px 0 10px; }
+.fold-sum { font-size: 15px; font-style: italic; color: var(--soft); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fold-body { display: none; padding-bottom: 18px; }
+.fold.open .fold-body { display: block; }
+.sheet h3 { font-size: 15px; font-weight: 400; font-style: italic; color: var(--soft); margin: 16px 0 8px; }
+.gap { height: 10px; }
+.note { color: var(--soft); font-size: 15px; font-style: italic; margin: 10px 0 0; }
+.sheet .field { border-bottom: 0; }
+.sheet-in { padding-top: 22px; }
