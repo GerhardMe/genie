@@ -11,7 +11,7 @@ description: |
   Light or dark by system, by choice, or by your sleep schedule, with an optional bedtime reminder.
   Colours are yours to choose. Set in Newsreader (SIL OFL).
 categories: [Other]
-color: "#f2f2f2"
+color: "#ffffff"
 icon: "Ti"
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
