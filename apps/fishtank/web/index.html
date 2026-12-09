@@ -964,6 +964,10 @@ const octo = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, pulse: 0, nextJet: 0, tx: 0
 let game = null;       // catch with the crab: { app, left, state: 'crab' | 'octo' | 'fly', t, fly }
 const BALL_G = 0.22;
 const inGame = b => (game && game.app === b) || (octo.grab && octo.grab.b === b);
+/** Can the octopus chase this app? Not one someone else has, not a protected one. */
+const chaseable = (b, now) => bubbles.includes(b) && !b.eaten && !b.pop && b !== drag.b && !inGame(b) && !isGuarded(b)
+  && !(b.batCool && now < b.batCool) && !onHook(b)
+  && !(shark && shark.target === b) && !(crab && (crab.hold === b || crab.ball === b || crab.target === b));
 function octoTarget() {
   octo.tx = 60 + Math.random() * (W - 120); octo.ty = 110 + Math.random() * Math.max(40, SAND - 220);
 }
@@ -1001,12 +1005,30 @@ function stepOcto(dt, now) {
     hover = Math.hypot(tx - o.x, ty - o.y) < 30;
   } else if (Math.hypot(tx - o.x, ty - o.y) < 40) octoTarget();
   if (o.grab) hover = true;
+  // chase: an app zooming past is too tempting
+  if (o.chase && (o.grab || o.state !== 'swim' || now > o.chaseUntil || !chaseable(o.chase, now))) o.chase = null;
+  if (!o.chase && !o.grab && o.state === 'swim' && now > (o.chaseCool || 0)) {
+    let best = null, bv = 6.5;
+    for (const b of bubbles) {
+      const v = Math.hypot(b.vx, b.vy);
+      if (v > bv && chaseable(b, now) && Math.hypot(b.x - o.x, b.y - o.y) < 420) { best = b; bv = v; }
+    }
+    if (best) { o.chase = best; o.chaseUntil = now + 3500; o.curious = null; }
+  }
+  if (o.chase) {
+    const b = o.chase, lead = 10;
+    tx = b.x + b.vx * lead; ty = b.y + b.vy * lead;
+  }
   if (o.curious && now < o.curious.until && o.state === 'swim' && !o.grab) {   // come and look at the touch
     tx = o.curious.x; ty = Math.max(110, Math.min(SAND - 70, o.curious.y));
     hover = Math.hypot(tx - o.x, ty - o.y) < 50;
   }
   // jet propulsion: a squeeze and a push, then a glide
-  if (!hover && now > o.nextJet) {
+  if (o.chase) {                                     // full speed after it, pulsing hard
+    const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy) || 1;
+    o.vx += (dx / d * 7 - o.vx) * 0.15 * dt; o.vy += (dy / d * 7 - o.vy) * 0.15 * dt;
+    if (now > o.nextJet) { o.pulse = 1; o.nextJet = now + 350; }
+  } else if (!hover && now > o.nextJet) {
     const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy) || 1, k = Math.min(3.2, 0.6 + d * 0.012);
     o.vx += dx / d * k; o.vy += dy / d * k; o.pulse = 1;
     o.nextJet = now + 1100 + Math.random() * 900;
@@ -1030,17 +1052,23 @@ function stepOcto(dt, now) {
     if (b === drag.b || b.eaten || !bubbles.includes(b)) o.grab = null;
     else {
       b.x += (h.x - b.x) * 0.4; b.y += (h.y - b.y) * 0.4;
-      if (now - g.t > 450) {
+      if (g.chased && now - g.t > 1100) {             // caught it! a little hug, then lets it drift off
+        b.vx = (Math.random() - .5) * 2; b.vy = -1.5; b.batCool = now + 3000;
+        o.grab = null; o.chaseCool = now + 3000;
+        o.vx -= Math.cos(o.heading) * 2; o.vy -= Math.sin(o.heading) * 2;
+      } else if (!g.chased && now - g.t > 450) {
         const a = Math.atan2(g.fy - o.y, g.fx - o.x) + (Math.random() - .5) * 0.5, v = Math.max(9, Math.min(20, g.v));
-        b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; b.batCool = now + 900;
+        b.vx = Math.cos(a) * v; b.vy = Math.sin(a) * v; b.batCool = now + 900; o.chaseCool = now + 2500;
         o.grab = null; navigator.vibrate && navigator.vibrate(8);
       }
     }
   } else if (o.state === 'swim') {
     for (const b of bubbles) {
-      if (b === drag.b || b.eaten || b.pop || !b.flung || now - b.flung > 2500 || (b.batCool && now < b.batCool)) continue;
+      const chased = b === o.chase;
+      if (b === drag.b || b.eaten || b.pop || (!chased && (!b.flung || now - b.flung > 2500)) || (b.batCool && now < b.batCool)) continue;
       if (Math.hypot(b.x - o.x, b.y - o.y) > b.r + 44) continue;
-      o.grab = { b, t: now, v: Math.hypot(b.vx, b.vy), fx: b.x - b.vx * 25, fy: b.y - b.vy * 25 };
+      o.grab = { b, t: now, v: Math.hypot(b.vx, b.vy), fx: b.x - b.vx * 25, fy: b.y - b.vy * 25, chased: chased && !b.flung };
+      o.chase = null;
       b.flung = 0; b.vx = b.vy = 0;
       break;
     }
@@ -1141,7 +1169,7 @@ let crabMode = store.get('crab', 'on');
 let nextCrab = performance.now() + 6000 + Math.random() * 8000;
 
 function maybeCrab(now) {
-  if (crab || crabMode === 'off' || now < nextCrab || query || sheet.classList.contains('open')) return;
+  if (crab || crabMode === 'off' || now < nextCrab || !W) return;
   const dir = Math.random() < .5 ? 1 : -1;
   crab = { x: dir > 0 ? -80 : W + 80, dir, vx: 0, legs: 0, claw: 0, target: null, hold: null, pulling: false,
            grabs: 0, maxGrabs: 1 + (Math.random() < .5 ? 1 : 0), stay: now + 30000 + Math.random() * 15000,
@@ -1164,7 +1192,7 @@ function retractArm(c, dt, load) {
 
 function stepCrab(dt, now) {
   if (!crab) return;
-  const c = crab, leaving = c.flee || now > c.stay || (c.grabs >= c.maxGrabs && !c.hold && !c.ball);
+  const c = crab, leaving = c.flee;   // while it is on it lives here; it only runs off when scared
   if (c.target && (c.target.eaten || c.target === drag.b || !bubbles.includes(c.target))) { c.target = null; c.pulling = false; }
   if (c.hold && (c.hold === drag.b || c.hold.eaten || !bubbles.includes(c.hold))) { c.hold = null; c.act = null; c.next = now + 3000; }
   if (c.ball && (c.ball === drag.b || c.ball.eaten || !bubbles.includes(c.ball))) { c.ball = null; c.act = null; c.next = now + 3000; }
@@ -1208,7 +1236,10 @@ function stepCrab(dt, now) {
   c.legs += Math.abs(c.vx) * 0.18 * dt;
   if (leaving && !c.hold && !c.ball && (c.x < -90 || c.x > W + 90)) {
     crab = null;
-    nextCrab = now + 25000 + Math.random() * 35000;
+    nextCrab = now + 4000 + Math.random() * 3000;   // peeks back in soon after
+  }
+  if (!leaving && !c.hold && !c.ball && !c.target) {  // never wander off screen while it lives here
+    if (c.x < 40) { c.dir = 1; c.vx = Math.max(c.vx, 0); } else if (c.x > W - 40) { c.dir = -1; c.vx = Math.min(c.vx, 0); }
   }
 }
 const TRICKS = ['juggle', 'spin', 'bowl', 'hide'];
@@ -1308,6 +1339,10 @@ function letGo(c, now) {
   if (b) { b.spinning = false; b.toss = false; b.hidden = false; b.vy = -7; b.vx = c.dir * 2; }
   c.hold = c.ball = null; c.act = null;
   c.next = now + 4000 + Math.random() * 4000;
+  if (c.grabs >= c.maxGrabs) {                        // played enough for now: potter about for a while
+    c.grabs = 0; c.maxGrabs = 1 + (Math.random() < .5 ? 1 : 0);
+    c.next = now + 25000 + Math.random() * 30000;
+  }
 }
 function crabScare() {
   if (!crab) return;
