@@ -34,6 +34,8 @@ final class ScreenApi {
         cutoutMode = a.getWindow().getAttributes().layoutInDisplayCutoutMode;
         barColor = navColor = a.getColor(R.color.app_background);
         root.setBackgroundColor(barColor);
+        a.getWindow().setNavigationBarContrastEnforced(false);   // see applyBars
+        a.getWindow().setStatusBarContrastEnforced(false);
 
         // Android 15+ draws apps edge-to-edge; keep content clear of the system bars and keyboard
         // (except where the app asked to use that space: fullscreen / statusBar / underStatusBar).
@@ -138,6 +140,10 @@ final class ScreenApi {
                 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 : any ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : cutoutMode;
         w.setAttributes(lp);
+        // No system scrim behind the bars: with three-button navigation Android would otherwise draw its
+        // own translucent backdrop there and colour the buttons for it, ignoring the app's colour.
+        w.setNavigationBarContrastEnforced(false);
+        w.setStatusBarContrastEnforced(false);
         if (Build.VERSION.SDK_INT >= 30) {
             if (Build.VERSION.SDK_INT < 35) {
                 w.setDecorFitsSystemWindows(!any);
