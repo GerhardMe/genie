@@ -135,7 +135,37 @@ function applyEdit(newVisible) {
   text = text.slice(0, hidden) + newVisible;
 }
 
+// ---------- undo ----------
+// A snapshot of the whole document before each burst of typing (or each erase / memo), newest last.
+const undoStack = [];
+let lastTyped = 0;
+const undoBtn = $('undo');
+function snapshot(caret) {
+  undoStack.push({ text, times: times.slice(), caret: caret ?? ta.selectionStart, hidden });
+  if (undoStack.length > 200) undoStack.shift();
+  undoBtn.hidden = false;
+}
+function undo() {
+  const u = undoStack.pop();
+  if (!u) return;
+  text = u.text; times = u.times;
+  computeHidden();
+  const caret = Math.max(0, Math.min(ta.value.length, u.caret - (hidden - u.hidden)));
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(caret, caret);
+  lastTyped = 0;
+  undoBtn.hidden = !undoStack.length;
+  save(); layout(); showWhen();
+}
+undoBtn.addEventListener('pointerdown', (e) => e.preventDefault());   // keep the keyboard up
+undoBtn.addEventListener('click', undo);
+
+let prevCaret = 0;   // where the cursor was before this edit (selectionchange comes after input)
+document.addEventListener('selectionchange', () => { if (document.activeElement === ta) prevCaret = ta.selectionStart; });
 ta.addEventListener('input', () => {
+  const now = Date.now();
+  if (now - lastTyped > 1500) snapshot(prevCaret);   // `text` is still the state before this edit
+  lastTyped = now;
   const [v, caret] = isolateMemos(ta.value, ta.selectionStart);
   if (v !== ta.value) { ta.value = v; ta.setSelectionRange(caret, caret); }
   applyEdit(ta.value);
@@ -269,6 +299,7 @@ async function togglePlay(id, chip) {
 }
 function deleteMemo(id) {
   if (player && player.id === id) stopPlayer();
+  snapshot(); lastTyped = 0;
   const v = ta.value;
   MEMO.lastIndex = 0;
   for (const m of v.matchAll(MEMO)) {
@@ -279,8 +310,14 @@ function deleteMemo(id) {
     applyEdit(ta.value);
     break;
   }
-  idb('readwrite', (s) => s.delete(id)).catch(() => {});
   save(); layout();
+}
+// Audio no longer in the document (erased, then the app closed so undo is gone) is cleared on start.
+async function sweepMemos() {
+  const used = new Set(Array.from(text.matchAll(MEMO), (m) => m[2]));
+  const keys = await idb('readonly', (s) => s.getAllKeys()).catch(() => []);
+  const gone = (keys || []).filter((k) => !used.has(k));
+  if (gone.length) idb('readwrite', (s) => { gone.forEach((k) => s.delete(k)); }).catch(() => {});
 }
 
 // ---------- voice memos: recording ----------
@@ -301,7 +338,7 @@ async function startRec() {
   mr.onstop = finishRec;
   mr.start(1000);
   mic.classList.add('on'); mic.setAttribute('aria-label', 'Stop recording');
-  cancelBtn.hidden = false;
+  cancelBtn.hidden = false; undoBtn.hidden = true;
   when.className = 'rec';
   const tick = () => { when.textContent = '● ' + fmtDur((performance.now() - rec.start) / 1000); };
   tick(); rec.timer = setInterval(tick, 250);
@@ -318,7 +355,7 @@ async function finishRec() {
   clearInterval(r.timer);
   r.stream.getTracks().forEach((t) => t.stop());
   mic.classList.remove('on'); mic.setAttribute('aria-label', 'Record a voice memo');
-  cancelBtn.hidden = true; when.className = ''; when.textContent = '';
+  cancelBtn.hidden = true; undoBtn.hidden = !undoStack.length; when.className = ''; when.textContent = '';
   if (window.genie) genie.keepScreenOn(false);
   if (r.discard || !r.chunks.length || r.dur < 0.5) { if (!r.discard) flash('Too short, not kept'); return; }
   const blob = new Blob(r.chunks, { type: r.mr.mimeType || r.chunks[0].type });
@@ -328,6 +365,7 @@ async function finishRec() {
   insertMemo(`🎙 voice memo ${fmtDur(r.dur)} #${id}`, r.startMin);
 }
 function insertMemo(token, minute) {
+  snapshot(); lastTyped = 0;
   let v = ta.value;
   const lead = v.length && !v.endsWith('\n') ? '\n' : '';
   ta.value = v + lead + token + '\n';
@@ -395,6 +433,86 @@ document.addEventListener('visibilitychange', () => {
     save();
   } else wake();
 });
+// ---------- swipe a line to the left to erase it ----------
+const field = $('field');
+let sw = null;   // {x, y, line, row, el, dx, on}
+function lineAt(y) {
+  const rows = mirror.children;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (y >= r.offsetTop && y < r.offsetTop + r.offsetHeight) return i;
+  }
+  return -1;
+}
+field.addEventListener('touchstart', (e) => {
+  sw = null;
+  if (e.touches.length !== 1 || rec) return;
+  const t = e.touches[0], box = field.getBoundingClientRect();
+  const i = lineAt(t.clientY - box.top);
+  if (i < 0 || !ta.value.split('\n')[i]) return;
+  sw = { x: t.clientX, y: t.clientY, line: i, dx: 0, on: false, el: null };
+}, { passive: true });
+field.addEventListener('touchmove', (e) => {
+  if (!sw) return;
+  const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }   // scrolling
+    if (dx > -14 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    sw.on = true;
+    const row = mirror.children[sw.line];
+    const el = document.createElement('div');
+    el.className = 'swipe';
+    el.style.top = row.offsetTop + 'px'; el.style.height = row.offsetHeight + 'px';
+    const under = document.createElement('div'); under.className = 'swipe-under'; under.textContent = 'Erase';
+    const strip = document.createElement('div'); strip.className = 'swipe-line'; strip.textContent = row.textContent;
+    const chip = memosEl.querySelector(`.memo[style*="top: ${row.offsetTop}px"]`);
+    if (chip) { strip.textContent = ''; strip.appendChild(chip.cloneNode(true)); strip.classList.add('is-memo'); }
+    el.append(under, strip);
+    memosEl.appendChild(el);
+    sw.el = el; sw.strip = strip; sw.under = under;
+    if (navigator.vibrate) navigator.vibrate(1);
+  }
+  e.preventDefault();
+  sw.dx = Math.min(0, dx);
+  sw.strip.style.transform = `translateX(${sw.dx}px)`;
+  sw.under.classList.toggle('go', -sw.dx > eraseAt());
+}, { passive: false });
+const eraseAt = () => Math.min(140, field.clientWidth * 0.35);
+function endSwipe(e) {
+  if (!sw) return;
+  const s = sw; sw = null;
+  if (!s.on) return;
+  if (e && e.cancelable) e.preventDefault();      // no tap, so the cursor stays where it was
+  if (-s.dx > eraseAt()) {
+    s.strip.style.transition = 'transform .16s ease-in';
+    s.strip.style.transform = `translateX(${-field.clientWidth - 40}px)`;
+    setTimeout(() => { s.el.remove(); eraseLine(s.line); }, 160);
+  } else {
+    s.strip.style.transition = 'transform .18s ease-out';
+    s.strip.style.transform = 'translateX(0)';
+    setTimeout(() => s.el.remove(), 180);
+  }
+}
+field.addEventListener('touchend', endSwipe, { passive: false });
+field.addEventListener('touchcancel', () => endSwipe(null));
+function eraseLine(i) {
+  const v = ta.value, lines = v.split('\n');
+  if (i >= lines.length) return;
+  let a = 0;
+  for (let k = 0; k < i; k++) a += lines[k].length + 1;
+  let b = a + lines[i].length;
+  if (v[b] === '\n') b++; else if (a > 0) a--;
+  const caret = ta.selectionStart;
+  snapshot(caret); lastTyped = 0;
+  const chip = lines[i].match(/#([a-z0-9]{6})$/);
+  if (chip && player && player.id === chip[1]) stopPlayer();
+  ta.value = v.slice(0, a) + v.slice(b);
+  applyEdit(ta.value);
+  const c = caret > b ? caret - (b - a) : Math.min(caret, a);
+  ta.setSelectionRange(c, c);
+  save(); layout(); showWhen();
+}
+
 window.addEventListener('pagehide', save);
 window.addEventListener('genie:resume', wake);
 window.addEventListener('resize', layout);
@@ -405,3 +523,4 @@ freshLine();
 computeHidden();
 doLayout();
 toEnd();
+sweepMemos();

@@ -155,3 +155,18 @@ input { font: inherit; color: var(--fg); background: var(--fill); border: 0; bor
 .btns { display: flex; gap: 10px; margin-top: 20px; }
 .pill { flex: 1; min-height: 52px; padding: 0 20px; border-radius: 3px; border: 1px solid var(--fg); font-size: 18px; }
 .pill.main { background: var(--fg); color: var(--bg); }
+
+#undo { width: 48px; height: 48px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); }
+#undo[hidden] { display: none; }
+#undo svg { width: 22px; height: 22px; }
+#undo path { stroke: var(--fg); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* swiping a line away */
+.swipe { position: absolute; left: 0; right: 0; overflow: hidden; pointer-events: none; }
+.swipe-under { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 12px;
+  background: var(--fill); color: var(--soft); font-size: 16px; font-style: italic; border-radius: 3px; }
+.swipe-under.go { background: var(--fg); color: var(--bg); }
+.swipe-line { position: absolute; inset: 0; background: var(--bg); padding-left: 4px;
+  white-space: pre-wrap; overflow-wrap: break-word; color: var(--fg); }
+.swipe-line.is-memo { padding-left: 0; }
+.swipe-line .memo { top: 0 !important; }

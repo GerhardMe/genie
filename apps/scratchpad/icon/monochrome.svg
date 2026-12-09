@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
   <!-- An "S" in Newsreader (web/fonts), and the old fountain pen that wrote it. -->
-  <mask id="m"><rect width="432" height="432" fill="#fff"/><g transform="translate(216 216) scale(.84) translate(-216 -216)"><g transform="rotate(35 270 230)" stroke="#000" stroke-linecap="round"><path d="M270 264v40" stroke-width="3"/><circle cx="270" cy="260" r="4" fill="#000" stroke="none"/></g></g></mask>
-  <g mask="url(#m)" transform="translate(216 216) scale(.84) translate(-216 -216)">
-    <text x="186" y="214" dy="0.35em" text-anchor="middle" font-family="Newsreader" font-weight="300" font-size="240" fill="#000000">S</text>
-    <g transform="rotate(35 270 230)" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M270 74c14 0 19 16 19 34v92h-38v-92c0-18 5-34 19-34z" stroke-width="7"/>
+  <mask id="m"><rect width="432" height="432" fill="#fff"/><g transform="translate(216 216) scale(1.003) translate(-241.0 -201.0)"><g transform="translate(7.4 -30.7) rotate(35 270 230)" stroke="#000" stroke-linecap="round"><path d="M270 264v40" stroke-width="3"/><circle cx="270" cy="260" r="4" fill="#000" stroke="none"/></g></g></mask>
+  <g transform="translate(216 216) scale(1.003) translate(-241.0 -201.0)"><text x="186" y="214" dy="0.35em" text-anchor="middle" font-family="Newsreader" font-weight="300" font-size="240" fill="#000000">S</text></g>
+  <g mask="url(#m)" transform="translate(216 216) scale(1.003) translate(-241.0 -201.0)">
+    <g transform="translate(7.4 -30.7) rotate(35 270 230)" fill="none" stroke="#000000" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M270 120c14 0 19 12 19 26v54h-38v-54c0-14 5-26 19-26z" stroke-width="7"/>
       <path d="M251 182h38M251 191h38" stroke-width="4.5"/>
-      <path d="M289 98v58" stroke-width="5"/>
+      <path d="M289 134v36" stroke-width="5"/>
       <path d="M253 200l6 32h22l6-32" stroke-width="7"/>
       <path d="M258 232c-2 26 7 52 12 78c5-26 14-52 12-78z" fill="#000000" stroke-width="5"/>
     </g>
