@@ -726,8 +726,12 @@ function sleepDial(bed, wake, onmove, ondone) {
     }
     // the two hands: bedtime ends in a crescent, wake-up in a sun, just past the rim
     const hand = (m, cls) => {
-      const [hx, hy] = pos(m, R + 4), [tx, ty] = pos(m, R + 24), g = mk('g', { class: 'hand ' + cls });
-      g.append(mk('line', { x1: C, y1: C, x2: hx, y2: hy }), mk('circle', { cx: tx, cy: ty, r: 20, class: 'hit' }));
+      const [tx, ty] = pos(m, R + 24), g = mk('g', { class: 'hand ' + cls });
+      // a slender blade: from a point at the middle, widest just inside the rim, to a sharp tip past it
+      const t = m / 1440 * 2 * Math.PI, ux = Math.sin(t), uy = -Math.cos(t), nx = -uy, ny = ux;
+      const at = (r, side) => `${C + ux * r + nx * side},${C + uy * r + ny * side}`;
+      g.append(mk('polygon', { class: 'blade', points: [at(0, 0), at(R * .82, 2.1), at(R + 9, 0), at(R * .82, -2.1)].join(' ') }),
+        mk('circle', { cx: tx, cy: ty, r: 20, class: 'hit' }));
       if (cls === 'bed') crescent(g, tx, ty, 6.5, 'tip');
       else {
         g.append(mk('circle', { cx: tx, cy: ty, r: 3.6, class: 'tip' }));
@@ -735,7 +739,7 @@ function sleepDial(bed, wake, onmove, ondone) {
       }
       return g;
     };
-    svg.append(hand(b, 'bed'), hand(w, 'wake'), mk('circle', { cx: C, cy: C, r: 3, class: 'pivot' }));
+    svg.append(hand(b, 'bed'), hand(w, 'wake'));
   }
   draw();
   let which = null;
@@ -1327,26 +1331,40 @@ function pairPicker(c, parts, presets, onchange) {
   draw();
   return wrap;
 }
-// The theme's colours, Day and Night; the page shows the one being edited.
-function colourEditor(mode) {
-  previewMode = mode; applyTheme();
-  const box = el('div');
-  const draw = () => box.replaceChildren(
-    seg([['light', 'Day'], ['dark', 'Night']], mode, k => { mode = k; previewMode = k; applyTheme(); draw(); }),
-    el('div', { class: 'gap' }),
-    pairPicker(S.settings[mode], [['bg', 'Background'], ['fg', 'Text']], PRESETS[mode], () => { save(); applyTheme(); }));
-  draw();
-  return box;
+// Colours, a page of its own: Day and Night (the theme; the page shows the one being edited) and the
+// widget's (like the Day theme the other way round, or its own). back: the page it came from.
+function openColours(tab, back) {
+  const w = S.settings.widget;
+  sheet(inner => {
+    const box = el('div');
+    const draw = () => {
+      previewMode = tab === 'widget' ? null : tab; applyTheme();
+      const parts = [seg([['light', 'Day'], ['dark', 'Night'], ['widget', 'Widget']], tab, k => { tab = k; draw(); }), el('div', { class: 'gap' })];
+      if (tab !== 'widget') parts.push(pairPicker(S.settings[tab], [['bg', 'Background'], ['fg', 'Text']], PRESETS[tab], () => { save(); applyTheme(); }));
+      else {
+        const preview = widgetPreview();
+        parts.push(preview,
+          seg([['theme', 'Like the theme'], ['own', 'Its own']], w.pair ? 'own' : 'theme', k => {
+            w.pair = k === 'own' ? { ...(w.pair || S.settings.light) } : null; save(); draw();
+          }),
+          el('div', { class: 'gap' }),
+          w.pair ? pairPicker(w.pair, [['bg', 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); preview.redraw(); })
+            : el('p', { class: 'note' }, 'The Day colours the other way round: the time in the light one, its shadow in the dark one. The widget stays the same at night.'));
+      }
+      box.replaceChildren(...parts);
+    };
+    inner.append(el('button', { class: 'back', onclick: () => { previewMode = null; applyTheme(); back(); } }, '‹ Colours'), box);
+    draw();
+  });
 }
 // The home-screen clock, on its own screen: a live preview over a wallpaper of your choice, which lines it
 // shows, its colour, a drop shadow (so it stays readable over any wallpaper) and where it sits.
 // Tapping the clock on the home screen opens the alarms.
 const BACKDROPS = [['photo', 'linear-gradient(160deg, #c48b5e, #3e5f80)'], ['light', '#ece8e1'], ['dark', '#16191d']];
-function openWidget() {
-  const w = S.settings.widget;
+// A preview of the widget over a wallpaper of your choice; redraw() after a change.
+function widgetPreview() {
+  const w = S.settings.widget, preview = el('div');
   let backdrop = localStorage.getItem('time.wp') || 'photo';
-  const change = () => { save(); draw(); };
-  const preview = el('div'), box = el('div');
   function drawPreview() {
     const th = w.pair || S.settings.light, fg = th.bg;   // as the widget: the text in the light colour, the shadow in the dark one
     const rgb = parseInt(th.fg.slice(1), 16), rgba = a => `rgba(${rgb >> 16},${rgb >> 8 & 255},${rgb & 255},${a})`;
@@ -1364,8 +1382,16 @@ function openWidget() {
         w.date ? el('div', { class: 'd', style: 'text-shadow:' + lsh(17.5) }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '',
         n ? el('div', { class: 'n', style: 'text-shadow:' + lsh(13) }, alarmLine(n.wake)) : ''));
   }
+  drawPreview();
+  preview.redraw = drawPreview;
+  return preview;
+}
+function openWidget() {
+  const w = S.settings.widget;
+  const change = () => { save(); draw(); };
+  const preview = widgetPreview(), box = el('div');
   function draw() {
-    drawPreview();
+    preview.redraw();
     box.replaceChildren(
       field('Date', toggleBtn(w.date, v => { w.date = v; change(); })),
       field('Next alarm', toggleBtn(w.next, v => { w.next = v; change(); }), w.next && !upcoming(14).length ? 'Shows when an alarm is on' : null),
@@ -1373,28 +1399,25 @@ function openWidget() {
       seg([[0, 'None'], [.5, 'Soft'], [1, 'Strong']], w.shadow, k => { w.shadow = k; change(); }),
       el('h3', {}, 'Position'),
       seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
-      el('h3', {}, 'Colours'),
-      seg([['theme', 'Like the theme'], ['own', 'Its own']], w.pair ? 'own' : 'theme', k => {
-        w.pair = k === 'own' ? { ...(w.pair || S.settings.light) } : null; change();
-      }),
-      w.pair ? pairPicker(w.pair, [['bg', 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); drawPreview(); })
-        : el('p', { class: 'note' }, 'The Day theme’s colours the other way round: the time in its light colour, the shadow in its dark one. The widget stays the same at night.'),
+      el('button', { class: 'settings-row small', onclick: () => openColours('widget', openWidget) },
+        el('span', {}, 'Colours'), el('span', { class: 'fold-sum' }, (w.pair ? 'its own' : 'like the theme') + ' →')),
       el('p', { class: 'note' }, 'Tap the clock on the home screen to open your alarms. To add it, hold the home screen and choose Widgets, then Time.'),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
     );
   }
-  sheet(inner => { inner.append(el('h2', {}, 'Widget'), preview, box); draw(); });
+  sheet(inner => { inner.append(el('button', { class: 'back', onclick: openSettings }, '‹ Widget'), preview, box); draw(); });
 }
 function openSettings() {
   const s = S.settings;
   sheet(box => {
     box.append(
-      fold('Colours', () => '', body => { body.replaceChildren(colourEditor('light')); }, false, () => { previewMode = null; applyTheme(); }),
+      el('button', { class: 'settings-row', onclick: () => openColours('light', openSettings) }, el('span', {}, 'Colours'),
+        el('span', { class: 'fold-sum' }, 'day, night, widget →')),
       fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
         slider('Timer volume', 10, 100, 5, Math.round(s.timerVolume * 100), v => v + '%', v => { s.timerVolume = v / 100; save(); }))),
       el('button', { class: 'settings-row', onclick: openWidget }, el('span', {}, 'Widget'),
-        el('span', { class: 'fold-sum' }, 'look and lines →')),
+        el('span', { class: 'fold-sum' }, 'lines, shadow, place →')),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
       G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.app.version.name) : '',
     );
