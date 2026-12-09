@@ -84,6 +84,8 @@
   if (w) genie.widget = {
     /** {light:{fg}, dark:{fg}, theme: 'system'|'light'|'dark'|'schedule', schedule:{dark:'23:00', light:'07:00'}, h24, date, color} */
     set: function (config) { w.set(JSON.stringify(config || {})); },
+    /** The placed widget's size in dp, {w, h}, or null if none is on the home screen yet. */
+    placed: function () { return parse(w.placed()); },
   };
 
   var l = N('launcher');

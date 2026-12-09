@@ -738,7 +738,7 @@ function sleepDial(bed, wake, onmove, ondone) {
       const t = m / 1440 * 2 * Math.PI, ux = Math.sin(t), uy = -Math.cos(t), nx = -uy, ny = ux;
       const at = (r, side) => `${C + ux * r + nx * side},${C + uy * r + ny * side}`;
       const [ex, ey] = pos(m, R);
-      g.append(mk('line', { x1: C, y1: C, x2: ex, y2: ey, class: 'halo' }), mk('line', { x1: C, y1: C, x2: ex, y2: ey }),
+      g.append(mk('line', { x1: C, y1: C, x2: ex, y2: ey }),
         mk('polygon', { class: 'tip-blade', points: [at(R - 1, 0), at(R + 4, 2.4), at(R + 13, 0), at(R + 4, -2.4)].join(' ') }),
         mk('circle', { cx: tx, cy: ty, r: 20, class: 'hit' }));
       if (cls === 'bed') crescent(g, tx, ty, 6.5, 'tip');
@@ -1194,7 +1194,7 @@ function wheel(count, value, label, onchange) {
       if (v !== value) { value = v; onchange(v); }
     }, 120);
   });
-  requestAnimationFrame(() => { box.scrollTop = (mid + value) * H; mark(); });
+  requestAnimationFrame(() => { box.scrollTop = (mid + value) * H; mark(); requestAnimationFrame(() => box.classList.add('ready')); });
   return box;
 }
 function renderTimer(full) {
@@ -1367,32 +1367,78 @@ function openColours(tab, back) {
 // shows, its colour, a drop shadow (so it stays readable over any wallpaper) and where it sits.
 // Tapping the clock on the home screen opens the alarms.
 const BACKDROPS = [['photo', 'linear-gradient(160deg, #c48b5e, #3e5f80)'], ['light', '#ece8e1'], ['dark', '#16191d']];
-// A preview of the widget over a wallpaper of your choice; redraw() after a change.
+// A preview of the widget over a wallpaper of your choice, in the shape of the widget on the home
+// screen (its outline dashed) and drawn the way the widget draws itself (ClockWidget.render): the same
+// font, the time and its lines fitted to the box, the same shadows. redraw() after a change.
 function widgetPreview() {
   const w = S.settings.widget, preview = el('div');
   let backdrop = localStorage.getItem('time.wp') || 'photo';
+  const placed = (G && G.widget.placed()) || { w: 290, h: 180 };   // 3 × 2 cells when none is placed yet
   function drawPreview() {
-    const th = w.pair || S.settings.light, fg = th.bg;   // as the widget: the text in the light colour, the shadow in the dark one
-    const rgb = parseInt(th.fg.slice(1), 16), rgba = a => `rgba(${rgb >> 16},${rgb >> 8 & 255},${rgb & 255},${a})`;
-    // as the widget draws them: each shadow's size and darkness grow with its strength
-    const sc = rgba(.25 + .6 * w.shadow), ls = w.lineShadow ?? w.shadow;
-    const sh = size => w.shadow ? `0 ${size * .012}px ${size * (.02 + .06 * w.shadow) * 2}px ${sc}` : 'none';
-    const lc = rgba(Math.min(1, .35 + .65 * ls));
-    const lsh = size => { if (!ls) return 'none'; const one = `0 ${size * .06}px ${size * (.2 + .8 * ls) * 2}px ${lc}`; return ls > .6 ? one + ', ' + one : one; };
-    const n = w.next && upcoming(14)[0];
+    const cv = el('canvas', { class: 'wp-canvas' });
     preview.replaceChildren(
       el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
         'aria-label': k + ' wallpaper', onclick: () => { backdrop = k; localStorage.setItem('time.wp', k); drawPreview(); } }))),
-      el('div', { class: 'wp ' + backdrop, style: `color:${fg};text-align:${w.align};--wsize:${w.size || 1};--vpos:${w.vpos || 0}` },
-        el('div', { class: 'wp-above' }),
-        el('div', { class: 't', style: 'text-shadow:' + sh(92) }, fmtTime(new Date()).replace(/ [ap]m$/, '')),
-        w.date ? el('div', { class: 'd', style: 'text-shadow:' + lsh(17.5) }, new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) : '',
-        n ? el('div', { class: 'n', style: 'text-shadow:' + lsh(13) }, alarmLine(n.wake)) : '',
-        el('div', { class: 'wp-below' })));
+      el('div', { class: 'wp ' + backdrop }, cv));
+    requestAnimationFrame(() => document.fonts.load('300 40px Newsreader').then(() => document.fonts.load('italic 400 20px Newsreader')).then(() => {
+      const avail = Math.max(120, cv.parentElement.clientWidth - 36);
+      paintWidget(cv, w, placed.w, placed.h, Math.min(1, avail / placed.w));
+    }));
   }
   drawPreview();
   preview.redraw = drawPreview;
   return preview;
+}
+function paintWidget(cv, w, dpW, dpH, k) {
+  const dpr = devicePixelRatio || 1, W = dpW * k, H = dpH * k;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const c = cv.getContext('2d');
+  c.scale(dpr, dpr);
+  const pair = w.pair || S.settings.light, fg = pair.bg, sh = parseInt(pair.fg.slice(1), 16);
+  const rgba = a => `rgba(${sh >> 16},${sh >> 8 & 255},${sh & 255},${a})`;
+  const pad = Math.min(12, Math.min(dpW, dpH) * .06) * k, innerW = W - 2 * pad, innerH = H - 2 * pad;
+  const now = new Date(), time = fmtTime(now).replace(/ [ap]m$/, '');
+  const tf = z => `300 ${z}px Newsreader`, df = z => `italic 400 ${z}px Newsreader`;
+  c.font = tf(100);
+  const timeW = c.measureText(S.settings.h24 ? '00:00' : '10:00').width / 100, capH = c.measureText('0').actualBoundingBoxAscent / 100;
+  const opts = { weekday: 'long', day: 'numeric', month: 'long' }, lines = [];
+  if (w.date) lines.push({ text: now.toLocaleDateString(undefined, opts), widest: new Date(2026, 8, 30).toLocaleDateString(undefined, opts), rel: .19, gap: .42, alpha: 1 });
+  const n = w.next && upcoming(14)[0];
+  if (n) lines.push({ text: alarmLine(n.wake), widest: alarmLine(n.wake), rel: .14, gap: .07, alpha: 200 / 255 });
+  c.font = df(100);
+  for (const l of lines) {
+    l.width = Math.max(c.measureText(l.text).width, c.measureText(l.widest).width) / 100;
+    const mm = c.measureText('Hg'); l.asc = mm.fontBoundingBoxAscent / 100; l.desc = mm.fontBoundingBoxDescent / 100;
+  }
+  let timeSize;
+  for (;;) {   // the biggest time that fits with its lines; a line too small to read is left out
+    let hh = capH; for (const l of lines) hh += l.gap + l.rel * (l.asc + l.desc);
+    const t = Math.min(innerW * .97 / timeW, innerH / hh);
+    let ok = true;
+    for (const l of lines) { l.size = Math.min(t * l.rel, innerW * .97 / l.width); if (l.size < 10 * k) ok = false; }
+    if (ok || !lines.length) { timeSize = t; break; }
+    lines.pop();
+  }
+  const size = w.size || 1; timeSize *= size; lines.forEach(l => l.size *= size);
+  c.textAlign = w.align === 'left' ? 'left' : w.align === 'right' ? 'right' : 'center';
+  const x = w.align === 'left' ? pad : w.align === 'right' ? W - pad : W / 2;
+  const digitsH = capH * timeSize;
+  let block = digitsH; lines.forEach(l => { block += l.gap * timeSize + (l.asc + l.desc) * l.size; });
+  let y = pad + (innerH - block) * (w.vpos || 0) + digitsH;
+  const shadow = (on, color, blur, dy) => { c.shadowColor = on ? color : 'transparent'; c.shadowBlur = on ? blur * 2 : 0; c.shadowOffsetY = on ? dy : 0; };
+  c.fillStyle = fg; c.font = tf(timeSize);
+  shadow(w.shadow > 0, rgba(.25 + .6 * w.shadow), timeSize * (.02 + .06 * w.shadow), timeSize * .012);
+  c.fillText(time, x, y);
+  const ls = w.lineShadow ?? w.shadow;
+  for (const l of lines) {
+    const top = y + l.gap * timeSize;
+    c.font = df(l.size); c.globalAlpha = l.alpha;
+    shadow(ls > 0, rgba(Math.min(1, .35 + .65 * ls)), Math.max(2 * k, l.size * (.2 + .8 * ls)), l.size * .06);
+    c.fillText(l.text, x, top + l.asc * l.size);
+    if (ls > .6) c.fillText(l.text, x, top + l.asc * l.size);   // twice: a denser shadow, as the widget
+    y = top + (l.asc + l.desc) * l.size;
+  }
+  c.globalAlpha = 1;
 }
 function openWidget() {
   const w = S.settings.widget;

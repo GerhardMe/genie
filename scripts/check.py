@@ -54,7 +54,7 @@ NATIVE = r"""
   api('media', { volume: 0.5, setVolume: undefined, key: true });
   if (caps.includes('alarms')) api('alarms', { set: true, ringing: '', done: undefined,
     access: '{"notifications":true,"fullScreen":true,"exact":true}', fix: undefined, request: '' });
-  if (caps.includes('widget')) api('widget', { set: undefined });
+  if (caps.includes('widget')) api('widget', { set: undefined, placed: '' });
   if (caps.includes('launcher')) api('launcher', { apps: JSON.stringify([
       { pkg: 'org.example.mail', activity: 'Main', label: 'Mail' }, { pkg: 'org.example.maps', activity: 'Main', label: 'Maps' }]),
     launch: true, appInfo: undefined, homeSettings: undefined, expandNotifications: false });

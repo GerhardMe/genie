@@ -51,6 +51,14 @@ public class ClockWidget extends AppWidgetProvider {
             this.ctx = ctx;
         }
 
+        /** The size of the placed widget in dp, JSON {w, h} (the last one drawn), or "" if none is placed. */
+        @JavascriptInterface
+        public String placed() {
+            android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            int w = p.getInt("w", 0), h = p.getInt("h", 0);
+            return w > 0 && h > 0 ? "{\"w\":" + w + ",\"h\":" + h + "}" : "";
+        }
+
         @JavascriptInterface
         public void set(String json) {
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("config", json).apply();
@@ -231,6 +239,7 @@ public class ClockWidget extends AppWidgetProvider {
         float hDp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110);
         if (wDp <= 0) wDp = 180;
         if (hDp <= 0) hDp = 110;
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("w", Math.round(wDp)).putInt("h", Math.round(hDp)).apply();
         float scale = Math.min(density, 1400f / Math.max(wDp, hDp));   // keep the picture a sane size
         int W = Math.max(1, Math.round(wDp * scale)), H = Math.max(1, Math.round(hDp * scale));
         float pad = Math.min(12f, Math.min(wDp, hDp) * 0.06f) * scale;
