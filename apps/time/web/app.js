@@ -31,7 +31,7 @@ const DEFAULTS = {
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
-    widget: { pair: null, date: true, next: true, shadow: .5, align: 'center', size: 1, vpos: 0 },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
+    widget: { pair: null, date: true, next: true, shadow: .5, lineShadow: .7, align: 'center', size: 1, vpos: 0 },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -82,7 +82,7 @@ function pushWidget() {
   const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
     schedule: { dark: s.sleep.bed, light: s.sleep.wake }, h24: s.h24,
     // the text in the pair's light colour (bg), the shadow in its dark one (fg); the Day theme's unless it has its own
-    date: w.date, size: w.size, vpos: w.vpos || 0, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
+    date: w.date, size: w.size, vpos: w.vpos || 0, lineShadow: w.lineShadow, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
     // the widget shows the first of these still to come (it redraws itself each minute)
     next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
   const json = JSON.stringify(cfg);
@@ -1374,11 +1374,11 @@ function widgetPreview() {
   function drawPreview() {
     const th = w.pair || S.settings.light, fg = th.bg;   // as the widget: the text in the light colour, the shadow in the dark one
     const rgb = parseInt(th.fg.slice(1), 16), rgba = a => `rgba(${rgb >> 16},${rgb >> 8 & 255},${rgb & 255},${a})`;
-    const sc = rgba(.3 + .45 * w.shadow);
-    const sh = size => w.shadow ? `0 ${size * .012}px ${size * (.025 + .035 * w.shadow) * 2}px ${sc}` : 'none';
-    // the lines under the time: a wider, darker shadow (as the widget draws it)
-    const lc = rgba(Math.min(.92, .5 + .42 * w.shadow));
-    const lsh = size => w.shadow ? `0 ${size * .06}px ${size * (.3 + .4 * w.shadow) * 2}px ${lc}, 0 0 ${size * .2}px ${lc}` : 'none';
+    // as the widget draws them: each shadow's size and darkness grow with its strength
+    const sc = rgba(.25 + .6 * w.shadow), ls = w.lineShadow ?? w.shadow;
+    const sh = size => w.shadow ? `0 ${size * .012}px ${size * (.02 + .06 * w.shadow) * 2}px ${sc}` : 'none';
+    const lc = rgba(Math.min(1, .35 + .65 * ls));
+    const lsh = size => { if (!ls) return 'none'; const one = `0 ${size * .06}px ${size * (.2 + .8 * ls) * 2}px ${lc}`; return ls > .6 ? one + ', ' + one : one; };
     const n = w.next && upcoming(14)[0];
     preview.replaceChildren(
       el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
@@ -1406,8 +1406,9 @@ function openWidget() {
       slider('Size', 40, 100, 5, Math.round((w.size || 1) * 100), v => v === 100 ? 'fills the widget' : v + '%', v => { w.size = v / 100; save(); preview.redraw(); }),
       slider('Up / down', 0, 100, 5, Math.round((w.vpos || 0) * 100), v => !v ? 'at the top' : v === 100 ? 'at the bottom' : v === 50 ? 'in the middle' : v + '% down',
         v => { w.vpos = v / 100; save(); preview.redraw(); }),
-      el('h3', {}, 'Shadow'),
-      seg([[0, 'None'], [.5, 'Soft'], [1, 'Strong']], w.shadow, k => { w.shadow = k; change(); }),
+      slider('Shadow behind the time', 0, 100, 5, Math.round(w.shadow * 100), v => v ? v + '%' : 'none', v => { w.shadow = v / 100; save(); preview.redraw(); }),
+      slider('Shadow behind the date and alarm', 0, 100, 5, Math.round((w.lineShadow ?? w.shadow) * 100), v => v ? v + '%' : 'none',
+        v => { w.lineShadow = v / 100; save(); preview.redraw(); }),
       el('h3', {}, 'Position'),
       seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
       el('button', { class: 'settings-row small', onclick: () => openColours('widget', openWidget) },

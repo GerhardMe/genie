@@ -42,7 +42,7 @@ public class ClockWidget extends AppWidgetProvider {
     static final String TICK = "store.shell.WIDGET_TICK";
 
     /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
-     *  size (0.3..1 of the widget), vpos (0 top..1 bottom), color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
+     *  size (0.3..1 of the widget), vpos (0 top..1 bottom), color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow and lineShadow (0..1), align (left|center|right),
      *  next: [{at, text}], open (e.g. "#alarm")}. */
     static final class Api {
         private final Context ctx;
@@ -219,7 +219,9 @@ public class ClockWidget extends AppWidgetProvider {
             fg = color(theme, "fg", "#5c5c5c");
         }
         boolean h24 = cfg.optBoolean("h24", DateFormat.is24HourFormat(ctx));
+        // two shadows, 0..1 each: behind the time, and behind the lines under it (size and darkness both grow)
         float shadow = (float) Math.max(0, Math.min(1, cfg.optDouble("shadow", 0)));
+        float lineShadow = (float) Math.max(0, Math.min(1, cfg.optDouble("lineShadow", shadow)));
         String align = cfg.optString("align", "center");
 
         // ---- the widget's size, in pixels
@@ -297,13 +299,14 @@ public class ClockWidget extends AppWidgetProvider {
         for (Line l : lines) l.size *= size;
 
         // A drop shadow (0..1) keeps the clock readable over a busy wallpaper: dark under light text, light under dark.
-        // The small lines under the time get a wider, darker shadow than the digits: they are what gets lost first.
+        int base = shadowColor != null ? shadowColor & 0xffffff : Color.luminance(fg) > 0.5f ? 0x000000 : 0xffffff;
         if (shadow > 0) {
-            int base = shadowColor != null ? shadowColor & 0xffffff : Color.luminance(fg) > 0.5f ? 0x000000 : 0xffffff;
-            int sc = ((int) (255 * (0.3f + 0.45f * shadow)) << 24) | base;
-            int lc = ((int) (255 * Math.min(0.92f, 0.5f + 0.42f * shadow)) << 24) | base;
-            tp.setShadowLayer(timeSize * (0.025f + 0.035f * shadow), 0, timeSize * 0.012f, sc);
-            for (Line l : lines) l.paint.setShadowLayer(Math.max(2f * scale, l.size * (0.3f + 0.4f * shadow)), 0, l.size * 0.06f, lc);
+            int sc = ((int) (255 * (0.25f + 0.6f * shadow)) << 24) | base;
+            tp.setShadowLayer(timeSize * (0.02f + 0.06f * shadow), 0, timeSize * 0.012f, sc);
+        }
+        if (lineShadow > 0) {   // the small lines get lost first: their shadow can be much wider and darker
+            int lc = ((int) (255 * Math.min(1f, 0.35f + 0.65f * lineShadow)) << 24) | base;
+            for (Line l : lines) l.paint.setShadowLayer(Math.max(2f * scale, l.size * (0.2f + 0.8f * lineShadow)), 0, l.size * 0.06f, lc);
         }
 
         Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
@@ -319,6 +322,7 @@ public class ClockWidget extends AppWidgetProvider {
             l.paint.setTextSize(l.size);
             float top = y + l.gap * timeSize;
             c.drawText(l.text, x, top + l.asc * l.size, l.paint);
+            if (lineShadow > 0.6f) c.drawText(l.text, x, top + l.asc * l.size, l.paint);   // twice: a denser shadow
             y = top + (l.asc + l.desc) * l.size;
         }
 
