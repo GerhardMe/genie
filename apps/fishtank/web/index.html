@@ -513,7 +513,7 @@ function step(dt) {
     if (b === drag.b) continue;
     if (hook && hook.caught === b) {   // dangling from the hook
       const h = hookTip();
-      b.x += (h.x - b.x) * 0.5; b.y += (h.y + b.r - 6 - b.y) * 0.5;
+      b.x = h.x - 6; b.y = h.y + b.r - 10;   // the bend of the hook sits just inside the top of the bubble
       b.vx = b.vy = 0; continue;
     }
     if (crab && crab.hold === b) {
@@ -577,6 +577,7 @@ function step(dt) {
     for (let j = i + 1; j < bubbles.length; j++) {
       const b = bubbles[j];
       if (a.eaten || b.eaten) continue;
+      if (hook && (hook.caught === a || hook.caught === b)) continue;   // hanging on the line, above the rest
       if (query && matches(a) !== matches(b)) continue; // search results rise through the crowd
       const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r + (showLabels ? 14 : 6);
       const d2 = dx * dx + dy * dy;
@@ -666,26 +667,10 @@ function draw() {
   ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const b of bubbles) {
     if (!b.sprite || b.eaten) continue;
-    const dim = matches(b) ? 1 : 0.22;
-    let s = 1 + Math.sin(t * 0.002 + b.phase) * 0.015, a = b.alpha * dim;
-    if (b.pop) { const k = Math.min(1, (performance.now() - b.pop) / 220); s *= 1 + k * 0.4; a *= 1 - k; }
-    if (b === drag.b) s *= 1.08;
-    if (b.hidden) s *= Math.min(1, 22 * CRAB / b.r) * 0.75;
-    const size = (b.r + 4) * 2 * s;
-    ctx.globalAlpha = a;
-    if (b.spin) {
-      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.spin);
-      ctx.drawImage(b.sprite, -size / 2, -size / 2, size, size);
-      ctx.restore();
-    } else ctx.drawImage(b.sprite, b.x - size / 2, b.y - size / 2, size, size);
-    if (isGuarded(b) && !b.pop) {
-      ctx.strokeStyle = 'rgba(253,224,71,.75)'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(b.x, b.y, size / 2 + 2.5, 0, 7); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2;
-      const a0 = t * 0.0012 + b.phase;                    // a glint running round the ring
-      ctx.beginPath(); ctx.arc(b.x, b.y, size / 2 + 2.5, a0, a0 + 0.5); ctx.stroke();
-    }
+    if (hook && hook.caught === b) continue;   // drawn with the hook, on top of everything
+    drawBubble(b);
   }
+  ctx.globalAlpha = 1;
   if (showLabels) {         // second pass so no bubble covers a label
     for (const b of bubbles) {
       if (!b.sprite || b.pop || b.eaten || b.r < 16) continue;
@@ -706,6 +691,29 @@ function draw() {
     ctx.fillStyle = `rgba(230,252,255,${p.a})`;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
   }
+}
+
+function drawBubble(b) {
+    const dim = matches(b) ? 1 : 0.22;
+    let s = 1 + Math.sin(t * 0.002 + b.phase) * 0.015, a = b.alpha * dim;
+    if (b.pop) { const k = Math.min(1, (performance.now() - b.pop) / 220); s *= 1 + k * 0.4; a *= 1 - k; }
+    if (b === drag.b) s *= 1.08;
+    if (b.hidden) s *= Math.min(1, 22 * CRAB / b.r) * 0.75;
+    const size = (b.r + 4) * 2 * s;
+    ctx.globalAlpha = a;
+    if (b.spin) {
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.spin);
+      ctx.drawImage(b.sprite, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    } else ctx.drawImage(b.sprite, b.x - size / 2, b.y - size / 2, size, size);
+    if (isGuarded(b) && !b.pop) {
+      ctx.strokeStyle = 'rgba(253,224,71,.75)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(b.x, b.y, size / 2 + 2.5, 0, 7); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2;
+      const a0 = t * 0.0012 + b.phase;                    // a glint running round the ring
+      ctx.beginPath(); ctx.arc(b.x, b.y, size / 2 + 2.5, a0, a0 + 0.5); ctx.stroke();
+    }
+  ctx.globalAlpha = 1;
 }
 
 const fitCache = new Map();
@@ -1090,7 +1098,7 @@ function drawCrab(c) {
 }
 
 // ------------------------------------------------------------------ fishing hook
-// A line drops in from above with a wriggling worm. One app gets curious, swims up and bites;
+// A line drops in from above with a shiny hook. One app gets curious, swims up and bites;
 // then it is reeled up out of the tank (it comes back after a while, or at once on a shake).
 // Tap the line, grab the app, or shake hard and the line snaps.
 let hook = null;
@@ -1126,7 +1134,7 @@ function stepHook(dt, now) {
     const tip = hookTip();
     if (h.target && Math.hypot(h.target.x - tip.x, h.target.y - h.target.r * 0.6 - tip.y) < h.target.r * 0.6 + 6) {
       h.caught = h.target; h.target = null; h.phase = 'reel'; h.jerk = now;   // bite! strike!
-      h.y -= 26; navigator.vibrate && navigator.vibrate([10, 40, 10]);
+      navigator.vibrate && navigator.vibrate([10, 40, 10]);
       for (let i = 0; i < 6; i++) sparks.push({ x: tip.x, y: tip.y, vx: (Math.random() - .5) * 3, vy: -Math.random() * 2, r: 1.5 + Math.random() * 1.5, a: 0.8 });
     } else if (now > h.until) { h.target = null; h.phase = 'up'; }   // no bites: try somewhere else
   } else if (h.phase === 'reel') {                         // reeled in, in tugs
@@ -1161,6 +1169,7 @@ function hitHook(x, y) {
 }
 function drawHook(h) {
   const tip = hookTip(), top = h.x;
+  if (h.caught && h.caught.sprite) drawBubble(h.caught);
   ctx.save();
   ctx.lineCap = 'round';
   // the line, from above the surface down to the eye of the hook
@@ -1171,18 +1180,6 @@ function drawHook(h) {
   const wy = tip.y - 62, wx = top + (tip.x - top) * 0.9;
   if (wy > 0) { ctx.beginPath(); ctx.ellipse(wx, wy, 3.2, 5, 0, 0, 7); ctx.fill(); }
   ctx.translate(tip.x, tip.y); ctx.scale(1.3, 1.3);
-  // worm (only while it still has bait)
-  if (!h.caught && h.phase !== 'snap') {
-    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 5;
-    ctx.beginPath();
-    for (let i = 0; i <= 10; i++) {
-      const k = i / 10, y = -26 + k * 30, x = Math.sin(k * 6 + t * 0.008) * 5 * (0.4 + k);
-      i ? ctx.lineTo(x - 4, y) : ctx.moveTo(x - 4, y);
-    }
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(-5, -20); ctx.lineTo(-3, -14); ctx.stroke();
-  }
   // the hook: eye, shank, bend and barbed point
   ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.6;
   ctx.beginPath(); ctx.arc(0, -36, 3, 0, 7); ctx.stroke();

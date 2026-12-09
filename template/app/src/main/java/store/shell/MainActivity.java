@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
         /** True fullscreen: hides the status and navigation bars (a swipe from the edge shows them briefly). */
         @JavascriptInterface
         public void fullscreen(boolean on) {
-            runOnUiThread(() -> setImmersive(on));
+            runOnUiThread(() -> applyFullscreen(on));
         }
 
         /** Screen brightness for this window only, 0..1; a negative value returns to the system setting. */
@@ -441,7 +441,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ fullscreen
 
     @SuppressWarnings("deprecation")
-    private void setImmersive(boolean on) {
+    private void applyFullscreen(boolean on) {
         immersive = on;
         android.view.Window w = getWindow();
         WindowManager.LayoutParams lp = w.getAttributes();
@@ -473,7 +473,7 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && immersive) setImmersive(true);   // e.g. after a dialog or coming back to the app
+        if (hasFocus && immersive) applyFullscreen(true);   // e.g. after a dialog or coming back to the app
     }
 
     // ------------------------------------------------------------ flashlight
