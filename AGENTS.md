@@ -1,0 +1,124 @@
+# Working on this store
+
+This repo is a personal app store. Every app in `apps/` is built into a signed APK by GitHub
+Actions and published to GitHub Pages together with `store.json`. The owner's phone (GrapheneOS)
+runs the store's own app (`store-app/`, branded from `store.yml`). It syncs only while open
+(on open, then every minute) and shows Update buttons; it never installs anything until the
+owner taps. Nothing runs in the background. The site is also a standard F-Droid repo, so Droid-ify works too.
+The typical request is "make me an app that…".
+
+## Adding an app (the usual task)
+
+1. Pick a short folder name: `apps/<slug>/` (lowercase, dashes).
+2. Write `apps/<slug>/app.yml`:
+   ```yaml
+   id: io.github.<owner>.<slug_with_underscores>   # Android package name. NEVER change it once published.
+   name: Display Name
+   summary: One line, max 80 chars
+   description: |
+     A few sentences for the store listing.
+   categories: [Games]      # e.g. Games, Office, Multimedia, Navigation, Science & Education, Internet, Other
+   color: "#hex"            # icon background
+   icon: "Ab"               # 1-2 ASCII characters drawn on the icon (no emoji). Or add apps/<slug>/icon.png (512px)
+   # icon_foreground: icon/foreground.png   # optional layered icon (432px PNGs, art in the central 66%)
+   # icon_background: icon/background.png   # e.g. drawn as SVG and rendered with Playwright
+   capabilities: []         # only what the app needs; see "Capabilities" below
+   background: "#121212"    # optional: color shown before the page paints
+   ```
+3. Write the app in `apps/<slug>/web/` with `index.html` as the entry point. Rules:
+   - Plain HTML/CSS/JS, fully self-contained: **no CDNs or remote fonts** (offline apps have no network).
+     If a library is essential, vendor the file into `web/`.
+   - Mobile-first, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`,
+     touch-friendly (44px+ targets), supports light and dark via `prefers-color-scheme`.
+   - Persist state with `localStorage` / IndexedDB (they survive app restarts and updates).
+   - The page is served from `https://appassets.androidplatform.net/`; relative URLs and ES modules work.
+     Links to other hosts open in the system browser. `alert/confirm/prompt` work but prefer in-page UI.
+   - Use the phone through `window.genie` (below). It only exists in the installed app, so pages
+     always check `if (window.genie)` and still work in a plain browser.
+4. Check it: `python scripts/check.py <slug>` opens the app as the phone does (with `window.genie`,
+   offline) at 412x860 in light and dark, saves screenshots to `build/check/` and fails on console
+   errors. Look at the screenshots, click through the main flow (Playwright), and fix what's wrong.
+5. Commit and push to `main`. The workflow `.github/workflows/publish.yml` builds and deploys
+   (about 3–5 minutes). Watch it with
+   `gh api repos/<owner>/<repo>/actions/runs?per_page=1` and, if it fails, read the job log, fix and push again.
+   A broken app is reported in the run summary but does not block the other apps.
+6. Tell the owner the app is live: it appears when they open the store app (within a minute if
+   it's already open).
+
+## Capabilities
+
+Anything beyond showing a page is a capability in `app.yml`, e.g. `capabilities: [internet, alarms]`.
+Each one adds Android permissions and its own part of `window.genie`. Ask for as few as possible.
+
+| capability   | what it allows                                                                  | example          |
+|--------------|---------------------------------------------------------------------------------|------------------|
+| `internet`   | network access (without it the app is fully offline)                            | `apps/time`      |
+| `microphone` | `getUserMedia({audio: true})`; Android asks the owner once                       | `apps/scratchpad`|
+| `alarms`     | a clock app: alarms that ring with the app closed, `genie.alarms`                | `apps/time`      |
+| `widget`     | a resizable home-screen clock, `genie.widget`; optional `widget_font: widget/font.ttf` and `widget_date_font:` (static TTF/OTF, no woff2) | `apps/time` |
+| `launcher`   | can be the Home app and may list and open every app, `genie.launcher`            | `apps/fishtank`  |
+
+They are defined in `CAPABILITIES` in `scripts/build.py` (permissions and manifest parts), with a
+`*Api.java` class in `template/` and an area in `template/app/src/main/assets/genie.js`.
+
+## window.genie
+
+Built by `genie.js`, which the shell puts at the top of every page, so it is there before the page's
+own scripts run. Areas marked with a capability exist only when the app has it (`if (genie.alarms)`).
+
+- `genie.capabilities` (array), `genie.has(name)`, and `genie.on(event, fn)` (returns an `off()`),
+  the same as `window.addEventListener('genie:' + event, fn)`. Events: `resume` (app came to the front),
+  `update` (a newer version turned up), `insets`, `back`/`home` (launcher), `alarm`/`intent` (alarms).
+- `genie.app`: `version` (`{code, name}`), `latest()` (newest version the store knows, -1 if unknown),
+  `updateAvailable()`, `openInStore()` (Genie on this app's page), `openStore()` (just Genie's list),
+  `networkAllowed()` (false without `internet`, or when the owner switched Network off for the app, as
+  GrapheneOS allows; ask only when a feature needs it, with a button calling `openSettings()`), `openSettings()`.
+  Update info works offline: it is from the store app's last sync, and opening an app asks the store to
+  refresh a list older than a minute (then `update` fires). To tell the owner about updates, show an
+  in-app banner: `if (window.genie && genie.app.updateAvailable()) banner.onclick = () => genie.app.openInStore();`
+  Apps that need fresh *data* fetch it themselves (`internet`).
+- `genie.screen`: `keepOn(bool)`, `brightness(0..1)` (this window only; `-1` = system setting),
+  `showKeyboard()` (focus the page and raise the soft keyboard: call after focusing an input on open),
+  `fullscreen(bool)` (hide the status and navigation bars; turn it off again when done),
+  `statusBar(bool)` (false: hide only the status bar, page reaches the top edge),
+  `underStatusBar(bool)` (page reaches the top edge under a transparent status bar; `insetTop()` gives its
+  height in CSS px, `insets` fires when it changes), `barColor(css)` (the bars normally take the colours at
+  the page's top and bottom edges, icons dark or light to match: only call it if the page changes theme by itself).
+- `genie.device`: `battery()` (`{level: percent or -1, charging}`), `vibrate(ms)`,
+  `torchLevels()` (0 none, 1 on/off, n>1 dimmable) and `torch(level)` (0 off; no permission needed;
+  turned off when the app closes).
+- `genie.media`: `volume()` / `setVolume(0..1)` (the phone's media volume) and
+  `key('play'|'pause'|'toggle'|'next'|'previous')` (a media key for whichever app played last, e.g. Spotify).
+- `genie.alarms` (`alarms`; see `apps/time`, `template/.../Alarms.java`): `set(list)` with
+  `[{id, at (epoch ms), label, kind?, text?}]`: the earliest future one is armed with
+  AlarmManager.setAlarmClock; when it goes off a full-screen notification opens the app over the lock
+  screen and `alarm` fires; `kind: 'notify'` only posts a plain notification with `text`. The list survives
+  reboots; hand over enough future moments (Time sends 60 days). `ringing()` (`{id, at}` or null), `done()`,
+  `access()` (`{notifications, fullScreen, exact}`), `fix(key)`, and `request()` (another app's
+  SET_ALARM/SET_TIMER/SHOW_ALARMS request, announced by `intent`, or null).
+- `genie.widget` (`widget`): `set({light: {fg}, dark: {fg}, theme: 'system'|'light'|'dark'|'schedule',
+  schedule: {dark: '23:00', light: '07:00'}, h24, date, color})` on start and whenever those settings
+  change (`color` "#rrggbb" overrides the theme's text colour). The widget is drawn natively, keeps time by
+  itself, sizes its text to the widget and opens the app when tapped.
+- `genie.launcher` (`launcher`): `apps()` (`[{pkg, activity, label}]`), `iconUrl(pkg)` (for `<img src>`),
+  `launch(pkg, activity)`, `appInfo(pkg)`, `homeSettings()`, `expandNotifications()` (pull down the shade;
+  false if not allowed). Reload the list on `resume`; `home` is Home pressed while home, and `back`
+  replaces closing (Back never closes a home screen).
+
+## Updating an app
+Edit its files and push. The version is the time of the last commit touching the app (or `template/`),
+so every change automatically becomes an update on the phone. Never change `id`.
+
+## Layout
+- `store.yml`: store name/description/author/colors.
+- `store-app/`: the store app (Java, no dependencies). Reads `<site>/store.json`, installs via
+  PackageInstaller, and refuses any APK whose SHA-256 differs from the index or whose signing
+  certificate differs from its own. Changing it rebuilds and updates the store app.
+- `template/`: the one Android project (Java, WebView shell, no dependencies) that wraps each web app:
+  `MainActivity` (the WebView, serving files, lifecycle), one `*Api.java` per `window.genie` area, and
+  `assets/genie.js`. Changing it rebuilds and updates *every* app.
+- `scripts/build.py`: builds all apps and the store app, runs `fdroid update`, writes `store.json`
+  and renders `site/index.html` into `_site/`.
+  `SKIP_ANDROID=1 python scripts/build.py` previews the site without an Android SDK.
+- `scripts/check.py`: opens apps as the phone does and reports errors (step 4 above).
+- Signing: secrets `KEYSTORE_BASE64` (base64 PKCS12, alias `store`) and `KEYSTORE_PASSWORD`. Never commit keys.

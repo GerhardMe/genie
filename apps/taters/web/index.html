@@ -951,7 +951,7 @@ function updateWake() {
   const want = timers.length > 0 || (awakePref && location.hash.startsWith('#r/'));
   if (want === wanted) return;
   wanted = want;
-  if (window.genie && window.genie.keepScreenOn) window.genie.keepScreenOn(want);
+  if (window.genie) genie.screen.keepOn(want);
   wake(want);
 }
 let lock = null;

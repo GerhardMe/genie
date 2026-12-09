@@ -14,10 +14,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Alarms for apps with `alarms: true` in app.yml (a clock app).
+ * Alarms for apps with the alarms capability in app.yml (a clock app).
  *
  * The page hands over a list of upcoming moments ({id, at, label, kind}, at = epoch ms) with
- * genie.setAlarms(). The earliest one still in the future is given to AlarmManager.setAlarmClock,
+ * genie.alarms.set(). The earliest one still in the future is given to AlarmManager.setAlarmClock,
  * which wakes the phone even in Doze and shows the next alarm on the lock screen. When it goes off,
  * this receiver posts a full-screen notification that opens the app over the lock screen with the
  * alarm's id; the page then does the ringing (sound, light) itself. The list is kept, so the next

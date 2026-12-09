@@ -102,13 +102,14 @@ def load_apps() -> list[dict]:
         meta.setdefault("categories", ["Other"])
         meta.setdefault("color", "#4f46e5")
         meta.setdefault("background", "#121212")
-        meta.setdefault("internet", False)
-        meta.setdefault("launcher", False)
-        meta.setdefault("alarms", False)
-        meta.setdefault("microphone", False)
-        meta.setdefault("widget", "")
-        if meta["widget"] not in ("", "clock"):
-            raise SystemExit(f"{yml}: 'widget' can only be 'clock' for now, got {meta['widget']!r}")
+        old = [k for k in ("internet", "microphone", "alarms", "launcher", "widget") if k in meta]
+        if old:
+            raise SystemExit(f"{yml}: {', '.join(old)} moved into `capabilities: [...]`")
+        meta["capabilities"] = list(meta.get("capabilities") or [])
+        unknown = [c for c in meta["capabilities"] if c not in CAPABILITIES]
+        if unknown:
+            raise SystemExit(f"{yml}: unknown capabilities {unknown}; known: {', '.join(CAPABILITIES)}")
+        meta["internet"] = "internet" in meta["capabilities"]
         meta.setdefault("icon", meta["name"][:1].upper())
         app_id = meta.get("id", "")
         if not ID_RE.match(app_id):
@@ -238,67 +239,114 @@ def android_string(s: str) -> str:
     return ("\\" + s) if s.startswith(("@", "?")) else s
 
 
-# A launcher (app.yml: launcher: true) can be the Home app and may list/open all installed apps.
-LAUNCHER_QUERIES = """
-                <intent>
-                    <action android:name="android.intent.action.MAIN" />
-                    <category android:name="android.intent.category.LAUNCHER" />
-                </intent>"""
-LAUNCHER_ATTRS = """
-                    android:launchMode="singleTask"
-                    android:stateNotNeeded="true"
-                    android:clearTaskOnLaunch="true\""""
-LAUNCHER_FILTER = """
-                    <intent-filter>
-                        <action android:name="android.intent.action.MAIN" />
-                        <category android:name="android.intent.category.HOME" />
-                        <category android:name="android.intent.category.DEFAULT" />
-                    </intent-filter>"""
+# ---------------------------------------------------------------- capabilities
+# What an app may do beyond showing a page, from app.yml `capabilities: [...]`. Each one adds
+# permissions and manifest parts here, and its genie.* area in the shell (MainActivity.can()).
+# Adding a capability: one entry here, its *Api.java class in template/, its area in genie.js.
 
-# A clock app (app.yml: alarms: true) can set alarms that ring with the app closed (see Alarms.java)
-# and answers other apps' "set an alarm / timer" requests, so it can be the phone's clock app.
-ALARM_PERMISSIONS = """
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.VIBRATE" />"""
-ALARM_ATTRS = """
-                    android:launchMode="singleTask\""""
-ALARM_FILTER = """
-                    <intent-filter>
-                        <action android:name="android.intent.action.SET_ALARM" />
-                        <action android:name="android.intent.action.SHOW_ALARMS" />
-                        <action android:name="android.intent.action.SET_TIMER" />
-                        <action android:name="android.intent.action.SHOW_TIMERS" />
-                        <category android:name="android.intent.category.DEFAULT" />
-                    </intent-filter>"""
-ALARM_RECEIVER = """
-                <receiver android:name="store.shell.Alarms" android:exported="false">
-                    <intent-filter>
-                        <action android:name="android.intent.action.BOOT_COMPLETED" />
-                        <action android:name="android.intent.action.TIME_SET" />
-                        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                    </intent-filter>
-                </receiver>"""
+CAPABILITIES = {
+    # Network access (fetch, the system browser opens links either way).
+    "internet": {
+        "permissions": ["INTERNET"],
+    },
+    # getUserMedia({audio: true}); Android asks the owner once.
+    "microphone": {
+        "permissions": ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
+    },
+    # A clock app: alarms that ring with the app closed (Alarms.java, genie.alarms), and the
+    # answer to other apps' "set an alarm / timer" requests, so it can be the phone's clock app.
+    "alarms": {
+        "permissions": ['SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32', "USE_EXACT_ALARM", "USE_FULL_SCREEN_INTENT",
+                        "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"],
+        "activity_attrs": {"launchMode": "singleTask"},
+        "activity": """
+            <intent-filter>
+                <action android:name="android.intent.action.SET_ALARM" />
+                <action android:name="android.intent.action.SHOW_ALARMS" />
+                <action android:name="android.intent.action.SET_TIMER" />
+                <action android:name="android.intent.action.SHOW_TIMERS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>""",
+        "application": """
+        <receiver android:name="store.shell.Alarms" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>""",
+    },
+    # A home screen: can be the Home app and may list and open every app (genie.launcher).
+    "launcher": {
+        "permissions": ["EXPAND_STATUS_BAR"],
+        "queries": """
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>""",
+        "activity_attrs": {"launchMode": "singleTask", "stateNotNeeded": "true", "clearTaskOnLaunch": "true"},
+        "activity": """
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>""",
+    },
+    # A resizable home-screen clock (ClockWidget.java, genie.widget); optional app.yml
+    # `widget_font` / `widget_date_font`: TTFs in the app folder.
+    "widget": {
+        "application": """
+        <receiver android:name="store.shell.ClockWidget" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
+        </receiver>""",
+        "setup": lambda meta, res: write_widget(meta, res),
+    },
+}
+BASE_PERMISSIONS = ["VIBRATE"]   # every app: genie.device.vibrate
 
 
-# A home-screen clock widget (app.yml: widget: clock), see ClockWidget.java. Its colours and
-# format come from the page via genie.widget(json); `widget_font` is an optional TTF in the app folder.
-WIDGET_RECEIVER = """
-                <receiver android:name="store.shell.ClockWidget" android:exported="false">
-                    <intent-filter>
-                        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                        <action android:name="android.intent.action.TIME_SET" />
-                        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                        <action android:name="android.intent.action.LOCALE_CHANGED" />
-                        <action android:name="android.intent.action.BOOT_COMPLETED" />
-                        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                    </intent-filter>
-                    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
-                </receiver>"""
+def manifest(meta: dict, store: dict) -> str:
+    caps = [CAPABILITIES[c] for c in meta["capabilities"]]
+    perms = dict.fromkeys(BASE_PERMISSIONS + [p for c in caps for p in c.get("permissions", [])])
+    attrs = {k: v for c in caps for k, v in c.get("activity_attrs", {}).items()}
+    part = lambda key: "".join(c.get(key, "") for c in caps)
+    return textwrap.dedent("""\
+        <?xml version="1.0" encoding="utf-8"?>
+        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+        """) + "".join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms) + f"""\
+    <!-- Lets the app see the store app, for genie.app update checks. -->
+    <queries>
+        <package android:name="{store["id"]}" />{part("queries")}
+    </queries>
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/ShellTheme"
+        android:allowBackup="true"
+        android:supportsRtl="true">
+        <activity
+            android:name="store.shell.MainActivity"
+            android:exported="true"
+{"".join(f'            android:{k}="{v}"{chr(10)}' for k, v in attrs.items())}\
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>{part("activity")}
+        </activity>{part("application")}
+    </application>
+</manifest>
+"""
 
 
 def write_widget(meta: dict, res: Path) -> None:
@@ -353,48 +401,10 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
             <color name="app_background">{meta["background"]}</color>
         </resources>
         """))
-    perm = '\n    <uses-permission android:name="android.permission.INTERNET" />' if meta["internet"] else ""
-    if meta["launcher"]:
-        perm += '\n    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />'
-    if meta["alarms"]:
-        perm += ALARM_PERMISSIONS
-    if meta["microphone"]:
-        perm += '\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
-        perm += '\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'
-    (inp / "AndroidManifest.xml").write_text(textwrap.dedent("""\
-        <?xml version="1.0" encoding="utf-8"?>
-        <manifest xmlns:android="http://schemas.android.com/apk/res/android">PERMISSIONS
-            <!-- Lets the app see the store app, for window.genie update checks. -->
-            <queries>
-                <package android:name="STORE_ID" />LAUNCHER_QUERIES
-            </queries>
-            <application
-                android:label="@string/app_name"
-                android:icon="@mipmap/ic_launcher"
-                android:theme="@style/ShellTheme"
-                android:allowBackup="true"
-                android:supportsRtl="true">
-                <activity
-                    android:name="store.shell.MainActivity"
-                    android:exported="true"LAUNCHER_ATTRS
-                    android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
-                    android:windowSoftInputMode="adjustResize">
-                    <intent-filter>
-                        <action android:name="android.intent.action.MAIN" />
-                        <category android:name="android.intent.category.LAUNCHER" />
-                    </intent-filter>LAUNCHER_FILTERALARM_FILTER
-                </activity>ALARM_RECEIVERWIDGET_RECEIVER
-            </application>
-        </manifest>
-        """).replace("PERMISSIONS", perm).replace("STORE_ID", store["id"])
-        .replace("LAUNCHER_QUERIES", LAUNCHER_QUERIES if meta["launcher"] else "")
-        .replace("LAUNCHER_ATTRS", LAUNCHER_ATTRS if meta["launcher"] else ALARM_ATTRS if meta["alarms"] else "")
-        .replace("ALARM_FILTER", ALARM_FILTER if meta["alarms"] else "")
-        .replace("ALARM_RECEIVER", ALARM_RECEIVER if meta["alarms"] else "")
-        .replace("WIDGET_RECEIVER", WIDGET_RECEIVER if meta["widget"] == "clock" else "")
-        .replace("LAUNCHER_FILTER", LAUNCHER_FILTER if meta["launcher"] else ""))
-    if meta["widget"] == "clock":
-        write_widget(meta, res)
+    (inp / "AndroidManifest.xml").write_text(manifest(meta, store))
+    for cap in meta["capabilities"]:
+        if "setup" in CAPABILITIES[cap]:
+            CAPABILITIES[cap]["setup"](meta, res)
     shutil.copytree(meta["folder"] / "web", inp / "assets" / "www")
     return store_icon
 
@@ -405,8 +415,7 @@ def build_apk(meta: dict, store: dict) -> Path:
          f"-PversionCode={meta['versionCode']}",
          f"-PversionName={meta['versionName']}",
          f"-PstoreId={store['id']}",
-         f"-Plauncher={'true' if meta['launcher'] else 'false'}",
-         f"-Palarms={'true' if meta['alarms'] else 'false'}"])
+         f"-Pcapabilities={','.join(meta['capabilities'])}"])
     out = TEMPLATE / "app" / "build" / "outputs" / "apk" / "release"
     apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
     if not apks:
@@ -526,7 +535,7 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "id": a["id"], "name": a["name"], "summary": a["summary"],
             "description": a["description"].strip(), "versionCode": a["versionCode"],
             "versionName": a["versionName"], "icon": f"icons/{a['id']}.png",
-            "internet": bool(a["internet"]), "kind": "app",
+            "internet": a["internet"], "capabilities": a["capabilities"], "kind": "app",
         }
         if "apk" in a:
             entry.update(apk=a["apk"], sha256=a["sha256"], size=a["size"])

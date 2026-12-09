@@ -17,8 +17,8 @@ android {
         versionCode = prop("versionCode", "1").toInt()
         versionName = prop("versionName", "1.0")
         buildConfigField("String", "STORE_ID", "\"" + prop("storeId", "") + "\"")
-        buildConfigField("boolean", "LAUNCHER", prop("launcher", "false"))
-        buildConfigField("boolean", "ALARMS", prop("alarms", "false"))
+        // app.yml capabilities, comma-separated (internet,microphone,alarms,launcher,widget)
+        buildConfigField("String", "CAPABILITIES", "\"" + prop("capabilities", "") + "\"")
     }
 
     buildFeatures { buildConfig = true }
@@ -26,7 +26,7 @@ android {
     sourceSets["main"].apply {
         manifest.srcFile("$input/AndroidManifest.xml")
         res.srcDirs("src/main/res", "$input/res")
-        assets.srcDirs("$input/assets")
+        assets.srcDirs("src/main/assets", "$input/assets")   // genie.js + the app (www/)
     }
 
     val ks = System.getenv("KEYSTORE_PATH")

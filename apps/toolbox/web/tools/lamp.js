@@ -25,9 +25,9 @@ TB.css('lamp', `
   .lp-menu button.on { opacity: 1; font-weight: 700; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 `);
 TB.def('lamp', (root, ctx) => {
-  const G = window.genie || {};
-  const hasBright = typeof G.setBrightness === 'function';
-  const levels = typeof G.torchLevels === 'function' ? G.torchLevels() : 0;
+  const G = window.genie;
+  const hasBright = !!G;
+  const levels = G ? G.device.torchLevels() : 0;
   const K_MIN = 1600, K_MAX = 6500;
   const S = Object.assign({ mode: 'lamp', level: .6, pos: (2700 - K_MIN) / (K_MAX - K_MIN) / 2, flameLevel: .7, flameTone: .55, torchLevel: levels, pattern: 'steady' },
     ctx.store.get('s2', {}));
@@ -103,7 +103,7 @@ TB.def('lamp', (root, ctx) => {
 
   let dim = 1;            // falls to 0 while the sleep timer fades the light out
   let lastBacklight = null;
-  function backlight(v) { if (hasBright && v !== lastBacklight) { lastBacklight = v; G.setBrightness(v); } }
+  function backlight(v) { if (hasBright && v !== lastBacklight) { lastBacklight = v; G.screen.brightness(v); } }
   const level = () => S.mode === 'flame' ? S.flameLevel : S.mode === 'torch' ? (S.torchLevel || 1) / Math.max(1, levels) : S.level;
   function apply() {
     if (S.mode === 'lamp') {
@@ -156,7 +156,7 @@ TB.def('lamp', (root, ctx) => {
 
   // ---------------------------------------------------------------- flashlight
   let torchOn = false, patT = 0;
-  function setTorch(on) { if (levels > 0) G.torch(on ? (levels > 1 ? S.torchLevel || levels : 1) : 0); }
+  function setTorch(on) { if (levels > 0) G.device.torch(on ? (levels > 1 ? S.torchLevel || levels : 1) : 0); }
   function startTorch() {
     clearTimeout(patT); torchOn = true;
     if (S.pattern === 'steady') { setTorch(true); return; }
@@ -175,11 +175,11 @@ TB.def('lamp', (root, ctx) => {
   function tell(text, ms = 1100) { say.innerHTML = text; say.classList.add('show'); clearTimeout(sayT); if (ms) sayT = setTimeout(() => say.classList.remove('show'), ms); }
   function rails(which) { railV.classList.toggle('show', which.includes('v')); railH.classList.toggle('show', which.includes('h')); clearTimeout(railT); railT = setTimeout(() => { railV.classList.remove('show'); railH.classList.remove('show'); }, 1200); }
   let battery = null;
-  if (!G.battery && navigator.getBattery) navigator.getBattery().then(b => { battery = b; drawStat(); b.onlevelchange = b.onchargingchange = drawStat; }).catch(() => {});
+  if (!G && navigator.getBattery) navigator.getBattery().then(b => { battery = b; drawStat(); b.onlevelchange = b.onchargingchange = drawStat; }).catch(() => {});
   function drawStat() {
     let s = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     let pct = -1, chg = false;
-    if (G.battery) { pct = G.battery(); chg = G.charging ? G.charging() : false; }
+    if (G) { const b = G.device.battery(); pct = b.level; chg = b.charging; }
     else if (battery) { pct = Math.round(battery.level * 100); chg = battery.charging; }
     if (pct >= 0) s += '    ' + pct + '%' + (chg ? ' +' : '');
     if (timerEnd) s += '    ' + Math.max(0, Math.ceil((timerEnd - Date.now()) / 60000)) + ' min';
@@ -290,12 +290,12 @@ TB.def('lamp', (root, ctx) => {
   if (seen < 2) { ctx.store.set('seen', seen + 1); setTimeout(() => tell('Up · down: brightness<br>Sideways: colour<br>Hold: more', 4500), 300); }
 
   ctx.awake(true);
-  if (G.fullscreen) G.fullscreen(true);   // light the whole screen, bars and all
+  if (G) G.screen.fullscreen(true);   // light the whole screen, bars and all
   setMode(S.mode);
   drawStat();
   return () => {
     cancelAnimationFrame(raf); clearInterval(statT); clearInterval(fadeT); clearTimeout(sayT); clearTimeout(railT); clearTimeout(holdT);
-    stopTorch(); if (hasBright) G.setBrightness(-1); if (G.fullscreen) G.fullscreen(false);
+    stopTorch(); if (G) { G.screen.brightness(-1); G.screen.fullscreen(false); }
     document.removeEventListener('visibilitychange', vis); removeEventListener('resize', resize);
   };
 });

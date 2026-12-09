@@ -13,6 +13,5 @@ icon: "Sp"
 icon_monochrome: icon/monochrome.png
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
-internet: false
-microphone: true
+capabilities: [microphone]
 background: "#ffffff"

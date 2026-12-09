@@ -36,7 +36,7 @@ Each app is a folder in `apps/`: an `app.yml` with metadata, plus a `web/` folde
 A small native Android shell in `template/` (WebView, no dependencies, no network unless the app asks
 for it) turns each one into a real installable app with its own icon, name and storage.
 
-See [`CLAUDE.md`](CLAUDE.md) for the exact format. That file is also what Claude reads when you ask it
+See [`AGENTS.md`](AGENTS.md) for the exact format. That file is also what Claude (or any agent) reads when you ask it
 for a new app.
 
 ## Make your own store (fork it)

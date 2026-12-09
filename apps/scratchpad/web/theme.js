@@ -141,7 +141,7 @@ function openSettings() {
       body.replaceChildren(field('Bedtime', bed), field('Wake up', wake));
     }),
     el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSettings }, 'Done')),
-    window.genie ? el('p', { class: 'note', style: 'text-align:center' }, 'Scratchpad ' + genie.versionName()) : '',
+    window.genie ? el('p', { class: 'note', style: 'text-align:center' }, 'Scratchpad ' + genie.app.version.name) : '',
   );
   $('#settings').hidden = false;
 }

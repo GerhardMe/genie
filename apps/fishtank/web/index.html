@@ -157,7 +157,7 @@
   <button id="mInfo">App info</button></div>
 <script>
 'use strict';
-const G = window.genie && window.genie.listApps ? window.genie : null;
+const G = window.genie && window.genie.launcher || null;   // the home-screen part of window.genie
 const cv = document.getElementById('tank');
 const ctx = cv.getContext('2d', { alpha: false });   // the water always covers it: opaque is cheaper to show
 let W = 0, H = 0, DPR = 1, SAND = 0, TOP = 0;   // TOP: height of the status bar over the tank
@@ -239,7 +239,7 @@ function setGroup(key, group) {
 
 function loadApps() {
   let list;
-  try { list = G ? JSON.parse(G.listApps()) : mockApps(); } catch { list = []; }
+  try { list = G ? G.apps() : mockApps(); } catch { list = []; }
   list.sort((a, b) => a.label.localeCompare(b.label));
   allApps = list;
   icons.clear();
@@ -1670,7 +1670,7 @@ cv.addEventListener('pointerup', e => {
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, quick = performance.now() - swipe.t < 800;
     if (swipe.pull) settleDrawer(dy < -H * 0.28 || (swipe.vy || 0) < -0.35);     // up: all apps, follows the finger
     else if (dy > 90 && Math.abs(dx) < dy && quick) {                             // down: notifications
-      if (!(G && G.expandNotifications && G.expandNotifications())) document.getElementById('find').click();
+      if (!(G && G.expandNotifications())) document.getElementById('find').click();
     } else if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy)) wave(Math.sign(dx), Math.min(1, Math.abs(dx) / W));
     swipe = null;
   }
@@ -1801,14 +1801,14 @@ let statusShown = store.get('statusBar2', true);
 const statusBtn = document.getElementById('sStatus');
 function readInset() {   // keep apps and buttons clear of the status bar drawn over the tank
   const g = window.genie;
-  TOP = g && g.insetTop && statusShown ? g.insetTop() : 0;
+  TOP = g && statusShown ? g.screen.insetTop() : 0;
   document.documentElement.style.setProperty('--sat', TOP + 'px');
 }
 window.addEventListener('genie:insets', readInset);
 function applyStatus() {
   const g = window.genie;
-  if (g && g.underStatusBar) g.underStatusBar(true);     // the water reaches the top edge either way
-  if (g && g.statusBar) g.statusBar(statusShown);
+  if (g) g.screen.underStatusBar(true);     // the water reaches the top edge either way
+  if (g) g.screen.statusBar(statusShown);
   readInset(); setTimeout(readInset, 300);
   statusBtn.firstChild.textContent = 'Status bar: ' + (statusShown ? 'shown' : 'hidden');
   statusBtn.querySelector('small').textContent = statusShown ? 'Clock and icons over the top of the water' : 'Fishtank fills the screen up to the top edge';
@@ -2045,9 +2045,9 @@ function shake(power = 1, dx = 0, dy = 0) {
 const updateBtn = document.getElementById('update');
 function checkUpdate() {
   const g = window.genie;
-  updateBtn.classList.toggle('show', !!(g && g.updateAvailable && g.updateAvailable()));
+  updateBtn.classList.toggle('show', !!(g && g.app.updateAvailable()));
 }
-updateBtn.onclick = () => { const g = window.genie; if (g) (g.openStore ? g.openStore() : g.openInStore()); };   // just opens Genie
+updateBtn.onclick = () => { if (window.genie) genie.app.openStore(); };   // just opens Genie
 checkUpdate();
 
 // ------------------------------------------------------------------ lifecycle

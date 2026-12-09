@@ -18,5 +18,5 @@ icon: "Fi"
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
 icon_monochrome: icon/monochrome.png
-launcher: true
+capabilities: [launcher]
 background: "#03263f"

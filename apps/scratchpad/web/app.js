@@ -342,7 +342,7 @@ async function startRec() {
   when.className = 'rec';
   const tick = () => { when.textContent = '● ' + fmtDur((performance.now() - rec.start) / 1000); };
   tick(); rec.timer = setInterval(tick, 250);
-  if (window.genie) genie.keepScreenOn(true);
+  if (window.genie) genie.screen.keepOn(true);
 }
 function stopRec(discard) {
   if (!rec || rec.mr.state === 'inactive') return;
@@ -356,7 +356,7 @@ async function finishRec() {
   r.stream.getTracks().forEach((t) => t.stop());
   mic.classList.remove('on'); mic.setAttribute('aria-label', 'Record a voice memo');
   cancelBtn.hidden = true; undoBtn.hidden = !undoStack.length; when.className = ''; when.textContent = '';
-  if (window.genie) genie.keepScreenOn(false);
+  if (window.genie) genie.screen.keepOn(false);
   if (r.discard || !r.chunks.length || r.dur < 0.5) { if (!r.discard) flash('Too short, not kept'); return; }
   const blob = new Blob(r.chunks, { type: r.mr.mimeType || r.chunks[0].type });
   const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
@@ -403,7 +403,7 @@ function toEnd() {
   const n = ta.value.length;
   ta.setSelectionRange(n, n);
   requestAnimationFrame(() => requestAnimationFrame(scrollBottom));
-  if (window.genie && genie.showKeyboard) genie.showKeyboard();
+  if (window.genie) genie.screen.showKeyboard();
 }
 // A new visit after a pause starts on its own line, so it gets its own time in the margin.
 function freshLine() {
@@ -423,7 +423,7 @@ function wake() {
   const away = Date.now() - lastShown;
   lastShown = Date.now();
   if (away > 5 * 60000) { freshLine(); period = '7d'; computeHidden(); layout(); toEnd(); }
-  else if (window.genie && genie.showKeyboard && document.activeElement === ta) genie.showKeyboard();
+  else if (window.genie && document.activeElement === ta) genie.screen.showKeyboard();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {

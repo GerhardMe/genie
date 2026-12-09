@@ -16,6 +16,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.format.DateFormat;
+import android.webkit.JavascriptInterface;
 import android.widget.RemoteViews;
 
 import java.util.Calendar;
@@ -25,13 +26,13 @@ import org.json.JSONObject;
 
 /**
  * A resizable home-screen clock: the time, with the date under it when there is room
- * (app.yml: widget: clock), in the app's own font.
+ * (capability: widget), in the app's own font.
  *
  * Android does not let a widget's text use an app's font files (the home screen draws widgets
  * with system fonts only), so the clock is drawn here into a picture and redrawn at each new
  * minute. The minute alarm does not wake the phone: while the screen is off it waits, and fires
  * the moment the screen comes on. Colours, theme and 12/24-hour format come from the page
- * through genie.widget(json); the text size follows the widget's size.
+ * through genie.widget.set(config); the text size follows the widget's size.
  *
  * The layout, its info and the fonts are written by scripts/build.py only for apps that ask for
  * the widget, so they are looked up by name here.
@@ -40,10 +41,19 @@ public class ClockWidget extends AppWidgetProvider {
     static final String PREFS = "widget";
     static final String TICK = "store.shell.WIDGET_TICK";
 
-    /** Called from the page: {light:{bg,fg}, dark:{bg,fg}, theme: light|dark|system|sleep, bed, wake, h24, date, color}. */
-    static void configure(Context ctx, String json) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("config", json).apply();
-        updateAll(ctx);
+    /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date, color}. */
+    static final class Api {
+        private final Context ctx;
+
+        Api(Context ctx) {
+            this.ctx = ctx;
+        }
+
+        @JavascriptInterface
+        public void set(String json) {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("config", json).apply();
+            updateAll(ctx);
+        }
     }
 
     static void updateAll(Context ctx) {
@@ -143,11 +153,12 @@ public class ClockWidget extends AppWidgetProvider {
         String theme = cfg.optString("theme", "system");
         if ("dark".equals(theme)) return true;
         if ("light".equals(theme)) return false;
-        if ("sleep".equals(theme)) {
+        JSONObject schedule = cfg.optJSONObject("schedule");
+        if ("schedule".equals(theme) && schedule != null) {   // dark from schedule.dark until schedule.light, e.g. 23:00 to 07:00
             Calendar c = Calendar.getInstance();
             int t = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
-            int b = minutes(cfg.optString("bed", "23:00"), 23 * 60), w = minutes(cfg.optString("wake", "07:00"), 7 * 60);
-            return b < w ? t >= b && t < w : t >= b || t < w;
+            int d = minutes(schedule.optString("dark", "23:00"), 23 * 60), l = minutes(schedule.optString("light", "07:00"), 7 * 60);
+            return d < l ? t >= d && t < l : t >= d || t < l;
         }
         return (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;

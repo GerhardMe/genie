@@ -204,7 +204,7 @@ addEventListener('hashchange', route);
 
 // ---------------------------------------------------------------- what tools get
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
-function awake(on) { if (window.genie && genie.keepScreenOn) genie.keepScreenOn(!!on); }
+function awake(on) { if (window.genie) genie.screen.keepOn(on); }
 let ac = null;
 function beep(freq = 660, len = .06, vol = .12) {
   try {

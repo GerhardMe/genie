@@ -1,6 +1,6 @@
 'use strict';
 // Time: clock, gradual wake-up alarms, timer, stopwatch, fidget.
-// Alarms are handed to Android (genie.setAlarms) as a list of upcoming moments; when one is due the
+// Alarms are handed to Android (genie.alarms.set) as a list of upcoming moments; when one is due the
 // app is opened over the lock screen and this page does the ringing: a warm light that rises like a
 // sunrise, and NRK radio / a tone / the last music app fading in.
 
@@ -57,11 +57,13 @@ function save() { localStorage.setItem('time.v1', JSON.stringify(S)); pushWidget
 // The home-screen clock widget draws itself natively: hand it the colours, theme and format.
 let widgetSent = '';
 function pushWidget() {
-  if (!window.genie || !genie.widget) return;
+  if (!G) return;
   const s = S.settings;
-  const json = JSON.stringify({ light: s.light, dark: s.dark, theme: s.theme, bed: s.sleep.bed, wake: s.sleep.wake, h24: s.h24,
-    date: s.widget.date, color: s.widget.follow ? '' : s.widget.color });
-  if (json !== widgetSent) { widgetSent = json; genie.widget(json); }
+  const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
+    schedule: { dark: s.sleep.bed, light: s.sleep.wake }, h24: s.h24,
+    date: s.widget.date, color: s.widget.follow ? '' : s.widget.color };
+  const json = JSON.stringify(cfg);
+  if (json !== widgetSent) { widgetSent = json; G.widget.set(cfg); }
 }
 // The first colours were too dim: move anyone still on them to the brighter ones.
 if (S.settings.light.bg + S.settings.light.fg === '#ffffff#8a8a8a') S.settings.light = { bg: '#ffffff', fg: '#5c5c5c' };
@@ -178,9 +180,9 @@ function sync() {
   S.done = S.done.filter(id => +id.split(':').pop() > now - 2 * DAY);
   S.snoozes = S.snoozes.filter(s => s.at > now - HOUR);
   save();
-  if (!G || !G.setAlarms) return;
-  const json = JSON.stringify(schedule(now));
-  if (json !== syncedJson) { G.setAlarms(json); syncedJson = json; }
+  if (!G) return;
+  const list = schedule(now), json = JSON.stringify(list);
+  if (json !== syncedJson) { G.alarms.set(list); syncedJson = json; }
 }
 
 // ------------------------------------------------------------------ navigation
@@ -218,7 +220,7 @@ function renderClock() {
 {
   let hold = 0;
   const face = $('#v-clock .face');
-  face.addEventListener('pointerdown', () => { hold = setTimeout(() => { hold = 0; show('fidget'); if (G && G.vibrate) G.vibrate(10); }, 600); });
+  face.addEventListener('pointerdown', () => { hold = setTimeout(() => { hold = 0; show('fidget'); if (G) G.device.vibrate(10); }, 600); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) face.addEventListener(ev, () => clearTimeout(hold));
   face.addEventListener('contextmenu', e => e.preventDefault());
 }
@@ -272,11 +274,10 @@ function flash(text) {
 function renderAccess() {
   const box = $('#access');
   box.replaceChildren();
-  if (!G || !G.alarmAccess || !S.alarms.some(a => a.on) && !S.settings.sleep.remind) return;
-  let acc = {};
-  try { acc = JSON.parse(G.alarmAccess()); } catch (e) {}
+  if (!G || !S.alarms.some(a => a.on) && !S.settings.sleep.remind) return;
+  const acc = G.alarms.access();
   const why = { notifications: 'Allow notifications, or alarms cannot ring', fullScreen: 'Allow full-screen alarms, so they open over the lock screen', exact: 'Allow alarms and reminders' };
-  for (const k of Object.keys(why)) if (acc[k] === false) box.append(el('button', { onclick: () => G.fixAlarmAccess(k) }, why[k] + ' →'));
+  for (const k of Object.keys(why)) if (acc[k] === false) box.append(el('button', { onclick: () => G.alarms.fix(k) }, why[k] + ' →'));
   if (S.alarms.some(a => a.on && (a.sound === 'nrk' || a.sound === 'url')) && !netOk()) box.append(netButton().firstChild);
 }
 $('#add-alarm').onclick = () => {
@@ -342,8 +343,8 @@ function fold(title, summary, build, open = false, onclose = null) {
 
 // Time works without the network; only radio needs it. GrapheneOS lets the owner refuse Network
 // for an app, so ask here, when radio is picked, rather than up front.
-const netOk = () => !G || !G.networkAllowed || G.networkAllowed();
-const netButton = () => el('div', { class: 'warn' }, el('button', { onclick: () => G.openAppSettings() },
+const netOk = () => !G || G.app.networkAllowed();
+const netButton = () => el('div', { class: 'warn' }, el('button', { onclick: () => G.app.openSettings() },
   'Radio needs network access. Allow it in Time’s settings →'));
 
 function wakeSummary(a) {
@@ -520,9 +521,9 @@ function parseRing(info) {
 
 function ring(info) {
   if (R && R.id === info.id) return;
-  if (S.done.includes(info.id)) { if (G) G.alarmDone(); return; }
+  if (S.done.includes(info.id)) { if (G) G.alarms.done(); return; }
   const r = parseRing(info);
-  if (!r) { if (G) G.alarmDone(); return; }
+  if (!r) { if (G) G.alarms.done(); return; }
   if (R) stopRing(false);
   R = r;
   if (!r.preview) closeSheet();
@@ -535,8 +536,8 @@ function ring(info) {
   $('#r-label').textContent = r.a.label || (r.kind === 't' ? 'Timer' : r.kind === 's' ? 'Snoozed alarm' : 'Alarm');
   $('#r-snooze').hidden = !r.a.snooze;
   if (G) {
-    r.volBefore = G.volume();
-    if (!r.preview) { G.keepScreenOn(true); G.fullscreen(true); }
+    r.volBefore = G.media.volume();
+    if (!r.preview) { G.screen.keepOn(true); G.screen.fullscreen(true); }
   }
   // Loudness 0..1 of the chosen volume: slow at first (most of the rise comes late).
   const level = () => Math.pow(progress(), 1.6);
@@ -546,7 +547,7 @@ function ring(info) {
   else if (snd === 'nrk') nrkStreams(r.a.channel || 'p1').then(urls => { if (R === r) r.stop = playStream(urls, level); });
   else if (snd === 'url' && r.a.url) r.stop = playStream([r.a.url], level);
   else if (snd === 'url') startTone();
-  else if (snd === 'media' && G) { G.setVolume(.05); G.mediaKey('play'); r.media = true; }
+  else if (snd === 'media' && G) { G.media.setVolume(.05); G.media.key('play'); r.media = true; }
   r.timer = setInterval(stepRing, 250);
   stepRing();
 }
@@ -564,7 +565,7 @@ function stepRing() {
   if (r.a.light) {
     ringEl.style.background = sunrise(p);
     ringEl.style.color = p > .45 ? 'rgba(60,30,10,.55)' : 'rgba(255,190,140,.45)';
-    if (G && !r.preview) G.setBrightness(Math.max(.01, Math.pow(p, 1.5)));
+    if (G && !r.preview) G.screen.brightness(Math.max(.01, Math.pow(p, 1.5)));
   } else {
     ringEl.style.background = 'var(--bg)';
     ringEl.style.color = 'var(--fg)';
@@ -574,18 +575,18 @@ function stepRing() {
   const v = r.level();
   if (r.media) {   // another app plays: only the phone's media volume can be turned up
     const want = Math.max(.05, r.a.volume * v);
-    if (Math.abs((r.lastVol || 0) - want) > .02) { G.setVolume(want); r.lastVol = want; }
+    if (Math.abs((r.lastVol || 0) - want) > .02) { G.media.setVolume(want); r.lastVol = want; }
   } else {
     // The phone's media volume carries the chosen loudness in coarse steps; the page's own volume
     // makes the very start fine-grained.
     setLevel(Math.sqrt(v));
     if (G && !r.preview) {
       const want = Math.max(.07, r.a.volume * Math.min(1, p * 1.5));
-      if (Math.abs((r.lastVol || 0) - want) > .03) { G.setVolume(want); r.lastVol = want; }
+      if (Math.abs((r.lastVol || 0) - want) > .03) { G.media.setVolume(want); r.lastVol = want; }
     }
   }
-  if (r.kind === 't' && G && G.vibrate && (now - r.began) % 2000 < 250) G.vibrate(400);
-  if (r.kind !== 't' && now > r.wake && r.a.sound === 'none' && G && G.vibrate && !r.preview && (now - r.wake) % 4000 < 250) G.vibrate(300);
+  if (r.kind === 't' && G && (now - r.began) % 2000 < 250) G.device.vibrate(400);
+  if (r.kind !== 't' && now > r.wake && r.a.sound === 'none' && G && !r.preview && (now - r.wake) % 4000 < 250) G.device.vibrate(300);
   const limit = r.preview ? r.wake + 15e3 : r.wake + (r.kind === 't' ? 10 : 45) * MIN;
   if (now > limit) stop(false);
 }
@@ -595,12 +596,12 @@ function stopRing(restore = true) {
   clearInterval(r.timer);
   if (r.stop) r.stop();
   stopTone();
-  if (r.media && G) G.mediaKey('pause');
-  if (G && r.volBefore != null && (!r.preview || r.media)) G.setVolume(r.volBefore);
+  if (r.media && G) G.media.key('pause');
+  if (G && r.volBefore != null && (!r.preview || r.media)) G.media.setVolume(r.volBefore);
   if (G && !r.preview && restore) {
-    G.setBrightness(-1);
-    G.keepScreenOn(false);
-    G.fullscreen(false);
+    G.screen.brightness(-1);
+    G.screen.keepOn(false);
+    G.screen.fullscreen(false);
   }
   R = null;
   $('#ring').hidden = true;
@@ -616,7 +617,7 @@ function stop(snooze) {
     if (snooze && r.a.snooze) S.snoozes.push({ alarm: r.a.id, at: Date.now() + r.a.snooze * MIN });
   }
   stopRing();
-  if (G && !r.preview) G.alarmDone();
+  if (G && !r.preview) G.alarms.done();
   sync();
   render();
   if (snooze && r.a.snooze) flash('Snoozed ' + r.a.snooze + ' min');
@@ -633,10 +634,8 @@ function stopPreview() { if (R && R.preview) stopRing(); }
 
 // Catch alarms that are due while the page is open (Android may show only a heads-up then).
 function checkDue() {
-  if (G && G.ringing) {
-    const s = G.ringing();
-    if (s) { try { ring(JSON.parse(s)); return; } catch (e) {} }
-  }
+  const ringing = G && G.alarms.ringing();
+  if (ringing) { ring(ringing); return; }
   const now = Date.now();
   for (const e of lastSchedule) {
     if (e.kind === 'notify') continue;
@@ -720,7 +719,7 @@ function turnBy(d) {
   ang += d;
   S.spins += Math.abs(d) / (2 * Math.PI);
   const n = Math.floor(ang / (Math.PI / 6));
-  if (n !== notch) { notch = n; if (G && G.vibrate && Math.abs(vel) < .02) G.vibrate(5); }
+  if (n !== notch) { notch = n; if (G && Math.abs(vel) < .02) G.device.vibrate(5); }
   spinner.style.transform = 'rotate(' + ang + 'rad)';
 }
 spinner.addEventListener('pointerdown', e => {
@@ -755,7 +754,7 @@ const release = () => {
 };
 spinner.addEventListener('pointerup', release);
 spinner.addEventListener('pointercancel', release);
-$('#spin-core').onclick = () => { $('#spin-core').classList.toggle('on'); if (G && G.vibrate) G.vibrate(12); };
+$('#spin-core').onclick = () => { $('#spin-core').classList.toggle('on'); if (G) G.device.vibrate(12); };
 
 // ------------------------------------------------------------------ settings
 
@@ -846,7 +845,7 @@ function openSettings() {
         body.append(field('Bedtime', bed), field('Wake up', wake),
           field('Bedtime reminder', toggleBtn(sl.remind, v => {
             sl.remind = v; sync(); drawRemind();
-            if (v && G && G.alarmAccess) { try { if (JSON.parse(G.alarmAccess()).notifications === false) G.fixAlarmAccess('notifications'); } catch (e) {} }
+            if (v && G && G.alarms.access().notifications === false) G.alarms.fix('notifications');
           })),
           remindBox);
       }),
@@ -858,7 +857,7 @@ function openSettings() {
       fold('Widget', () => (s.widget.follow ? 'theme colour' : s.widget.color) + (s.widget.date ? ' · date' : ' · time only'),
         (body, refresh) => { body.replaceChildren(widgetEditor(refresh)); }),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
-      G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.versionName()) : '',
+      G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.app.version.name) : '',
     );
   });
 }
@@ -867,9 +866,7 @@ $('#open-settings').onclick = openSettings;
 // ------------------------------------------------------------------ other apps asking (set alarm / timer)
 
 function handleIntent() {
-  if (!G || !G.clockIntent) return;
-  let it;
-  try { it = JSON.parse(G.clockIntent() || 'null'); } catch (e) { return; }
+  const it = G && G.alarms.request();
   if (!it) return;
   if (it.action === 'SET_ALARM' && it.hour != null) {
     const days = (it.days || []).map(d => d - 1);   // Calendar.SUNDAY = 1
@@ -885,20 +882,19 @@ function handleIntent() {
 
 // ------------------------------------------------------------------ updates
 
-if (G && G.updateAvailable) {
+if (G) {
   const u = $('#update');
-  const check = () => { u.hidden = !G.updateAvailable(); };
-  u.onclick = () => G.openInStore();
-  window.addEventListener('genie:update', check);
+  const check = () => { u.hidden = !G.app.updateAvailable(); };
+  u.onclick = () => G.app.openInStore();
+  G.on('update', check);
   check();
 }
 
 // ------------------------------------------------------------------ loop
 
-window.addEventListener('genie:alarm', checkDue);
-window.addEventListener('genie:intent', handleIntent);
-function calm() { if (G && !R) { G.setBrightness(-1); G.keepScreenOn(false); G.fullscreen(false); } }
-window.addEventListener('genie:resume', () => { calm(); sync(); refreshSchedule(); applyTheme(); render(); checkDue(); handleIntent(); });
+if (G) { G.on('alarm', checkDue); G.on('intent', handleIntent); }
+function calm() { if (G && !R) { G.screen.brightness(-1); G.screen.keepOn(false); G.screen.fullscreen(false); } }
+if (G) G.on('resume', () => { calm(); sync(); refreshSchedule(); applyTheme(); render(); checkDue(); handleIntent(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); render(); checkDue(); } });
 
 let lastMinute = -1;
