@@ -368,7 +368,7 @@ const sparks = [];
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = window.innerWidth; H = window.innerHeight;
-  SAND = H - Math.max(46, H * 0.07);
+  SAND = H - Math.max(30, H * 0.042);   // a thin strip of floor
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   for (const p of fizz) if (p.x > W) p.x = Math.random() * W;
   fitWall();
