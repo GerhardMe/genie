@@ -55,7 +55,11 @@ function load() {
 }
 function save() { localStorage.setItem('time.v1', JSON.stringify(S)); pushWidget(); }
 // One "starts early" for both became separate leads for the light and the sound.
-for (const a of S.alarms) if (a.lightLead == null) { a.lightLead = a.soundLead = a.ramp || 0; delete a.ramp; }
+// Older alarms: one "starts early" (ramp), then a start per track (…Lead); now a soft start per track and an offset.
+for (const a of S.alarms) if (a.lightRamp == null) {
+  a.lightRamp = a.lightLead ?? a.ramp ?? 0; a.soundRamp = a.soundLead ?? a.ramp ?? 0; a.offset = 0;
+  delete a.ramp; delete a.lightLead; delete a.soundLead;
+}
 // The home-screen clock widget draws itself natively: hand it the colours, theme and format.
 let widgetSent = '';
 function pushWidget() {
@@ -145,8 +149,17 @@ function occurrences(a, now, horizon) {
   return out;
 }
 const alarmId = (a, wake) => 'a:' + a.id + ':' + wake;
-/** How many minutes before the wake time an alarm begins: the earlier of its light and its sound. */
-const lead = a => Math.max(a.light ? a.lightLead || 0 : 0, a.sound !== 'none' ? a.soundLead || 0 : 0);
+// A wake-up, in minutes before the alarm time: the light and the sound each rise in a straight line
+// over their soft start (…Ramp) to full. With both on, the offset moves them apart: positive, the
+// light is full that many minutes before the sound (which is full at the alarm time); negative,
+// the sound first. With one track, it is full at the alarm time.
+function plan(a) {
+  const both = a.light && a.sound !== 'none', o = both ? a.offset || 0 : 0;
+  const lEnd = Math.max(0, o), sEnd = Math.max(0, -o);
+  return { light: { from: lEnd + (a.lightRamp || 0), to: lEnd }, sound: { from: sEnd + (a.soundRamp || 0), to: sEnd } };
+}
+/** How many minutes before the alarm time a wake-up begins: whichever track starts first. */
+const lead = a => { const p = plan(a); return Math.max(a.light ? p.light.from : 0, a.sound !== 'none' ? p.sound.from : 0); };
 function schedule(now = Date.now()) {
   const list = [];
   for (const a of S.alarms) {
@@ -313,7 +326,7 @@ $('#add-alarm').onclick = () => {
 
 function newAlarm(base) {
   return Object.assign({ id: Date.now().toString(36), time: S.settings.sleep.wake, days: [1, 2, 3, 4, 5], on: true, label: '',
-    lightLead: 20, soundLead: 10, sound: netOk() ? 'nrk' : 'birds', channel: 'p1', url: '', file: '', light: true, volume: .6, snooze: 9 },
+    lightRamp: 20, soundRamp: 10, offset: 0, sound: netOk() ? 'nrk' : 'birds', channel: 'p1', url: '', file: '', light: true, volume: .6, snooze: 9 },
     base || {}, { id: Date.now().toString(36), on: true });
 }
 
@@ -376,8 +389,9 @@ const netButton = () => el('div', { class: 'warn' }, el('button', { onclick: () 
 
 function wakeSummary(a) {
   const parts = [];
-  if (a.light) parts.push(a.lightLead ? 'light ' + a.lightLead + ' min before' : 'light');
-  if (a.sound !== 'none') parts.push(soundName(a) + (a.soundLead ? ' ' + a.soundLead + ' min before' : ''));
+  const p = plan(a);
+  if (a.light) parts.push(p.light.from ? 'light from ' + p.light.from + ' min before' : 'light');
+  if (a.sound !== 'none') parts.push(soundName(a) + (p.sound.from ? ' from ' + p.sound.from + ' min before' : ''));
   return parts.join(' · ');
 }
 
@@ -422,24 +436,61 @@ function editAlarm(orig, base, draft) {
   const at = mins => { const d = new Date(); d.setHours(wh, wm - mins, 0, 0); return fmtTime(d); };
   let drawSound = () => {};   // the melody and volume, shown while the sound is on
 
-  // one track: its name and on/off, how long before, a slider, and the clock time it starts
-  function track(name, on, mins, setOn, setMins) {
-    const card = el('div', { class: 'track' + (on ? '' : ' off') });
-    const draw = () => {
-      const lead = mins(), isOn = on;
-      const r = el('input', { type: 'range', min: 0, max: 60, step: 5, value: lead, 'aria-label': name + ' starts, minutes before' });
-      const val = el('div', { class: 'tr-val' }, isOn ? minsBefore(lead) : 'off');
-      const from = el('div', { class: 'tr-from' }, isOn ? (lead ? 'from ' + at(lead) : 'at ' + at(0)) : '');
-      r.oninput = () => { setMins(+r.value); val.textContent = minsBefore(+r.value); from.textContent = +r.value ? 'from ' + at(+r.value) : 'at ' + at(0); };
-      card.className = 'track' + (isOn ? '' : ' off');
-      card.replaceChildren(
-        el('div', { class: 'tr-head' }, el('span', {}, name), toggleBtn(isOn, v => { on = v; setOn(v); draw(); drawSound(); })),
-        val, isOn ? r : el('div', { class: 'tr-gap' }), from);
+  // The wake-up as two straight-line graphs on one time axis, light over sound: each rises from its
+  // start node to full and stays full; the alarm time is the right edge. Drag a start node (or tap the
+  // row) to set that soft start. The offset (both on) moves which is full first.
+  const wakeBox = el('div');
+  let axisSpan = 60;   // minutes shown, left edge to the alarm time; only changes with the offset, never mid-drag
+  const x = mins => (1 - mins / axisSpan) * 100;
+  const isOn = kind => kind === 'light' ? a.light : a.sound !== 'none';
+  function graph(kind, name) {
+    const val = el('span', { class: 'gr-val' }), toggleBox = el('span'), plot = el('div', { class: 'gr-plot' });
+    const row = el('div', { class: 'gr ' + kind }, el('div', { class: 'gr-head' }, el('span', { class: 'gr-name' }, name), val, toggleBox), plot);
+    const update = () => {
+      const on = isOn(kind), t = plan(a)[kind], ramp = t.from - t.to;
+      row.classList.toggle('off', !on);
+      val.textContent = on ? (ramp ? ramp + ' min soft start · from ' + at(t.from) : 'straight on at ' + at(t.to)) : 'off';
+      plot.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="0" y1="36" x2="100" y2="36" class="base"/>${on ? `
+        <polygon points="${x(t.from)},36 ${x(t.to)},4 100,4 100,36" class="area"/>
+        <polyline points="0,36 ${x(t.from)},36 ${x(t.to)},4 100,4" class="line"/>` : ''}</svg>`
+        + (on ? `<span class="node" style="left:${x(t.from)}%"></span><span class="node full" style="left:${x(t.to)}%"></span>` : '');
     };
-    draw();
-    return card;
+    toggleBox.append(toggleBtn(isOn(kind), v => {
+      if (kind === 'light') a.light = v; else a.sound = v ? a.melody || 'birds' : 'none';
+      drawWake(); drawSound();
+    }));
+    // drag (or tap) anywhere on the plot: the start node follows, in whole minutes
+    const set = e => {
+      if (!isOn(kind)) return;
+      const b = plot.getBoundingClientRect(), f = clamp((e.clientX - b.left) / b.width, 0, 1);
+      const v = clamp(Math.round((1 - f) * axisSpan - plan(a)[kind].to), 0, 60);
+      if (kind === 'light') a.lightRamp = v; else a.soundRamp = v;
+      update();
+    };
+    plot.addEventListener('pointerdown', e => { if (!isOn(kind)) return; plot.setPointerCapture(e.pointerId); set(e); plot.onpointermove = set; });
+    plot.addEventListener('pointerup', () => plot.onpointermove = null);
+    plot.addEventListener('pointercancel', () => plot.onpointermove = null);
+    return { row, update };
   }
-
+  const graphs = [graph('light', 'Light'), graph('sound', 'Sound')];
+  const axis = el('div', { class: 'gr-axis' }), offsetBox = el('div');
+  const offsetText = o => !o ? 'light and sound full together' : o > 0 ? 'light full ' + o + ' min before sound' : 'sound full ' + -o + ' min before light';
+  const offsetSlider = slider('Offset', -30, 30, 1, a.offset || 0, offsetText, v => {
+    a.offset = v;
+    axisSpan = 60 + Math.abs(v);
+    drawGraphs();
+  });
+  function drawGraphs() {
+    graphs.forEach(g => g.update());
+    axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
+  }
+  function drawWake() {   // after a switch: which parts show
+    axisSpan = 60 + Math.abs(a.offset || 0);
+    drawGraphs();
+    offsetBox.replaceChildren(a.light && a.sound !== 'none' ? offsetSlider : '');
+  }
+  wakeBox.append(...graphs.map(g => g.row), axis, offsetBox);
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
     time.onchange = () => { a.time = time.value || a.time; editAlarm(orig, base, a); };
@@ -460,16 +511,14 @@ function editAlarm(orig, base, draft) {
       ]));
     };
     drawSound();
+    drawWake();
 
     box.append(
       sleep ? el('h2', {}, 'Sleep schedule wake-up') : time,
       sleep ? el('p', { class: 'note', style: 'margin-top:0' }, fmtHM(a.time) + ', ' + daysText(a.days).toLowerCase() + ' · set in the Sleep tab') : days,
       sleep ? '' : label,
       el('div', { class: 'sec-title' }, 'Wake-up'),
-      el('div', { class: 'tracks' },
-        track('Light', a.light, () => a.lightLead, v => a.light = v, v => a.lightLead = v),
-        track('Sound', a.sound !== 'none', () => a.soundLead, v => { a.sound = v ? a.melody || 'birds' : 'none'; }, v => a.soundLead = v)),
-      el('p', { class: 'note tracks-note' }, 'The light rises from deep red to warm white, the sound from silence; both are full at ' + at(0) + '.'),
+      wakeBox,
       soundBox,
       el('div', { class: 'sec-title' }, 'Snooze'),
       slider('Snooze', 0, 20, 1, a.snooze, v => v ? v + ' min' : 'off', v => a.snooze = v),
@@ -545,7 +594,7 @@ function melodyPage(orig, base, a) {
 function sleepAlarm() {
   let a = S.alarms.find(x => x.sleep);
   if (!a) {
-    a = Object.assign(newAlarm(), { id: 'sleep', sleep: true, on: false, lightLead: 30, soundLead: 15 });
+    a = Object.assign(newAlarm(), { id: 'sleep', sleep: true, on: false, lightRamp: 30, soundRamp: 15, offset: 0 });
     S.alarms.push(a);
   }
   const sl = S.settings.sleep;
@@ -801,9 +850,9 @@ function parseRing(info) {
   }
   if (kind === 's') {   // snoozed: straight back, a short fade-in
     const a = S.alarms.find(q => q.id === x);
-    return a ? { id: info.id, kind, a: { ...a, lightLead: 0, soundLead: 0 }, wake: +y } : null;
+    return a ? { id: info.id, kind, a: { ...a, lightRamp: 0, soundRamp: 0, offset: 0 }, wake: +y } : null;
   }
-  if (kind === 't') return { id: info.id, kind, a: { label: 'Timer', light: false, sound: 'tone', volume: S.settings.timerVolume, snooze: 0, lightLead: 0, soundLead: 0 }, wake: +x };
+  if (kind === 't') return { id: info.id, kind, a: { label: 'Timer', light: false, sound: 'tone', volume: S.settings.timerVolume, snooze: 0, lightRamp: 0, soundRamp: 0, offset: 0 }, wake: +x };
   if (kind === 'p') return info.preview;
   return null;
 }
@@ -820,15 +869,16 @@ function ring(info) {
   R = r;
   if (!r.preview) closeSheet();
   const now = r.began = Date.now(), a = r.a;
-  // "Try it": the whole wake-up squeezed into the 20 seconds before r.wake
-  const scale = r.preview ? 20e3 / Math.max(1, lead(a) * MIN) : MIN;
-  const span = (minutes, on) => {
-    let start = r.wake - (on ? minutes || 0 : 0) * scale, end = r.wake;
-    if (on && end - Math.max(start, now) < 30e3 && r.kind !== 't') { start = Math.max(start, now); end = start + 30e3; }
+  // ms per minute of the plan; "Try it" squeezes the whole wake-up into the 20 seconds before r.wake
+  const scale = r.preview ? 20e3 / Math.max(1, lead(a)) : MIN, pl = plan(a);
+  const span = (t, on) => {
+    if (!on) return { start: r.wake, end: r.wake };
+    let start = r.wake - t.from * scale, end = r.wake - t.to * scale;
+    if (end - Math.max(start, now) < 30e3 && r.kind !== 't' && !r.preview) { start = Math.max(start, now); end = Math.max(end, start + 30e3); }
     return { start, end };
   };
-  r.light = span(a.lightLead, a.light);
-  r.sound = span(a.soundLead, a.sound !== 'none');
+  r.light = span(pl.light, a.light);
+  r.sound = span(pl.sound, a.sound !== 'none');
   if (r.kind === 't') r.sound = { start: now, end: now };
   r.end = Math.max(r.light.end, r.sound.end, r.wake);
   $('#ring').hidden = false;
