@@ -10,6 +10,10 @@ import android.net.Uri;
  * Read-only: content://<genie id>.versions returns one row (versionCode, versionName) with the
  * newest version Genie knows of for the CALLING app, from its last sync. Callers learn nothing
  * about other apps. Used by the app shell's genie.updateAvailable().
+ *
+ * If the list is more than a minute old, asking also starts one quick download of store.json, so an
+ * app learns about its own updates when it is opened, without Genie having to be opened first.
+ * The app asks again a few seconds later and then sees the fresh answer.
  */
 public class VersionProvider extends ContentProvider {
     @Override
@@ -22,12 +26,30 @@ public class VersionProvider extends ContentProvider {
         MatrixCursor c = new MatrixCursor(new String[]{"versionCode", "versionName"});
         String caller = getCallingPackage();
         Store.Index idx = caller == null ? null : Store.cached(getContext());
+        if (caller != null) refreshIfStale();
         if (idx != null) {
             for (Store.App a : idx.apps) {
                 if (a.id.equals(caller)) c.addRow(new Object[]{a.versionCode, a.versionName});
             }
         }
         return c;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean refreshing = new java.util.concurrent.atomic.AtomicBoolean();
+
+    private void refreshIfStale() {
+        android.content.Context ctx = getContext();
+        long age = System.currentTimeMillis() - Store.prefs(ctx).getLong("fetched", 0);
+        if (age < 60_000 || Net.check(ctx) != Net.Problem.NONE || !refreshing.compareAndSet(false, true)) return;
+        Store.IO.execute(() -> {
+            try {
+                Store.fetch(ctx);
+            } catch (Exception ignored) {
+                // offline or the site is down: the cached answer stands
+            } finally {
+                refreshing.set(false);
+            }
+        });
     }
 
     @Override public String getType(Uri uri) { return null; }

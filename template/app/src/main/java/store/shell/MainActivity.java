@@ -229,6 +229,45 @@ public class MainActivity extends Activity {
         super.onResume();
         if (web != null) web.onResume();
         dispatch("genie:resume");
+        checkForUpdate(0);
+    }
+
+    /** The newest version Genie knows of for this app, or -1. Asking also lets Genie refresh its list if it is stale. */
+    private long queryLatest() {
+        if (BuildConfig.STORE_ID.isEmpty()) return -1;
+        Uri uri = Uri.parse("content://" + BuildConfig.STORE_ID + ".versions/");
+        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getLong(0);
+        } catch (RuntimeException ignored) {
+        }
+        return -1;
+    }
+
+    private long announced = -1;
+    private int checkRound;
+
+    /**
+     * On opening: ask Genie now (which starts a quick refresh of its list if needed), then a few
+     * more times over the next 15 seconds. When a newer version turns up, the page gets genie:update.
+     */
+    private void checkForUpdate(int attempt) {
+        if (BuildConfig.STORE_ID.isEmpty()) return;
+        if (attempt == 0) checkRound++;
+        final int round = checkRound;
+        new Thread(() -> {
+            long latest = queryLatest();
+            long mine;
+            try {
+                mine = getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+            } catch (PackageManager.NameNotFoundException e) {
+                return;
+            }
+            runOnUiThread(() -> {
+                if (round != checkRound || isFinishing()) return;   // reopened meanwhile: a newer round runs
+                if (latest > mine && latest != announced) { announced = latest; dispatch("genie:update"); }
+                if (attempt < 3 && web != null) web.postDelayed(() -> checkForUpdate(attempt + 1), 5000);
+            });
+        }).start();
     }
 
     @Override
@@ -325,13 +364,7 @@ public class MainActivity extends Activity {
         /** Newest version the store knows of, or -1 if the store isn't installed or hasn't synced. */
         @JavascriptInterface
         public long latestVersionCode() {
-            if (BuildConfig.STORE_ID.isEmpty()) return -1;
-            Uri uri = Uri.parse("content://" + BuildConfig.STORE_ID + ".versions/");
-            try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
-                if (c != null && c.moveToFirst()) return c.getLong(0);
-            } catch (RuntimeException ignored) {
-            }
-            return -1;
+            return queryLatest();
         }
 
         @JavascriptInterface

@@ -1647,6 +1647,7 @@ checkUpdate();
 
 // ------------------------------------------------------------------ lifecycle
 window.addEventListener('resize', resize);
+window.addEventListener('genie:update', checkUpdate);   // the shell found a newer version just now
 window.addEventListener('genie:resume', () => { checkUpdate(); loadApps(); for (const b of bubbles) b.pop = 0; });
 window.addEventListener('genie:home', () => { closeSearch(); closeSheet(); closeMenu(); closeDrawer(); picker.classList.remove('open'); shake(0.6); });
 window.addEventListener('genie:back', () => {
