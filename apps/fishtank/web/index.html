@@ -29,6 +29,15 @@
   #sheet .credit a { color: inherit; }
   #sheet .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 15px; }
   #sheet .row span { flex: none; }
+  #update { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 8px;
+            min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #67e8f9; color: #042f3e; font: 600 14px system-ui, sans-serif;
+            box-shadow: 0 6px 18px rgba(0,0,0,.35); white-space: nowrap; }
+  #update.show { display: flex; }
+  #foes, #sheet.foes #sheetMain { display: none; }
+  #sheet.foes #foes { display: block; }
+  #sheet button.more { position: relative; padding-right: 36px; }
+  #sheet button.more::after { content: ''; position: absolute; right: 18px; top: 50%; width: 7px; height: 7px; margin-top: -5px;
+                              border: 2px solid currentColor; border-left: 0; border-bottom: 0; transform: rotate(45deg); opacity: .6; }
   input[type=range] { flex: 1; accent-color: #67e8f9; }
   .panel { position: fixed; inset: 0; background: rgba(2,24,40,.94); color: #e0f7ff; display: none; flex-direction: column;
            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding-top: env(safe-area-inset-top); }
@@ -89,12 +98,13 @@
   <input id="search" type="search" placeholder="Find an app…" autocomplete="off" enterkeyhint="go">
   <button class="round" id="gear" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
 </div>
+<button id="update">New version of Fishtank · tap to update</button>
 <div id="sheet">
+  <div id="sheetMain">
   <h2>Fishtank</h2>
   <button id="sPick">Choose apps<small id="sPickInfo"></small></button>
   <div class="row"><span>Bubble size</span><input id="sSize" type="range" min="0.6" max="1.8" step="0.05"></div>
-  <button id="sCrab">Crab: on<small>Scuttles along the sand and grabs a bubble now and then.</small></button>
-  <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back, or shake to get it back now.</small></button>
+  <button id="sFoes" class="more">Adversaries<small id="sFoesInfo"></small></button>
   <button id="sLabels">Labels: off</button>
   <button id="sWall">Wallpaper<small>A picture behind the water</small></button>
   <button id="sWallOff" style="display:none">Remove wallpaper</button>
@@ -103,6 +113,15 @@
   <button id="sReset">Reset usage<small>Apps you use often grow a little bigger</small></button>
   <p class="credit">Fishtank is Isak’s idea · <a href="https://isak.me">isak.me</a></p>
   <button id="sClose">Close</button>
+  </div>
+  <div id="foes">
+  <h2>Adversaries</h2>
+  <button id="sCrab">Crab: on<small>Scuttles along the sand and grabs a bubble now and then.</small></button>
+  <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back, or shake to get it back now.</small></button>
+  <button id="sHook">Hook: rare<small>A fishing line drops in and reels up an app. Tap the line to snap it.</small></button>
+  <p class="credit">Protected apps are safe from all three. Tap each one to change how often it shows up.</p>
+  <button id="sFoesBack">Back</button>
+  </div>
 </div>
 <div class="panel" id="picker">
   <header><h2>Choose apps<small id="pickCount"></small></h2><button id="pickDone">Done</button></header>
@@ -116,7 +135,7 @@
   <ul class="grid" id="drawerGrid"></ul>
 </div>
 <div id="menu"><b id="menuTitle"></b>
-  <button id="mProtected">Protected<small style="display:block;opacity:.65;font-size:12px">Always in the tank, safe from the shark and the crab</small></button>
+  <button id="mProtected">Protected<small style="display:block;opacity:.65;font-size:12px">Always in the tank, safe from the shark, the crab and the hook</small></button>
   <button id="mAlways">Always in the tank</button><button id="mVisits">Visits now and then</button><button id="mHidden">Never in the tank</button>
   <button id="mInfo">App info</button></div>
 <script>
@@ -191,6 +210,7 @@ function setGroup(key, group) {
   if (group === 'protected') {               // let go of it right away
     if (shark && shark.target && shark.target.key === key) shark.target = null;
     if (crab && [crab.target, crab.hold, crab.ball].some(b => b && b.key === key)) crabScare();
+    if (hook && [hook.target, hook.caught].some(b => b && b.key === key)) snapHook();
   }
   const b = bubbles.find(x => x.key === key);
   if (b && !tank.includes(key) && b.kind !== 'search') leave(b);
@@ -491,6 +511,11 @@ function step(dt) {
     if (!b.sprite || Math.abs(b.spriteR - b.r) > 1) makeSprite(b);
     b.alpha = Math.min(1, b.alpha + 0.04 * dt);
     if (b === drag.b) continue;
+    if (hook && hook.caught === b) {   // dangling from the hook
+      const h = hookTip();
+      b.x += (h.x - b.x) * 0.5; b.y += (h.y + b.r - 6 - b.y) * 0.5;
+      b.vx = b.vy = 0; continue;
+    }
     if (crab && crab.hold === b) {
       if (b.hidden) { b.x += (crab.x - b.x) * 0.25; b.y += (crabY() - 14 * CRAB - b.y) * 0.25; }   // behind its shell
       else { const c = clawTip(crab); b.x += (c.x - b.x) * 0.5; b.y += (c.y - b.r * 0.55 - b.y) * 0.5; }
@@ -520,6 +545,10 @@ function step(dt) {
       const up = Math.round(b.spin / 6.2832) * 6.2832;
       b.spin += (up - b.spin) * Math.min(1, 0.08 * dt);
       if (Math.abs(up - b.spin) < 0.01) b.spin = 0;
+    }
+    if (hook && hook.target === b && !hook.caught && hook.phase === 'wait') {   // curious about the bait
+      const h = hookTip(), dx = h.x - b.x, dy = h.y + b.r * 0.6 - b.y;
+      b.vx += dx * 0.0016 * dt; b.vy += dy * 0.0016 * dt;
     }
     if (shark && shark.target !== b) {  // keep away from the shark
       const dx = b.x - shark.x, dy = b.y - shark.y, d = Math.hypot(dx, dy);
@@ -670,6 +699,7 @@ function draw() {
 
   if (shark) drawShark(shark);
   if (crab) drawCrab(crab);
+  if (hook) drawHook(hook);
 
   // pop sparks
   for (const p of sparks) {
@@ -748,7 +778,7 @@ function stepShark(dt, now) {
   const leaving = s.flee || now > s.stay || s.meals >= s.appetite;
   if (!s.target && !leaving && now > s.nextHunt) {
     // anything that isn't protected, however big
-    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && !isGuarded(b));
+    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && !isGuarded(b) && !onHook(b));
     if (prey.length) {   // prefer something nearby
       prey.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
       s.target = prey[Math.floor(Math.random() * Math.min(3, prey.length))];
@@ -897,7 +927,7 @@ function stepCrab(dt, now) {
       navigator.vibrate && navigator.vibrate(8);
     }
   } else if (!leaving && now > c.next) {           // pick something sitting fairly low
-    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && !isGuarded(b) && (!shark || shark.target !== b));
+    const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && !isGuarded(b) && (!shark || shark.target !== b) && !onHook(b));
     prey.sort((a, b) => (b.y - Math.abs(b.x - c.x) * 0.3) - (a.y - Math.abs(a.x - c.x) * 0.3));
     c.target = prey[Math.floor(Math.random() * Math.min(3, prey.length))] || null;
     if (!c.target) c.next = now + 3000;
@@ -1059,6 +1089,111 @@ function drawCrab(c) {
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ fishing hook
+// A line drops in from above with a wriggling worm. One app gets curious, swims up and bites;
+// then it is reeled up out of the tank (it comes back after a while, or at once on a shake).
+// Tap the line, grab the app, or shake hard and the line snaps.
+let hook = null;
+let hookMode = store.get('hook', 'rare');             // off | rare | often
+const HOOK_GAP = { rare: [50000, 130000], often: [18000, 40000] };
+let nextHook = performance.now() + 25000 + Math.random() * 35000;
+const onHook = b => hook && (hook.caught === b || hook.target === b);
+function hookTip() { return { x: hook.x + Math.sin(t * 0.0013) * 6 + (hook.swing || 0), y: hook.y }; }
+
+function maybeHook(now) {
+  if (hook || hookMode === 'off' || now < nextHook || query || sheet.classList.contains('open')) return;
+  hook = { x: 60 + Math.random() * (W - 120), y: -40, depth: 140 + Math.random() * (SAND - 360),
+           phase: 'down', target: null, caught: null, until: 0, swing: 0, jerk: 0 };
+}
+function stepHook(dt, now) {
+  if (!hook) return;
+  const h = hook;
+  if (h.target && (h.target.eaten || h.target === drag.b || !bubbles.includes(h.target) || isGuarded(h.target))) h.target = null;
+  if (h.caught && (h.caught === drag.b || !bubbles.includes(h.caught))) { h.caught = null; h.phase = 'up'; }
+  h.swing *= Math.pow(0.97, dt);
+  if (h.phase === 'down') {
+    h.y += Math.min(2.2, (h.depth - h.y) * 0.03 + 0.4) * dt;
+    if (h.y >= h.depth - 1) { h.phase = 'wait'; h.until = now + 14000; h.look = now + 1200; }
+  } else if (h.phase === 'wait') {
+    h.y = h.depth + Math.sin(now * 0.002) * 5;          // bobbing gently
+    if (!h.target && now > h.look) {                      // someone nearby gets curious
+      const prey = bubbles.filter(b => b.kind === 'resident' && !b.eaten && !b.pop && b !== drag.b && !isGuarded(b)
+        && !(shark && shark.target === b) && !(crab && [crab.target, crab.hold, crab.ball].includes(b)));
+      prey.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
+      h.target = prey[Math.floor(Math.random() * Math.min(3, prey.length))] || null;
+      h.look = now + 2000;
+    }
+    const tip = hookTip();
+    if (h.target && Math.hypot(h.target.x - tip.x, h.target.y - h.target.r * 0.6 - tip.y) < h.target.r * 0.6 + 6) {
+      h.caught = h.target; h.target = null; h.phase = 'reel'; h.jerk = now;   // bite! strike!
+      h.y -= 26; navigator.vibrate && navigator.vibrate([10, 40, 10]);
+      for (let i = 0; i < 6; i++) sparks.push({ x: tip.x, y: tip.y, vx: (Math.random() - .5) * 3, vy: -Math.random() * 2, r: 1.5 + Math.random() * 1.5, a: 0.8 });
+    } else if (now > h.until) { h.target = null; h.phase = 'up'; }   // no bites: try somewhere else
+  } else if (h.phase === 'reel') {                         // reeled in, in tugs
+    h.y -= (1.2 + Math.max(0, Math.sin((now - h.jerk) * 0.008)) * 3.5) * dt;
+    if (h.y < -(h.caught ? h.caught.r * 2 : 0) - 30) {
+      if (h.caught) { h.caught.eaten = now + 10000; if (h.caught.kind !== 'resident') bubbles.splice(bubbles.indexOf(h.caught), 1); }
+      endHook(now);
+    }
+  } else {                                                 // 'up' / 'snap': away it goes, empty
+    h.y -= (h.phase === 'snap' ? 7 : 3) * dt;
+    if (h.y < -60) endHook(now);
+  }
+}
+function endHook(now) {
+  hook = null;
+  const [lo, hi] = HOOK_GAP[hookMode] || HOOK_GAP.rare;
+  nextHook = now + lo + Math.random() * (hi - lo);
+}
+/** The line snaps: the app drops back into the water and the hook whips away. */
+function snapHook() {
+  if (!hook) return;
+  const b = hook.caught;
+  if (b) { b.vy = 3; b.vx = (Math.random() - .5) * 4; }
+  hook.caught = hook.target = null; hook.phase = 'snap'; hook.swing = (Math.random() < .5 ? -1 : 1) * 30;
+}
+/** Generous: anywhere along the line, the hook, or the app on it. */
+function hitHook(x, y) {
+  if (!hook || hook.phase === 'snap' || hook.phase === 'up') return false;
+  const tip = hookTip();
+  if (hook.caught && Math.hypot(x - hook.caught.x, y - hook.caught.y) <= hook.caught.r + 8) return true;
+  return y < tip.y + 20 && Math.abs(x - (hook.x + (tip.x - hook.x) * Math.max(0, y) / Math.max(1, tip.y))) < 22;
+}
+function drawHook(h) {
+  const tip = hookTip(), top = h.x;
+  ctx.save();
+  ctx.lineCap = 'round';
+  // the line, from above the surface down to the eye of the hook
+  ctx.strokeStyle = 'rgba(235,250,255,.7)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(top, -10); ctx.quadraticCurveTo(top, tip.y * 0.6, tip.x, tip.y - 34); ctx.stroke();
+  // a little lead weight on the line
+  ctx.fillStyle = '#5b6470';
+  const wy = tip.y - 62, wx = top + (tip.x - top) * 0.9;
+  if (wy > 0) { ctx.beginPath(); ctx.ellipse(wx, wy, 3.2, 5, 0, 0, 7); ctx.fill(); }
+  ctx.translate(tip.x, tip.y); ctx.scale(1.3, 1.3);
+  // worm (only while it still has bait)
+  if (!h.caught && h.phase !== 'snap') {
+    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (let i = 0; i <= 10; i++) {
+      const k = i / 10, y = -26 + k * 30, x = Math.sin(k * 6 + t * 0.008) * 5 * (0.4 + k);
+      i ? ctx.lineTo(x - 4, y) : ctx.moveTo(x - 4, y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-5, -20); ctx.lineTo(-3, -14); ctx.stroke();
+  }
+  // the hook: eye, shank, bend and barbed point
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.arc(0, -36, 3, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -33); ctx.lineTo(0, -4); ctx.arc(-8, -4, 8, 0, Math.PI); ctx.lineTo(-16, -14); ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-16, -14); ctx.lineTo(-12, -9); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(1, -30); ctx.lineTo(1, -8); ctx.stroke();
+  ctx.restore();
+}
+
 let running = true;
 function frame(now) {
   const dt = Math.min(3, (now - last) / 16.67);
@@ -1069,6 +1204,8 @@ function frame(now) {
   stepShark(dt, now);
   maybeCrab(now);
   stepCrab(dt, now);
+  maybeHook(now);
+  stepHook(dt, now);
   step(dt);
   draw();
   if (running) requestAnimationFrame(frame);
@@ -1090,6 +1227,12 @@ cv.addEventListener('pointerdown', e => {
   closeSheet(); closeMenu();
   if (hitCrab(e.clientX, e.clientY)) {        // poke the crab: it lets go and runs
     crabScare();
+    ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 0.8 });
+    navigator.vibrate && navigator.vibrate(15);
+    return;
+  }
+  if (hitHook(e.clientX, e.clientY)) {       // snap the line
+    snapHook();
     ripples.push({ x: e.clientX, y: e.clientY, r: 6, a: 0.8 });
     navigator.vibrate && navigator.vibrate(15);
     return;
@@ -1248,7 +1391,11 @@ input.addEventListener('blur', () => setTimeout(() => {
 
 const sheet = document.getElementById('sheet');
 document.getElementById('gear').onclick = () => sheet.classList.toggle('open');
-function closeSheet() { sheet.classList.remove('open'); }
+function closeSheet() { sheet.classList.remove('open'); setTimeout(() => sheet.classList.contains('open') || sheet.classList.remove('foes'), 260); }
+document.getElementById('sFoes').onclick = () => sheet.classList.add('foes');
+document.getElementById('sFoesBack').onclick = () => sheet.classList.remove('foes');
+const updateFoesInfo = () => document.getElementById('sFoesInfo').textContent =
+  `Crab ${crabMode} · Shark ${sharkMode} · Hook ${hookMode}`;
 document.getElementById('sClose').onclick = closeSheet;
 document.getElementById('sHome').onclick = () => { closeSheet(); if (G) G.homeSettings(); };
 const wallFile = document.getElementById('wallFile');
@@ -1268,7 +1415,7 @@ const setSharkLbl = () => sharkBtn.firstChild.textContent = 'Shark: ' + sharkMod
 setSharkLbl();
 sharkBtn.onclick = () => {
   sharkMode = { off: 'rare', rare: 'often', often: 'off' }[sharkMode];
-  store.set('shark', sharkMode); setSharkLbl();
+  store.set('shark', sharkMode); setSharkLbl(); updateFoesInfo();
   if (sharkMode === 'off' && shark) { shark.flee = true; shark.target = null; }
   const [lo, hi] = SHARK_GAP[sharkMode] || [0, 0];
   nextShark = performance.now() + 4000 + Math.random() * Math.min(hi - lo, 8000);  // show it off soon
@@ -1278,8 +1425,17 @@ const setCrabLbl = () => crabBtn.firstChild.textContent = 'Crab: ' + crabMode;
 setCrabLbl();
 crabBtn.onclick = () => {
   crabMode = crabMode === 'on' ? 'off' : 'on';
-  store.set('crab', crabMode); setCrabLbl();
+  store.set('crab', crabMode); setCrabLbl(); updateFoesInfo();
   if (crabMode === 'off') crabScare(); else nextCrab = performance.now() + 3000;
+};
+const hookBtn = document.getElementById('sHook');
+const setHookLbl = () => hookBtn.firstChild.textContent = 'Hook: ' + hookMode;
+setHookLbl(); updateFoesInfo();
+hookBtn.onclick = () => {
+  hookMode = { off: 'rare', rare: 'often', often: 'off' }[hookMode];
+  store.set('hook', hookMode); setHookLbl(); updateFoesInfo();
+  if (hookMode === 'off') snapHook();
+  else nextHook = performance.now() + 4000 + Math.random() * 6000;   // show it off soon
 };
 document.getElementById('sPick').onclick = () => { closeSheet(); openPicker(); };
 const updatePickInfo = () => document.getElementById('sPickInfo').textContent =
@@ -1292,7 +1448,7 @@ function iconEl(a) {
   if (icon instanceof HTMLCanvasElement) { const c = document.createElement('img'); c.src = icon.toDataURL(); return c; }
   return icon.cloneNode();
 }
-const GROUPS = [['protected', 'Protected', 'Always here, safe from the shark and crab'], ['always', 'Always', 'Always in the tank'],
+const GROUPS = [['protected', 'Protected', 'Always here, safe from the shark, crab and hook'], ['always', 'Always', 'Always in the tank'],
                 ['visits', 'Visits', 'Drops by now and then'], ['hidden', 'Hidden', 'Only in the app list']];
 const pickPop = document.getElementById('pickPop');
 function closePickPop() { pickPop.classList.remove('open'); }
@@ -1458,17 +1614,30 @@ function shake(power = 1, dx = 0, dy = 0) {
     }
   }
   if (shark && power > 1.2) { shark.target = null; shark.flee = true; shark.mouth = 0; }
+  if (hook && power > 1.2) snapHook();
 }
 
 
+// ------------------------------------------------------------------ update notice
+// The store app knows (from its last sync) whether a newer Fishtank is out; tap the notice to open it there.
+const updateBtn = document.getElementById('update');
+function checkUpdate() {
+  const g = window.genie;
+  updateBtn.classList.toggle('show', !!(g && g.updateAvailable && g.updateAvailable()));
+}
+updateBtn.onclick = () => { if (window.genie) window.genie.openInStore(); };
+checkUpdate();
+
 // ------------------------------------------------------------------ lifecycle
 window.addEventListener('resize', resize);
-window.addEventListener('genie:resume', () => { loadApps(); for (const b of bubbles) b.pop = 0; });
+window.addEventListener('genie:resume', () => { checkUpdate(); loadApps(); for (const b of bubbles) b.pop = 0; });
 window.addEventListener('genie:home', () => { closeSearch(); closeSheet(); closeMenu(); closeDrawer(); picker.classList.remove('open'); shake(0.6); });
-window.addEventListener('genie:back', () => { closeSearch(); closeSheet(); closeMenu(); closeDrawer(); closePickPop(); picker.classList.remove('open'); });
+window.addEventListener('genie:back', () => {
+  if (sheet.classList.contains('open') && sheet.classList.contains('foes')) { sheet.classList.remove('foes'); return; }
+  closeSearch(); closeSheet(); closeMenu(); closeDrawer(); closePickPop(); picker.classList.remove('open'); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) running = false;
-  else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); loadApps(); }
+  else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); loadApps(); checkUpdate(); }
 });
 
 resize();
