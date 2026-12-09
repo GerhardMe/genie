@@ -8,7 +8,8 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #03263f; font-family: system-ui, sans-serif; user-select: none; touch-action: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  .bar { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+  :root { --sat: 0px; }   /* the status bar drawn over the top of the tank */
+  .bar { position: fixed; top: calc(10px + var(--sat)); left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
   .round { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25);
            background: rgba(255,255,255,.12); color: #e0f7ff; font-size: 20px; display: flex; align-items: center; justify-content: center;
            backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
@@ -29,11 +30,15 @@
   #sheet .credit a { color: inherit; }
   #sheet .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 15px; }
   #sheet .row span { flex: none; }
-  #update { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 8px;
+  #update { position: fixed; top: calc(64px + var(--sat)); left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 8px;
             min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #67e8f9; color: #042f3e; font: 600 14px system-ui, sans-serif;
             box-shadow: 0 6px 18px rgba(0,0,0,.35); white-space: nowrap; }
   #update.show { display: flex; }
   #foes, #sheet.foes #sheetMain { display: none; }
+  #sheet #sClose { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+                   display: flex; align-items: center; justify-content: center; opacity: .75; }
+  #sheet #sFoesBack { display: inline-flex; width: 36px; height: 36px; padding: 0; margin: -8px 2px -8px -10px; vertical-align: middle;
+                      align-items: center; justify-content: center; border-radius: 50%; opacity: .8; }
   #sheet.foes #foes { display: block; }
   #sheet button.more { position: relative; padding-right: 36px; }
   #sheet button.more::after { content: ''; position: absolute; right: 18px; top: 50%; width: 7px; height: 7px; margin-top: -5px;
@@ -110,6 +115,7 @@
 </div>
 <button id="update">New version of Fishtank · open Genie</button>
 <div id="sheet">
+  <button id="sClose" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div id="sheetMain">
   <h2>Fishtank</h2>
   <button id="sPick">Choose apps<small id="sPickInfo"></small></button>
@@ -124,16 +130,14 @@
   <button id="sHome">Make Fishtank my home screen<small>Choose Fishtank under "Home app"</small></button>
   <button id="sReset">Reset usage<small>Apps you use often grow a little bigger</small></button>
   <p class="credit">Fishtank is Isak’s idea · <a href="https://isak.me">isak.me</a></p>
-  <button id="sClose">Close</button>
   </div>
   <div id="foes">
-  <h2>Adversaries</h2>
+  <h2><button id="sFoesBack" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>Adversaries</h2>
   <button id="sCrab">Crab: on<small>Scuttles along the sand and grabs a bubble now and then.</small></button>
   <button id="sShark">Shark: rare<small>Eats a bubble now and then. It comes back, or shake to get it back now.</small></button>
   <button id="sOcto">Octopus: on<small>Swims about and plays: throw it an app, tap it, or touch the water near it.</small></button>
   <button id="sHook">Hook: rare<small>A fishing line drops in and reels up an app. Tap the line to snap it.</small></button>
   <p class="credit">Protected apps are safe from the crab, shark and hook. Tap each one to change how often it shows up.</p>
-  <button id="sFoesBack">Back</button>
   </div>
 </div>
 <div class="panel" id="picker">
@@ -156,7 +160,7 @@
 const G = window.genie && window.genie.listApps ? window.genie : null;
 const cv = document.getElementById('tank');
 const ctx = cv.getContext('2d');
-let W = 0, H = 0, DPR = 1, SAND = 0;
+let W = 0, H = 0, DPR = 1, SAND = 0, TOP = 0;   // TOP: height of the status bar over the tank
 let t = 0, last = performance.now();
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('ft-' + k)) ?? d; } catch { return d; } },
@@ -543,7 +547,7 @@ function step(dt) {
   tilt.x += (tiltTarget.x - tilt.x) * Math.min(1, 0.12 * dt);
   tilt.y += (tiltTarget.y - tilt.y) * Math.min(1, 0.12 * dt);
   slosh.x *= Math.pow(0.9, dt); slosh.y *= Math.pow(0.9, dt);
-  const top = 64, bottom = SAND;
+  const top = 64 + TOP, bottom = SAND;
   const now = performance.now();
   for (const b of bubbles) {
     if (b.eaten) {           // inside the shark; pops back out of the sand later
@@ -1705,14 +1709,23 @@ function applySkin() {
 }
 skinBtn.onclick = () => { skin = simple() ? 'aquarium' : 'simple'; store.set('skin', skin); applySkin(); };
 applySkin();
-let statusShown = store.get('statusBar', false);
+let statusShown = store.get('statusBar2', true);
 const statusBtn = document.getElementById('sStatus');
-function applyStatus() {
-  if (window.genie && window.genie.statusBar) window.genie.statusBar(statusShown);
-  statusBtn.firstChild.textContent = 'Status bar: ' + (statusShown ? 'shown' : 'hidden');
-  statusBtn.querySelector('small').textContent = statusShown ? 'Clock and notification icons at the top' : 'Fishtank fills the screen up to the top edge';
+function readInset() {   // keep apps and buttons clear of the status bar drawn over the tank
+  const g = window.genie;
+  TOP = g && g.insetTop && statusShown ? g.insetTop() : 0;
+  document.documentElement.style.setProperty('--sat', TOP + 'px');
 }
-statusBtn.onclick = () => { statusShown = !statusShown; store.set('statusBar', statusShown); applyStatus(); };
+window.addEventListener('genie:insets', readInset);
+function applyStatus() {
+  const g = window.genie;
+  if (g && g.underStatusBar) g.underStatusBar(true);     // the water reaches the top edge either way
+  if (g && g.statusBar) g.statusBar(statusShown);
+  readInset(); setTimeout(readInset, 300);
+  statusBtn.firstChild.textContent = 'Status bar: ' + (statusShown ? 'shown' : 'hidden');
+  statusBtn.querySelector('small').textContent = statusShown ? 'Clock and icons over the top of the water' : 'Fishtank fills the screen up to the top edge';
+}
+statusBtn.onclick = () => { statusShown = !statusShown; store.set('statusBar2', statusShown); applyStatus(); };
 applyStatus();
 const lbl = document.getElementById('sLabels');
 const setLbl = () => lbl.textContent = 'Labels: ' + (showLabels ? 'on' : 'off');

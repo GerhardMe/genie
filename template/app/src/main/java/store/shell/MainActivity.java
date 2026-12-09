@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private boolean immersive;   // genie.fullscreen(true): system bars hidden, content under the cutout too
     private boolean hideStatus;  // genie.statusBar(false): only the status bar hidden, navigation kept
+    private boolean underStatus; // genie.underStatusBar(true): page reaches the top edge, status bar drawn over it
+    private volatile int insetTop; // height of the status bar area the page is under, in CSS px
     private int cutoutMode;
 
     @Override
@@ -76,7 +78,7 @@ public class MainActivity extends Activity {
         // (except where the app asked to use that space: genie.fullscreen / genie.statusBar).
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
-                if (Build.VERSION.SDK_INT < 35 && !immersive && !hideStatus) {   // the window fits the bars itself
+                if (Build.VERSION.SDK_INT < 35 && !immersive && !hideStatus && !underStatus) {   // the window fits the bars itself
                     v.setPadding(0, 0, 0, 0);
                     return insets;
                 }
@@ -85,7 +87,9 @@ public class MainActivity extends Activity {
                                 | android.view.WindowInsets.Type.displayCutout()
                                 | android.view.WindowInsets.Type.ime());
                 if (immersive) v.setPadding(0, 0, 0, 0);
-                else v.setPadding(i.left, hideStatus ? 0 : i.top, i.right, i.bottom);
+                else v.setPadding(i.left, hideStatus || underStatus ? 0 : i.top, i.right, i.bottom);
+                int top = underStatus && !immersive ? Math.round(i.top / getResources().getDisplayMetrics().density) : 0;
+                if (top != insetTop) { insetTop = top; dispatch("genie:insets"); }
                 return android.view.WindowInsets.CONSUMED;
             });
         }
@@ -318,6 +322,18 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { immersive = on; applyBars(); });
         }
 
+        /** Let the page reach the top edge with the status bar drawn over it (transparent, light icons). */
+        @JavascriptInterface
+        public void underStatusBar(boolean on) {
+            runOnUiThread(() -> { underStatus = on; applyBars(); });
+        }
+
+        /** How far down the status bar reaches over the page, in CSS px (0 unless underStatusBar is on). */
+        @JavascriptInterface
+        public int insetTop() {
+            return insetTop;
+        }
+
         /** Hide (false) or show (true) just the status bar; the navigation buttons stay. The page then reaches the top edge. */
         @JavascriptInterface
         public void statusBar(boolean visible) {
@@ -500,7 +516,7 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void applyBars() {
-        boolean any = immersive || hideStatus;
+        boolean any = immersive || hideStatus || underStatus;
         android.view.Window w = getWindow();
         WindowManager.LayoutParams lp = w.getAttributes();
         lp.layoutInDisplayCutoutMode = any && Build.VERSION.SDK_INT >= 30
@@ -508,10 +524,14 @@ public class MainActivity extends Activity {
                 : any ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : cutoutMode;
         w.setAttributes(lp);
         if (Build.VERSION.SDK_INT >= 30) {
-            if (Build.VERSION.SDK_INT < 35) w.setDecorFitsSystemWindows(!any);
+            if (Build.VERSION.SDK_INT < 35) {
+                w.setDecorFitsSystemWindows(!any);
+                if (underStatus) w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            }
             android.view.WindowInsetsController c = w.getInsetsController();
             if (c != null) {
                 c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (underStatus) c.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
                 if (immersive) {
                     c.hide(android.view.WindowInsets.Type.systemBars());
                 } else {
@@ -533,7 +553,7 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && (immersive || hideStatus)) applyBars();   // e.g. after a dialog or coming back to the app
+        if (hasFocus && (immersive || hideStatus || underStatus)) applyBars();   // e.g. after a dialog or coming back to the app
     }
 
     // ------------------------------------------------------------ flashlight
