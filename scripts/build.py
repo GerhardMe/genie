@@ -291,6 +291,11 @@ WIDGET_RECEIVER = """
                 <receiver android:name="store.shell.ClockWidget" android:exported="false">
                     <intent-filter>
                         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                        <action android:name="android.intent.action.TIME_SET" />
+                        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                        <action android:name="android.intent.action.LOCALE_CHANGED" />
+                        <action android:name="android.intent.action.BOOT_COMPLETED" />
+                        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                     </intent-filter>
                     <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
                 </receiver>"""
@@ -299,45 +304,24 @@ WIDGET_RECEIVER = """
 def write_widget(meta: dict, res: Path) -> None:
     (res / "layout").mkdir(parents=True, exist_ok=True)
     (res / "xml").mkdir(parents=True, exist_ok=True)
-    fonts = {}
-    for key, name in (("widget_font", "widget_font"), ("widget_date_font", "widget_date_font")):
+    for key in ("widget_font", "widget_date_font"):
         if meta.get(key):
             (res / "font").mkdir(parents=True, exist_ok=True)
-            shutil.copy(meta["folder"] / meta[key], res / "font" / f"{name}.ttf")
-            fonts[key] = f'\n                android:fontFamily="@font/{name}"'
-    font_attr = fonts.get("widget_font", "")
-    date_font_attr = fonts.get("widget_date_font", font_attr)
-    (res / "layout" / "widget_clock.xml").write_text(textwrap.dedent(f"""\
+            shutil.copy(meta["folder"] / meta[key], res / "font" / f"{key}.ttf")
+    # Android draws widgets with system fonts only, so ClockWidget draws the clock into a picture.
+    (res / "layout" / "widget_clock.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
-        <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+        <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
             android:id="@android:id/background"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center"
             android:background="@android:color/transparent">
-            <TextClock
-                android:id="@+id/w_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:includeFontPadding="false"
-                android:textSize="48sp"
-                android:fontFeatureSettings="tnum"
-                android:letterSpacing="-0.01"
-                android:format12Hour="h:mm"
-                android:format24Hour="HH:mm"{font_attr} />
-            <TextClock
-                android:id="@+id/w_date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:includeFontPadding="false"
-                android:textStyle="italic"
-                android:textSize="14sp"
-                android:format12Hour="EEEE d MMMM"
-                android:format24Hour="EEEE d MMMM"{date_font_attr} />
-        </LinearLayout>
+            <ImageView
+                android:id="@+id/w_img"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter" />
+        </FrameLayout>
         """))
     (res / "xml" / "widget_clock_info.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
