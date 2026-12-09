@@ -1,8 +1,8 @@
 @font-face { font-family: "Newsreader"; src: url(fonts/newsreader.woff2) format("woff2"); font-weight: 200 800; font-style: normal; }
-/* Same language as Time: two colours (--bg, --fg), Newsreader, thin lines, italic words. */
+/* Same language as Time: two colours (--bg, --fg), Newsreader, thin lines, italic words. Always light. */
 :root {
   --bg: #ffffff;
-  --fg: #8a8a8a;
+  --fg: #5c5c5c;
   --soft: color-mix(in srgb, var(--fg) 55%, var(--bg));
   --line: color-mix(in srgb, var(--fg) 22%, var(--bg));
   --fill: color-mix(in srgb, var(--fg) 9%, var(--bg));
@@ -10,9 +10,6 @@
   --lh: 29px;
   --gut: 56px;
   color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #4d4d4d; --fg: #000000; color-scheme: dark; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
