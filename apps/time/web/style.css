@@ -32,7 +32,6 @@ main { flex: 1; position: relative; min-height: 0; }
 .next, .sub { font-size: 15px; margin-top: 10px; color: var(--soft); min-height: 20px; }
 .corner { position: absolute; right: 8px; top: max(8px, env(safe-area-inset-top)); width: 48px; height: 48px; display: grid; place-items: center; z-index: 2; }
 .corner svg { width: 22px; height: 22px; fill: var(--soft); }
-.banner { align-self: center; padding: 12px 18px; border: 1px solid var(--line); border-radius: 22px; margin-bottom: 8px; }
 
 nav { display: flex; justify-content: space-around; padding: 4px 6px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 nav button { min-height: 50px; flex: 1; font-size: 16px; font-style: italic; color: var(--soft); letter-spacing: .02em; }

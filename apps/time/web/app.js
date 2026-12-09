@@ -889,15 +889,6 @@ function handleIntent() {
   else if (it.action === 'SHOW_ALARMS' || it.action === 'SET_ALARM') show('alarm');
 }
 
-// ------------------------------------------------------------------ updates
-
-if (G) {
-  const u = $('#update');
-  const check = () => { u.hidden = !G.app.updateAvailable(); };
-  u.onclick = () => G.app.openInStore();
-  G.on('update', check);
-  check();
-}
 
 // ------------------------------------------------------------------ loop
 
