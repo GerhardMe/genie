@@ -105,6 +105,7 @@ def load_apps() -> list[dict]:
         meta.setdefault("internet", False)
         meta.setdefault("launcher", False)
         meta.setdefault("alarms", False)
+        meta.setdefault("microphone", False)
         meta.setdefault("icon", meta["name"][:1].upper())
         app_id = meta.get("id", "")
         if not ID_RE.match(app_id):
@@ -299,6 +300,9 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
         perm += '\n    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />'
     if meta["alarms"]:
         perm += ALARM_PERMISSIONS
+    if meta["microphone"]:
+        perm += '\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
+        perm += '\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />'
     (inp / "AndroidManifest.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">PERMISSIONS
