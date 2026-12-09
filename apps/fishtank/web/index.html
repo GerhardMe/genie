@@ -33,14 +33,6 @@
             min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: #67e8f9; color: #042f3e; font: 600 14px system-ui, sans-serif;
             box-shadow: 0 6px 18px rgba(0,0,0,.35); white-space: nowrap; }
   #update.show { display: flex; }
-  #score { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
-           height: 40px; padding: 0 16px; border-radius: 20px; background: rgba(2,30,50,.7); color: #e0f7ff;
-           font: 600 15px system-ui, sans-serif; white-space: nowrap; pointer-events: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-  #score.show { display: flex; }
-  #score b { font-size: 18px; color: #67e8f9; font-variant-numeric: tabular-nums; }
-  #score b.o { color: #f0a8bd; }
-  #score.flash { animation: pop .5s ease; }
-  @keyframes pop { 40% { transform: translateX(-50%) scale(1.15); } }
   #foes, #sheet.foes #sheetMain { display: none; }
   #sheet.foes #foes { display: block; }
   #sheet button.more { position: relative; padding-right: 36px; }
@@ -106,7 +98,6 @@
   <input id="search" type="search" placeholder="Find an app…" autocomplete="off" enterkeyhint="go">
   <button class="round" id="gear" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
 </div>
-<div id="score"></div>
 <button id="update">New version of Fishtank · tap to update</button>
 <div id="sheet">
   <div id="sheetMain">
@@ -697,6 +688,7 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
+  drawFlags();
   if (shark) drawShark(shark);
   if (crab) drawCrab(crab);
   if (hook) drawHook(hook);
@@ -1052,38 +1044,43 @@ function stepOcto(dt, now) {
 // you don't catch (touch) the app it throws back within 3 seconds.
 let pong = null;            // { you, octo, last, rally, over }
 const GOALIE_Y = 128;
-const scoreEl = document.getElementById('score');
-function showScore(text, flash) {
-  scoreEl.innerHTML = text; scoreEl.classList.add('show');
-  if (flash) { scoreEl.classList.remove('flash'); void scoreEl.offsetWidth; scoreEl.classList.add('flash'); }
+// The score lives in the tank: two little flags rise out of the sand, and bubbles stream up from
+// whoever just scored. Messages float up through the water.
+const flags = { up: 0, wave: { you: 0, octo: 0 } };
+const floaters = [];     // rising bubbles and text: { x, y, vy, r, a, text, color }
+function cheer(who, n = 10) {
+  const x = who === 'you' ? 26 : W - 26;
+  flags.wave[who] = performance.now();
+  for (let i = 0; i < n; i++) floaters.push({ x: x + (Math.random() - .5) * 30, y: SAND - 70 - Math.random() * 20, vy: 1 + Math.random() * 1.5, r: 2 + Math.random() * 4, a: 0.9 });
 }
-const scoreText = () => `You <b>${pong.you}</b> · <b class="o">${pong.octo}</b> Octopus`;
+function say(text, x, color = '#eafcff') { floaters.push({ x, y: SAND - 130, vy: 0.55, a: 1.6, text, color }); }
 function pongStart(now) {
   if (pong && !pong.over) { pong.last = now; return; }
   pong = { you: 0, octo: 0, last: now, rally: 0, over: 0 };
-  showScore('Get an app past the octopus · catch its throws');
-  setTimeout(() => pong && !pong.over && !pong.you && !pong.octo && showScore(scoreText()), 3500);
+  say('Pong! First to 5', W / 2); say('Get apps past the octopus', W / 2); floaters[floaters.length - 1].y += 24;
 }
 function pongPoint(who, now) {
   pongStart(now);
   pong[who]++; pong.last = now; pong.rally = 0;
   navigator.vibrate && navigator.vibrate(who === 'you' ? [15, 60, 15] : 30);
+  cheer(who, 12);
   if (pong[who] >= 5) {
     pong.over = now;
+    cheer(who, 40);
     if (who === 'you') {
       const wins = store.get('pongWins', 0) + 1; store.set('pongWins', wins);
-      showScore(`You beat the octopus! ${pong.you}–${pong.octo}` + (wins > 1 ? ` · ${wins} wins` : ''), true);
+      say(`You beat the octopus ${pong.you}–${pong.octo}!`, W / 2, '#a5f3fc');
+      if (wins > 1) { say(`${wins} wins so far`, W / 2, '#a5f3fc'); floaters[floaters.length - 1].y += 24; }
       octo.vy -= 4; octo.pulse = 1;                       // it sulks off
-      for (let i = 0; i < 30; i++) { const a = Math.random() * 7; sparks.push({ x: W / 2, y: 60, vx: Math.cos(a) * 4, vy: Math.sin(a) * 4, r: 2 + Math.random() * 2, a: 1 }); }
-    } else showScore(`The octopus wins ${pong.octo}–${pong.you}. Rematch?`, true);
-  } else showScore(scoreText(), true);
+    } else { say(`The octopus wins ${pong.octo}–${pong.you}`, W / 2, '#f5c2d0'); say('Rematch?', W / 2, '#f5c2d0'); floaters[floaters.length - 1].y += 24; }
+  }
 }
 function stepPong(now) {
   if (!pong) return;
-  if (pong.over) { if (now - pong.over > 4500) { pong = null; scoreEl.classList.remove('show'); } return; }
+  if (pong.over) { if (now - pong.over > 6000) pong = null; return; }
   const live = bubbles.some(b => b.shot) || octo.grab;
   if (live) pong.last = now;
-  else if (now - pong.last > 20000) { pong = null; scoreEl.classList.remove('show'); }   // wandered off
+  else if (now - pong.last > 20000) pong = null;   // wandered off
 }
 /** A thrown app during a match: flies straight, bounces off the glass, scores at either end. */
 function flyShot(b, dt) {
@@ -1093,6 +1090,48 @@ function flyShot(b, dt) {
   if (b.shot === 'you' && b.y <= 64 + b.r) { b.shot = false; b.vy = 3; pongPoint('you', now); }
   else if (b.shot === 'octo' && b.y >= SAND - b.r - 2) { b.shot = false; b.vy = -5; pongPoint('octo', now); }
   else if (b.shot === 'you' && b.vy > 0 && b.y > SAND - b.r - 2) b.shot = false;
+}
+
+function drawFlags() {
+  flags.up += ((pong ? 1 : 0) - flags.up) * 0.05;
+  if (flags.up > 0.01) {
+    for (const who of ['you', 'octo']) {
+      const left = who === 'you', x = left ? 26 : W - 26, win = pong && pong.over && pong[who] >= 5;
+      const h = (70 + (win ? 30 : 0)) * flags.up, top = SAND + 6 - h;
+      const n = pong ? pong[who] : 0, fl = Math.max(0, 1 - (t - flags.wave[who]) / 1500);
+      ctx.strokeStyle = '#d4d4d8'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, SAND + 6); ctx.lineTo(x, top); ctx.stroke();
+      ctx.fillStyle = '#e4e4e7'; ctx.beginPath(); ctx.arc(x, top, 3, 0, 7); ctx.fill();
+      const dir = left ? 1 : -1, fw = 40, fh = 28, speed = 0.006 + fl * 0.02, amp = 2 + fl * 4;
+      ctx.fillStyle = left ? '#67e8f9' : '#d98ba1';
+      ctx.beginPath(); ctx.moveTo(x, top + 3);
+      for (let i = 0; i <= 8; i++) { const u = i / 8; ctx.lineTo(x + dir * fw * u, top + 3 + Math.sin(t * speed - u * 4) * amp * u); }
+      for (let i = 8; i >= 0; i--) { const u = i / 8; ctx.lineTo(x + dir * fw * u, top + 3 + fh + Math.sin(t * speed - u * 4) * amp * u); }
+      ctx.fill();
+      ctx.fillStyle = left ? '#083344' : '#3b0d1c'; ctx.font = '700 17px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(n), x + dir * fw * 0.5, top + 3 + fh / 2 + Math.sin(t * speed - 2) * amp * 0.5);
+      ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = 'rgba(234,252,255,.8)';
+      ctx.fillText(left ? 'you' : 'octopus', x + dir * (left ? 14 : 24), SAND + 18);
+    }
+  }
+  // rising bubbles and messages
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i];
+    f.y -= f.vy; f.a -= f.text ? 0.004 : 0.008;
+    if (f.a <= 0 || f.y < -20) { floaters.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.min(1, f.a);
+    if (f.text) {
+      ctx.font = '700 17px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(2,30,50,.6)'; ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    } else {
+      const x = f.x + Math.sin(f.y * 0.05) * 3;
+      ctx.strokeStyle = 'rgba(225,250,255,.85)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(x, f.y, f.r, 0, 7); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.arc(x - f.r * .35, f.y - f.r * .35, f.r * .25, 0, 7); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawOcto() {
