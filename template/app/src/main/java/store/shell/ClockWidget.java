@@ -42,7 +42,7 @@ public class ClockWidget extends AppWidgetProvider {
     static final String TICK = "store.shell.WIDGET_TICK";
 
     /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
-     *  color, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
+     *  color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow (0..1), align (left|center|right),
      *  next: [{at, text}], open (e.g. "#alarm")}. */
     static final class Api {
         private final Context ctx;
@@ -203,14 +203,15 @@ public class ClockWidget extends AppWidgetProvider {
         } catch (Exception e) {
             cfg = new JSONObject();
         }
-        // Its own colour (cfg.color), or the theme's: its text colour, or with cfg.invert its background
-        // colour, with the shadow in its text colour (the theme's pair, the other way round).
+        // Its own colour (cfg.color, with cfg.shadowColor for the shadow), or the theme's: its text colour,
+        // or with cfg.invert its background colour, with the shadow in its text colour.
         int fg;
         Integer shadowColor = null;
         String own = cfg.optString("color", "");
         JSONObject theme = cfg.optJSONObject(dark(ctx, cfg) ? "dark" : "light");
         if (!own.isEmpty()) {
             fg = color(cfg, "color", "#ffffff");
+            if (!cfg.optString("shadowColor", "").isEmpty()) shadowColor = color(cfg, "shadowColor", "#000000");
         } else if (cfg.optBoolean("invert")) {
             fg = color(theme, "bg", "#ffffff");
             shadowColor = color(theme, "fg", "#5c5c5c");

@@ -31,7 +31,7 @@ const DEFAULTS = {
     h24: true, seconds: false,
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
-    widget: { color: '#ffffff', follow: false, date: true, next: true, shadow: .5, align: 'center' },   // home-screen clock
+    widget: { pair: null, date: true, next: true, shadow: .5, align: 'center' },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -81,7 +81,8 @@ function pushWidget() {
   const w = s.widget;
   const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
     schedule: { dark: s.sleep.bed, light: s.sleep.wake }, h24: s.h24,
-    date: w.date, invert: true, shadow: w.shadow, align: w.align, open: '#alarm',   // the theme's pair: text in its background colour, shadow in its text colour
+    // the text in the pair's light colour (bg), the shadow in its dark one (fg); the Day theme's unless it has its own
+    date: w.date, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
     // the widget shows the first of these still to come (it redraws itself each minute)
     next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
   const json = JSON.stringify(cfg);
@@ -1301,33 +1302,41 @@ const GRID = (() => {
     rows.push(hues.map(h => hsl(h, sat, l)));
   return rows.flat();
 })();
-function colourEditor(mode) {
-  const st = S.settings;
-  let part = 'bg';
-  previewMode = mode; applyTheme();
+// Two colours, {bg, fg}: pick which (parts gives their names), then tap a colour in the grid, type one,
+// or take a ready pair. onchange() after every change.
+function pairPicker(c, parts, presets, onchange) {
+  let part = parts[0][0];
   const wrap = el('div');
   const draw = () => {
-    const c = st[mode];
     const hex = el('input', { type: 'text', value: c[part], maxlength: 7, spellcheck: 'false', style: 'width:110px;font-variant-numeric:tabular-nums' });
+    const set = v => { c[part] = v.toLowerCase(); onchange(); draw(); };
     hex.onchange = () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) set(v[0] === '#' ? v : '#' + v); else hex.value = c[part]; };
-    const set = v => { c[part] = v.toLowerCase(); save(); applyTheme(); draw(); };
     wrap.replaceChildren(
-      seg([['light', 'Day'], ['dark', 'Night']], mode, k => { mode = k; previewMode = k; applyTheme(); draw(); }),
-      el('div', { class: 'gap' }),
-      seg([['bg', 'Background'], ['fg', 'Text']], part, k => { part = k; draw(); }),
+      seg(parts, part, k => { part = k; draw(); }),
       el('div', { class: 'grid' }, ...GRID.map(g => el('button', {
         class: g === c[part] ? 'on' : '', style: 'background:' + g, 'aria-label': g, onclick: () => set(g),
       }))),
       el('div', { class: 'field' }, el('span', {}, 'Exact colour'), hex),
       el('h3', {}, 'Or a ready pair'),
-      el('div', { class: 'swatches' }, ...PRESETS[mode].map(([bg, fg]) => el('button', {
+      el('div', { class: 'swatches' }, ...presets.map(([bg, fg]) => el('button', {
         class: c.bg + c.fg === bg + fg ? 'on' : '', style: `background:${bg};color:${fg};border-color:${fg}55`,
-        'aria-label': bg + ' ' + fg, onclick: () => { c.bg = bg; c.fg = fg; save(); applyTheme(); draw(); },
+        'aria-label': bg + ' ' + fg, onclick: () => { c.bg = bg; c.fg = fg; onchange(); draw(); },
       }, '9'))),
     );
   };
   draw();
   return wrap;
+}
+// The theme's colours, Day and Night; the page shows the one being edited.
+function colourEditor(mode) {
+  previewMode = mode; applyTheme();
+  const box = el('div');
+  const draw = () => box.replaceChildren(
+    seg([['light', 'Day'], ['dark', 'Night']], mode, k => { mode = k; previewMode = k; applyTheme(); draw(); }),
+    el('div', { class: 'gap' }),
+    pairPicker(S.settings[mode], [['bg', 'Background'], ['fg', 'Text']], PRESETS[mode], () => { save(); applyTheme(); }));
+  draw();
+  return box;
 }
 // The home-screen clock, on its own screen: a live preview over a wallpaper of your choice, which lines it
 // shows, its colour, a drop shadow (so it stays readable over any wallpaper) and where it sits.
@@ -1339,7 +1348,7 @@ function openWidget() {
   const change = () => { save(); draw(); };
   const preview = el('div'), box = el('div');
   function drawPreview() {
-    const th = S.settings[isDark() ? 'dark' : 'light'], fg = th.bg;   // as the widget: the theme's pair, the other way round
+    const th = w.pair || S.settings.light, fg = th.bg;   // as the widget: the text in the light colour, the shadow in the dark one
     const rgb = parseInt(th.fg.slice(1), 16), rgba = a => `rgba(${rgb >> 16},${rgb >> 8 & 255},${rgb & 255},${a})`;
     const sc = rgba(.3 + .45 * w.shadow);
     const sh = size => w.shadow ? `0 ${size * .012}px ${size * (.025 + .035 * w.shadow) * 2}px ${sc}` : 'none';
@@ -1364,7 +1373,12 @@ function openWidget() {
       seg([[0, 'None'], [.5, 'Soft'], [1, 'Strong']], w.shadow, k => { w.shadow = k; change(); }),
       el('h3', {}, 'Position'),
       seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
-      el('p', { class: 'note' }, 'Colours come from your theme (Settings → Colours): the time in its background colour, the shadow in its text colour. At night, the Night colours.'),
+      el('h3', {}, 'Colours'),
+      seg([['theme', 'Like the theme'], ['own', 'Its own']], w.pair ? 'own' : 'theme', k => {
+        w.pair = k === 'own' ? { ...(w.pair || S.settings.light) } : null; change();
+      }),
+      w.pair ? pairPicker(w.pair, [['bg', 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); drawPreview(); })
+        : el('p', { class: 'note' }, 'The Day theme’s colours the other way round: the time in its light colour, the shadow in its dark one. The widget stays the same at night.'),
       el('p', { class: 'note' }, 'Tap the clock on the home screen to open your alarms. To add it, hold the home screen and choose Widgets, then Time.'),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
     );

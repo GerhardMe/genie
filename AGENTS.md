@@ -102,8 +102,9 @@ own scripts run. Areas marked with a capability exist only when the app has it (
   SET_ALARM/SET_TIMER/SHOW_ALARMS request, announced by `intent`, or null).
 - `genie.widget` (`widget`): `set({light: {fg}, dark: {fg}, theme: 'system'|'light'|'dark'|'schedule',
   schedule: {dark: '23:00', light: '07:00'}, h24, date, color, shadow, align, next, open})` on start and
-  whenever those settings change. `color` "#rrggbb" overrides the theme's text colour; `shadow` 0..1 (a drop
-  shadow, dark under light text); `align` 'left'|'center'|'right'; `next` `[{at (epoch ms), text}]`: a line
+  whenever those settings change. `color` "#rrggbb" overrides the theme's text colour (and `shadowColor` the shadow's); `invert` uses
+  the theme's background colour for the text and its text colour for the shadow; `shadow` 0..1 (a drop
+  shadow, dark under light text unless `shadowColor`); `align` 'left'|'center'|'right'; `next` `[{at (epoch ms), text}]`: a line
   under the date showing the first still to come (e.g. the next alarms); `open` a hash like '#alarm' the app
   opens at when the widget is tapped. The widget is drawn natively, keeps time by itself and sizes its text
   to the widget.
