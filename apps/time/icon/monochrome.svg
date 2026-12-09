@@ -1,29 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
-  <circle cx="216" cy="216" r="98" fill="none" stroke="#000" stroke-width="4"/>
-  <mask id="m"><rect width="432" height="432" fill="#fff"/><path d="M268.32,186.09 A17,17 0 1,1 251.40,162.29 A14.62,14.62 0 0,0 268.32,186.09 Z" fill="#000"/><circle cx="228.20" cy="138.96" r="3.2" fill="#000"/><circle cx="294.42" cy="200.19" r="2.6" fill="#000"/><circle cx="241.16" cy="199.66" r="2.2" fill="#000"/><circle cx="236.43" cy="175.90" r="2.4" fill="#000"/></mask>
-  <path d="M216,216 L190.12,119.41 A100,100 0 0 1 312.59,241.88 Z" fill="#000" mask="url(#m)"/>
-  <circle cx="246.54" cy="102.02" r="2" fill="#000"/>
-  <circle cx="275.00" cy="113.81" r="2" fill="#000"/>
-  <circle cx="299.44" cy="132.56" r="2" fill="#000"/>
-  <circle cx="318.19" cy="157.00" r="2" fill="#000"/>
-  <circle cx="329.98" cy="185.46" r="2" fill="#000"/>
-  <circle cx="334.00" cy="216.00" r="3.4" fill="#000"/>
-  <circle cx="329.98" cy="246.54" r="2" fill="#000"/>
-  <circle cx="318.19" cy="275.00" r="2" fill="#000"/>
-  <circle cx="299.44" cy="299.44" r="2" fill="#000"/>
-  <circle cx="275.00" cy="318.19" r="2" fill="#000"/>
-  <circle cx="246.54" cy="329.98" r="2" fill="#000"/>
-  <circle cx="216.00" cy="334.00" r="3.4" fill="#000"/>
-  <circle cx="185.46" cy="329.98" r="2" fill="#000"/>
-  <circle cx="157.00" cy="318.19" r="2" fill="#000"/>
-  <circle cx="132.56" cy="299.44" r="2" fill="#000"/>
-  <circle cx="113.81" cy="275.00" r="2" fill="#000"/>
-  <circle cx="102.02" cy="246.54" r="2" fill="#000"/>
-  <circle cx="98.00" cy="216.00" r="3.4" fill="#000"/>
-  <circle cx="102.02" cy="185.46" r="2" fill="#000"/>
-  <circle cx="113.81" cy="157.00" r="2" fill="#000"/>
-  <circle cx="132.56" cy="132.56" r="2" fill="#000"/>
-  <circle cx="157.00" cy="113.81" r="2" fill="#000"/>
-  <circle cx="185.46" cy="102.02" r="2" fill="#000"/>
-  <path d="M216.00,89.50 L218.21,95.79 L224.50,98.00 L218.21,100.21 L216.00,106.50 L213.79,100.21 L207.50,98.00 L213.79,95.79 Z" fill="#000"/>
+  <circle cx="216" cy="216" r="92" fill="none" stroke="#000000" stroke-width="6"/>
+  <path d="M247.11,229.72 A34,34 0 1,1 213.26,182.11 A29.24,29.24 0 0,0 247.11,229.72 Z" fill="#000000"/>
 </svg>
