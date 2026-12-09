@@ -299,11 +299,14 @@ WIDGET_RECEIVER = """
 def write_widget(meta: dict, res: Path) -> None:
     (res / "layout").mkdir(parents=True, exist_ok=True)
     (res / "xml").mkdir(parents=True, exist_ok=True)
-    font_attr = ""
-    if meta.get("widget_font"):
-        (res / "font").mkdir(parents=True, exist_ok=True)
-        shutil.copy(meta["folder"] / meta["widget_font"], res / "font" / "widget_font.ttf")
-        font_attr = '\n            android:fontFamily="@font/widget_font"'
+    fonts = {}
+    for key, name in (("widget_font", "widget_font"), ("widget_date_font", "widget_date_font")):
+        if meta.get(key):
+            (res / "font").mkdir(parents=True, exist_ok=True)
+            shutil.copy(meta["folder"] / meta[key], res / "font" / f"{name}.ttf")
+            fonts[key] = f'\n                android:fontFamily="@font/{name}"'
+    font_attr = fonts.get("widget_font", "")
+    date_font_attr = fonts.get("widget_date_font", font_attr)
     (res / "layout" / "widget_clock.xml").write_text(textwrap.dedent(f"""\
         <?xml version="1.0" encoding="utf-8"?>
         <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -312,8 +315,7 @@ def write_widget(meta: dict, res: Path) -> None:
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:gravity="center"
-            android:clipToOutline="true"
-            android:background="{meta["background"]}">
+            android:background="@android:color/transparent">
             <TextClock
                 android:id="@+id/w_time"
                 android:layout_width="wrap_content"
@@ -321,6 +323,8 @@ def write_widget(meta: dict, res: Path) -> None:
                 android:maxLines="1"
                 android:includeFontPadding="false"
                 android:textSize="48sp"
+                android:fontFeatureSettings="tnum"
+                android:letterSpacing="-0.01"
                 android:format12Hour="h:mm"
                 android:format24Hour="HH:mm"{font_attr} />
             <TextClock
@@ -332,7 +336,7 @@ def write_widget(meta: dict, res: Path) -> None:
                 android:textStyle="italic"
                 android:textSize="14sp"
                 android:format12Hour="EEEE d MMMM"
-                android:format24Hour="EEEE d MMMM"{font_attr} />
+                android:format24Hour="EEEE d MMMM"{date_font_attr} />
         </LinearLayout>
         """))
     (res / "xml" / "widget_clock_info.xml").write_text(textwrap.dedent("""\

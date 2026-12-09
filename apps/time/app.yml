@@ -18,5 +18,6 @@ icon_monochrome: icon/monochrome.png
 internet: true
 alarms: true
 widget: clock                       # home-screen clock: time and date, resizable
-widget_font: widget/newsreader_light.ttf
+widget_font: widget/newsreader_light.ttf         # the time: Newsreader Light, display size
+widget_date_font: widget/newsreader_date.ttf    # the date: Newsreader Regular, text size (shown in italics)
 background: "#ffffff"

@@ -113,7 +113,6 @@ public class ClockWidget extends AppWidgetProvider {
 
         // ---- colours
         if ("system".equals(theme) && Build.VERSION.SDK_INT >= 31) {
-            v.setColorInt(root, "setBackgroundColor", lightBg, darkBg);
             v.setColorInt(timeId, "setTextColor", lightFg, darkFg);
             v.setColorInt(dateId, "setTextColor", lightFg, darkFg);
         } else {
@@ -123,7 +122,6 @@ public class ClockWidget extends AppWidgetProvider {
             else if ("sleep".equals(theme)) isDark = inSleep(cfg, ctx);
             else isDark = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            v.setInt(root, "setBackgroundColor", isDark ? darkBg : lightBg);
             v.setTextColor(timeId, isDark ? darkFg : lightFg);
             v.setTextColor(dateId, isDark ? darkFg : lightFg);
         }
@@ -145,40 +143,43 @@ public class ClockWidget extends AppWidgetProvider {
         float pad = Math.min(16f, Math.min(w, h) * 0.08f);
         float innerW = w - 2 * pad, innerH = h - 2 * pad;
 
+        // Proportions of Time's clock screen: the date is 1/8 of the time's size, with a gap of
+        // about 1/9 of it above (21px italic under 168px digits, 18px apart).
         Paint p = new Paint();
-        int font = res(ctx, "widget_font", "font");
-        Typeface tf = null;
-        if (font != 0) {
-            try {
-                tf = ctx.getResources().getFont(font);
-            } catch (RuntimeException ignored) {
-            }
-        }
-        p.setTypeface(tf != null ? tf : Typeface.SERIF);
+        p.setTypeface(font(ctx, "widget_font"));
+        p.setFontFeatureSettings("tnum");
+        p.setLetterSpacing(-0.01f);
         p.setTextSize(100);
         float timeW = p.measureText(h24 ? "00:00" : "10:00") / 100f;      // width per text-size unit
         Paint.FontMetrics fm = p.getFontMetrics();
         float lineH = (fm.descent - fm.ascent) / 100f;
-        p.setTextSkewX(-0.25f);
+        Paint pd = new Paint();
+        pd.setTypeface(font(ctx, res(ctx, "widget_date_font", "font") != 0 ? "widget_date_font" : "widget_font"));
+        pd.setTextSize(100);
+        pd.setTextSkewX(-0.25f);
         Calendar longest = Calendar.getInstance();
         longest.set(2026, Calendar.SEPTEMBER, 30);                          // a long weekday and month
-        float dateW = p.measureText(DateFormat.format(datePattern, longest).toString()) / 100f;
+        float dateW = pd.measureText(DateFormat.format(datePattern, longest).toString()) / 100f;
+        Paint.FontMetrics fd = pd.getFontMetrics();
+        float dateLineH = (fd.descent - fd.ascent) / 100f;
 
         float timeSize = Math.min(innerW * 0.96f / timeW, innerH / lineH);
-        float dateSize = 0;
+        float dateSize = 0, gap = 0;
         if (wantDate) {
-            float t = Math.min(innerW * 0.96f / timeW, innerH * 0.72f / lineH);
-            float d = Math.min(t * 0.2f, innerW * 0.96f / dateW);
-            d = Math.min(d, 30f);
-            if (d >= 11f && innerH >= 70f) {
-                timeSize = Math.min(t, (innerH - d * lineH * 1.1f) / lineH);
+            // time + gap + date = t * (lineH + 0.11 + 0.125 * dateLineH)
+            float t = Math.min(innerW * 0.96f / timeW, innerH / (lineH + 0.11f + 0.125f * dateLineH));
+            float d = Math.min(t * 0.125f, innerW * 0.96f / dateW);
+            if (d >= 10f) {
+                timeSize = t;
                 dateSize = d;
+                gap = t * 0.11f;
             }
         }
         v.setTextViewTextSize(timeId, TypedValue.COMPLEX_UNIT_DIP, Math.max(10f, timeSize));
         if (dateSize > 0) {
             v.setViewVisibility(dateId, View.VISIBLE);
             v.setTextViewTextSize(dateId, TypedValue.COMPLEX_UNIT_DIP, dateSize);
+            v.setViewPadding(dateId, 0, dp(ctx, gap), 0, 0);
         } else {
             v.setViewVisibility(dateId, View.GONE);
         }
@@ -193,6 +194,17 @@ public class ClockWidget extends AppWidgetProvider {
         mgr.updateAppWidget(id, v);
 
         if ("sleep".equals(theme)) scheduleSwitch(ctx, cfg);
+    }
+
+    private static Typeface font(Context ctx, String name) {
+        int id = res(ctx, name, "font");
+        if (id != 0) {
+            try {
+                return ctx.getResources().getFont(id);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        return Typeface.SERIF;
     }
 
     private static int dp(Context ctx, float v) {

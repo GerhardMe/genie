@@ -28,6 +28,7 @@ The typical request is "make me an app that…".
    microphone: false        # true: getUserMedia({audio: true}) works (asks the owner once; see apps/scratchpad)
    # widget: clock          # a resizable home-screen clock (time, plus the date when tall enough; see apps/time)
    # widget_font: widget/font.ttf   # optional static TTF for it (no woff2: Android widgets need TTF/OTF)
+   # widget_date_font: widget/date.ttf   # optional separate TTF for the date line
    background: "#121212"    # optional: color shown before the page paints
    ```
 3. Write the app in `apps/<slug>/web/` with `index.html` as the entry point. Rules:
