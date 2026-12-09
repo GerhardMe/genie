@@ -384,7 +384,20 @@ public class MainActivity extends Activity {
             return latestVersionCode() > versionCode();
         }
 
-        /** Opens this app's page in the store (which then offers the update). False if no store. */
+        /** Opens Genie's main list, nothing else. False if no store. */
+        @JavascriptInterface
+        public boolean openStore() {
+            try {
+                startActivity(new Intent(Intent.ACTION_MAIN)
+                        .setClassName(BuildConfig.STORE_ID, "store.genie.MainActivity")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** Opens Genie on this app's page (its details, with an Update button if there is one). */
         @JavascriptInterface
         public boolean openInStore() {
             try {

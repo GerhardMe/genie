@@ -108,7 +108,7 @@
   <input id="search" type="search" placeholder="Find an app…" autocomplete="off" enterkeyhint="go">
   <button class="round" id="gear" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
 </div>
-<button id="update">New version of Fishtank · tap to update</button>
+<button id="update">New version of Fishtank · open Genie</button>
 <div id="sheet">
   <div id="sheetMain">
   <h2>Fishtank</h2>
@@ -2055,7 +2055,7 @@ function checkUpdate() {
   const g = window.genie;
   updateBtn.classList.toggle('show', !!(g && g.updateAvailable && g.updateAvailable()));
 }
-updateBtn.onclick = () => { if (window.genie) window.genie.openInStore(); };
+updateBtn.onclick = () => { const g = window.genie; if (g) (g.openStore ? g.openStore() : g.openInStore()); };   // just opens Genie
 checkUpdate();
 
 // ------------------------------------------------------------------ lifecycle
