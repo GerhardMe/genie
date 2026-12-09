@@ -61,6 +61,26 @@ public class MainActivity extends Activity {
     private boolean underStatus; // genie.underStatusBar(true): page reaches the top edge, status bar drawn over it
     private volatile int insetTop; // height of the status bar area the page is under, in CSS px
     private int cutoutMode;
+    private int barColor;          // colour behind the status bar: the page's own colour at the top edge
+    private int navColor;          // and behind the navigation bar, from the bottom edge
+    private boolean barColorSet;   // the page chose it with genie.barColor(), so stop guessing
+
+    /** Finds the colours at the top and bottom edges of the page (a theme-color meta wins for the top) and hands
+     *  them to the bars, so the status and navigation bars look like part of the app. */
+    private static final String BAR_JS = "(function(){if(!window.genie||!genie._autoBarColor)return;"
+            + "function bg(el){for(;el&&el.nodeType===1;el=el.parentElement){var v=getComputedStyle(el).backgroundColor;"
+            + "if(v&&v!=='transparent'&&!/,\\s*0\\)$/.test(v))return v;}"
+            + "var d=getComputedStyle(document.body||document.documentElement).backgroundColor;return d&&d!=='transparent'&&!/,\\s*0\\)$/.test(d)?d:'';}"
+            + "function at(y){var w=innerWidth,xs=[w/2,8,w-8];for(var i=0;i<xs.length;i++){var e=document.elementFromPoint(xs[i],y);"
+            + "if(e&&e.tagName!=='CANVAS'){var c=bg(e);if(c)return c;}}return bg(document.body);}"
+            + "function pick(){var top='',ms=document.querySelectorAll('meta[name=theme-color]');"
+            + "for(var i=0;i<ms.length;i++){var m=ms[i];if(!m.media||matchMedia(m.media).matches){top=m.content;break;}}"
+            + "if(!top)top=at(1);var bot=at(innerHeight-2)||top;if(top)genie._autoBarColor(String(top),String(bot));}"
+            + "pick();setTimeout(pick,300);setTimeout(pick,1500);"
+            + "if(!window.__genieBar){window.__genieBar=1;var q=matchMedia('(prefers-color-scheme: dark)');"
+            + "if(q.addEventListener)q.addEventListener('change',function(){setTimeout(pick,60);});"
+            + "addEventListener('hashchange',function(){setTimeout(pick,120);});"
+            + "document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(pick,60);});}})();";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,7 +88,8 @@ public class MainActivity extends Activity {
 
         root = new FrameLayout(this);
         cutoutMode = getWindow().getAttributes().layoutInDisplayCutoutMode;
-        root.setBackgroundColor(getColor(R.color.app_background));
+        barColor = navColor = getColor(R.color.app_background);
+        root.setBackgroundColor(barColor);
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.app_background));
         root.addView(web, new FrameLayout.LayoutParams(
@@ -134,6 +155,11 @@ public class MainActivity extends Activity {
                     return serveIcon(path.substring("/__icon/".length()).replace(".png", ""));
                 }
                 return serveAsset(path);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                view.evaluateJavascript(BAR_JS, null);
             }
 
             @Override
@@ -381,6 +407,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public int insetTop() {
             return insetTop;
+        }
+
+        /** The colour behind the status and navigation bars ("#rrggbb" or "rgb(...)"); the icons turn dark or
+         *  light to suit it. Normally picked up from the page's background; call this if the page changes theme. */
+        @JavascriptInterface
+        public void barColor(String css) {
+            Integer c = parseColor(css);
+            if (c == null) return;
+            runOnUiThread(() -> { barColorSet = true; barColor = navColor = c; applyBars(); });
+        }
+
+        @JavascriptInterface
+        public void _autoBarColor(String top, String bottom) {
+            Integer c = parseColor(top), n = parseColor(bottom);
+            if (c == null) return;
+            int nav = n == null ? c : n;
+            runOnUiThread(() -> { if (!barColorSet && (c != barColor || nav != navColor)) { barColor = c; navColor = nav; applyBars(); } });
         }
 
         /** Hide (false) or show (true) just the status bar; the navigation buttons stay. The page then reaches the top edge. */
@@ -716,12 +759,17 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             if (Build.VERSION.SDK_INT < 35) {
                 w.setDecorFitsSystemWindows(!any);
-                if (underStatus) w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+                w.setStatusBarColor(underStatus ? android.graphics.Color.TRANSPARENT : barColor);
+                w.setNavigationBarColor(navColor);
             }
             android.view.WindowInsetsController c = w.getInsetsController();
             if (c != null) {
                 c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                if (underStatus) c.setSystemBarsAppearance(0, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+                int lightStatus = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+                int lightNav = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                // a light background needs dark icons
+                c.setSystemBarsAppearance((isLight(barColor) && !underStatus ? lightStatus : 0) | (isLight(navColor) ? lightNav : 0),
+                        lightStatus | lightNav);
                 if (immersive) {
                     c.hide(android.view.WindowInsets.Type.systemBars());
                 } else {
@@ -737,7 +785,38 @@ public class MainActivity extends Activity {
                       | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     : hideStatus ? android.view.View.SYSTEM_UI_FLAG_FULLSCREEN : 0);
         }
+        root.setBackground(new android.graphics.drawable.GradientDrawable(   // status colour at the top, nav colour at the bottom
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { barColor, barColor, navColor, navColor }));
         root.requestApplyInsets();
+    }
+
+    private static boolean isLight(int c) {
+        int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+        return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+    }
+
+    /** "#rgb", "#rrggbb", "rgb(r, g, b)" or "rgba(r, g, b, a)" to an opaque colour; null if it can't tell. */
+    private static Integer parseColor(String css) {
+        if (css == null) return null;
+        String s = css.trim().toLowerCase(java.util.Locale.ROOT);
+        try {
+            if (s.startsWith("#")) {
+                String h = s.substring(1);
+                if (h.length() == 3 || h.length() == 4)
+                    h = "" + h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+                if (h.length() == 8) h = h.substring(0, 6);
+                if (h.length() != 6) return null;
+                return 0xff000000 | Integer.parseInt(h, 16);
+            }
+            if (s.startsWith("rgb")) {
+                String[] p = s.substring(s.indexOf('(') + 1, s.indexOf(')')).split("[,\\s/]+");
+                int r = Math.round(Float.parseFloat(p[0])), g = Math.round(Float.parseFloat(p[1])), b = Math.round(Float.parseFloat(p[2]));
+                return 0xff000000 | (Math.max(0, Math.min(255, r)) << 16) | (Math.max(0, Math.min(255, g)) << 8) | Math.max(0, Math.min(255, b));
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return null;
     }
 
     @Override
