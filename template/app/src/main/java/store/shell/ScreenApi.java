@@ -27,12 +27,15 @@ final class ScreenApi {
     private int barColor;          // colour behind the status bar: the page's own colour at the top edge
     private int navColor;          // and behind the navigation bar, from the bottom edge
     private boolean barColorSet;   // the page chose it with barColor(), so stop guessing
+    private int shownBar, shownNav; // what the bars show right now, on the way to barColor / navColor
+    private android.animation.ValueAnimator fade;
+    private static final long FADE_MS = 600;   // as a page's own colour transitions (Time: .6s)
 
     ScreenApi(MainActivity activity, FrameLayout root) {
         a = activity;
         this.root = root;
         cutoutMode = a.getWindow().getAttributes().layoutInDisplayCutoutMode;
-        barColor = navColor = a.getColor(R.color.app_background);
+        barColor = navColor = shownBar = shownNav = a.getColor(R.color.app_background);
         root.setBackgroundColor(barColor);
         a.getWindow().setNavigationBarContrastEnforced(false);   // see applyBars
         a.getWindow().setStatusBarContrastEnforced(false);
@@ -115,7 +118,7 @@ final class ScreenApi {
     public void barColor(String css) {
         Integer c = parseColor(css);
         if (c == null) return;
-        a.runOnUiThread(() -> { barColorSet = true; barColor = navColor = c; applyBars(); });
+        a.runOnUiThread(() -> { barColorSet = true; barColor = navColor = c; fadeBars(); });
     }
 
     /** From genie.js: the colours at the page's top and bottom edges. */
@@ -124,11 +127,28 @@ final class ScreenApi {
         Integer c = parseColor(top), n = parseColor(bottom);
         if (c == null) return;
         int nav = n == null ? c : n;
-        a.runOnUiThread(() -> { if (!barColorSet && (c != barColor || nav != navColor)) { barColor = c; navColor = nav; applyBars(); } });
+        a.runOnUiThread(() -> { if (!barColorSet && (c != barColor || nav != navColor)) { barColor = c; navColor = nav; fadeBars(); } });
     }
 
     void refocused() {
         if (immersive || hideStatus || underStatus) applyBars();
+    }
+
+    /** The bars glide to their new colours, in step with the page's own colour change. */
+    private void fadeBars() {
+        if (fade != null) fade.cancel();
+        final int fromBar = shownBar, fromNav = shownNav, toBar = barColor, toNav = navColor;
+        if (fromBar == toBar && fromNav == toNav) { applyBars(); return; }
+        android.animation.ArgbEvaluator mix = new android.animation.ArgbEvaluator();
+        fade = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(FADE_MS);
+        fade.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        fade.addUpdateListener(an -> {
+            float f = (float) an.getAnimatedValue();
+            shownBar = (int) mix.evaluate(f, fromBar, toBar);
+            shownNav = (int) mix.evaluate(f, fromNav, toNav);
+            applyBars();
+        });
+        fade.start();
     }
 
     @SuppressWarnings("deprecation")
@@ -147,8 +167,8 @@ final class ScreenApi {
         if (Build.VERSION.SDK_INT >= 30) {
             if (Build.VERSION.SDK_INT < 35) {
                 w.setDecorFitsSystemWindows(!any);
-                w.setStatusBarColor(underStatus ? android.graphics.Color.TRANSPARENT : barColor);
-                w.setNavigationBarColor(navColor);
+                w.setStatusBarColor(underStatus ? android.graphics.Color.TRANSPARENT : shownBar);
+                w.setNavigationBarColor(shownNav);
             }
             WindowInsetsController c = w.getInsetsController();
             if (c != null) {
@@ -156,7 +176,7 @@ final class ScreenApi {
                 int lightStatus = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
                 int lightNav = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 // a light background needs dark icons
-                c.setSystemBarsAppearance((isLight(barColor) && !underStatus ? lightStatus : 0) | (isLight(navColor) ? lightNav : 0),
+                c.setSystemBarsAppearance((isLight(shownBar) && !underStatus ? lightStatus : 0) | (isLight(shownNav) ? lightNav : 0),
                         lightStatus | lightNav);
                 if (immersive) {
                     c.hide(WindowInsets.Type.systemBars());
@@ -174,7 +194,7 @@ final class ScreenApi {
                     : hideStatus ? View.SYSTEM_UI_FLAG_FULLSCREEN : 0);
         }
         root.setBackground(new android.graphics.drawable.GradientDrawable(   // status colour at the top, nav colour at the bottom
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { barColor, barColor, navColor, navColor }));
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { shownBar, shownBar, shownNav, shownNav }));
         root.requestApplyInsets();
     }
 

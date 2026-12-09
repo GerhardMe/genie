@@ -705,7 +705,14 @@ function sleepDial(bed, wake, onmove, ondone) {
   const svg = mk('svg', { viewBox: '0 0 300 300', class: 'dial', role: 'img', 'aria-label': 'Sleep schedule' });
   const pos = (m, r) => { const t = m / 1440 * 2 * Math.PI; return [C + r * Math.sin(t), C - r * Math.cos(t)]; };
   const span = (a, b) => ((b - a) % 1440 + 1440) % 1440;
-  const crescent = (g, x, y, r, cls) => g.append(mk('circle', { cx: x, cy: y, r, class: cls }), mk('circle', { cx: x + r * .45, cy: y - r * .32, r: r * .86, class: cls + '-cut' }));
+  // A crescent as one shape (a circle with another bitten out of it), so it fades with the theme as one.
+  const crescent = (g, x, y, r, cls) => {
+    const ox = r * .45, oy = -r * .32, r2 = r * .86, d = Math.hypot(ox, oy);
+    const k = (r * r - r2 * r2 + d * d) / (2 * d), h = Math.sqrt(r * r - k * k);
+    const bx = x + k * ox / d, by = y + k * oy / d, px = -oy / d * h, py = ox / d * h;
+    const p1 = `${bx + px},${by + py}`, p2 = `${bx - px},${by - py}`;
+    g.append(mk('path', { class: cls, d: `M${p1} A${r},${r} 0 1,1 ${p2} A${r2},${r2} 0 0,0 ${p1} Z` }));
+  };
   function draw() {
     const b = minutesOf(bed), w = minutesOf(wake), night = span(b, w) || 1440;
     svg.replaceChildren();

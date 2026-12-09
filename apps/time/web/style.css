@@ -257,20 +257,17 @@ input[type=time]::-webkit-calendar-picker-indicator { display: none; }
 .dial .night { fill: var(--fg); }
 .dial .star { fill: var(--bg); opacity: .8; }
 .dial .moon { fill: var(--bg); }
-.dial .moon-cut { fill: var(--fg); }
 .dial .rim { fill: none; stroke: var(--line); stroke-width: 1; }
 .dial .mark { fill: var(--soft); }
 .dial .mark-star { fill: var(--fg); }
 .dial .hand .blade { fill: var(--fg); stroke: var(--bg); stroke-width: .6; stroke-linejoin: round; }
 .dial .hand .hit { fill: transparent; cursor: grab; }
 .dial .hand .tip { fill: var(--fg); }
-.dial .hand .tip-cut { fill: var(--bg); }
 .dial .hand .ray { stroke: var(--fg); stroke-width: 1.4; stroke-linecap: round; }
 /* at night the night is the darkest part: black with grey stars, the day a mid grey */
 :root.dark .dial .day { fill: color-mix(in srgb, var(--fg) 24%, var(--bg)); }
 :root.dark .dial .night { fill: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
 :root.dark .dial .star, :root.dark .dial .moon { fill: var(--fg); }
-:root.dark .dial .moon-cut { fill: color-mix(in srgb, var(--fg) 8%, var(--bg)); }
 /* bedtime by the moon (top left), wake-up by the sun (top right) */
 .bt { position: absolute; top: 0; z-index: 1; text-align: center; min-width: 76px; }
 .bt-bed { left: 0; }
