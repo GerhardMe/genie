@@ -106,6 +106,9 @@ def load_apps() -> list[dict]:
         meta.setdefault("launcher", False)
         meta.setdefault("alarms", False)
         meta.setdefault("microphone", False)
+        meta.setdefault("widget", "")
+        if meta["widget"] not in ("", "clock"):
+            raise SystemExit(f"{yml}: 'widget' can only be 'clock' for now, got {meta['widget']!r}")
         meta.setdefault("icon", meta["name"][:1].upper())
         app_id = meta.get("id", "")
         if not ID_RE.match(app_id):
@@ -282,6 +285,73 @@ ALARM_RECEIVER = """
                 </receiver>"""
 
 
+# A home-screen clock widget (app.yml: widget: clock), see ClockWidget.java. Its colours and
+# format come from the page via genie.widget(json); `widget_font` is an optional TTF in the app folder.
+WIDGET_RECEIVER = """
+                <receiver android:name="store.shell.ClockWidget" android:exported="false">
+                    <intent-filter>
+                        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                    </intent-filter>
+                    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
+                </receiver>"""
+
+
+def write_widget(meta: dict, res: Path) -> None:
+    (res / "layout").mkdir(parents=True, exist_ok=True)
+    (res / "xml").mkdir(parents=True, exist_ok=True)
+    font_attr = ""
+    if meta.get("widget_font"):
+        (res / "font").mkdir(parents=True, exist_ok=True)
+        shutil.copy(meta["folder"] / meta["widget_font"], res / "font" / "widget_font.ttf")
+        font_attr = '\n            android:fontFamily="@font/widget_font"'
+    (res / "layout" / "widget_clock.xml").write_text(textwrap.dedent(f"""\
+        <?xml version="1.0" encoding="utf-8"?>
+        <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+            android:id="@android:id/background"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:clipToOutline="true"
+            android:background="{meta["background"]}">
+            <TextClock
+                android:id="@+id/w_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:textSize="48sp"
+                android:format12Hour="h:mm"
+                android:format24Hour="HH:mm"{font_attr} />
+            <TextClock
+                android:id="@+id/w_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:textStyle="italic"
+                android:textSize="14sp"
+                android:format12Hour="EEEE d MMMM"
+                android:format24Hour="EEEE d MMMM"{font_attr} />
+        </LinearLayout>
+        """))
+    (res / "xml" / "widget_clock_info.xml").write_text(textwrap.dedent("""\
+        <?xml version="1.0" encoding="utf-8"?>
+        <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+            android:minWidth="110dp"
+            android:minHeight="40dp"
+            android:minResizeWidth="40dp"
+            android:minResizeHeight="40dp"
+            android:targetCellWidth="3"
+            android:targetCellHeight="2"
+            android:resizeMode="horizontal|vertical"
+            android:widgetCategory="home_screen"
+            android:updatePeriodMillis="0"
+            android:initialLayout="@layout/widget_clock"
+            android:previewLayout="@layout/widget_clock" />
+        """))
+
+
 def prepare_input(meta: dict, store: dict) -> Image.Image:
     inp = TEMPLATE / "app" / "build-input"
     shutil.rmtree(inp, ignore_errors=True)
@@ -325,7 +395,7 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
                         <action android:name="android.intent.action.MAIN" />
                         <category android:name="android.intent.category.LAUNCHER" />
                     </intent-filter>LAUNCHER_FILTERALARM_FILTER
-                </activity>ALARM_RECEIVER
+                </activity>ALARM_RECEIVERWIDGET_RECEIVER
             </application>
         </manifest>
         """).replace("PERMISSIONS", perm).replace("STORE_ID", store["id"])
@@ -333,7 +403,10 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
         .replace("LAUNCHER_ATTRS", LAUNCHER_ATTRS if meta["launcher"] else ALARM_ATTRS if meta["alarms"] else "")
         .replace("ALARM_FILTER", ALARM_FILTER if meta["alarms"] else "")
         .replace("ALARM_RECEIVER", ALARM_RECEIVER if meta["alarms"] else "")
+        .replace("WIDGET_RECEIVER", WIDGET_RECEIVER if meta["widget"] == "clock" else "")
         .replace("LAUNCHER_FILTER", LAUNCHER_FILTER if meta["launcher"] else ""))
+    if meta["widget"] == "clock":
+        write_widget(meta, res)
     shutil.copytree(meta["folder"] / "web", inp / "assets" / "www")
     return store_icon
 

@@ -51,7 +51,15 @@ function load() {
     }) });
   } catch (e) { return structuredClone(DEFAULTS); }
 }
-function save() { localStorage.setItem('time.v1', JSON.stringify(S)); }
+function save() { localStorage.setItem('time.v1', JSON.stringify(S)); pushWidget(); }
+// The home-screen clock widget draws itself natively: hand it the colours, theme and format.
+let widgetSent = '';
+function pushWidget() {
+  if (!window.genie || !genie.widget) return;
+  const s = S.settings;
+  const json = JSON.stringify({ light: s.light, dark: s.dark, theme: s.theme, bed: s.sleep.bed, wake: s.sleep.wake, h24: s.h24, date: true });
+  if (json !== widgetSent) { widgetSent = json; genie.widget(json); }
+}
 // The first colours were too dim: move anyone still on them to the brighter ones.
 if (S.settings.light.bg + S.settings.light.fg === '#ffffff#8a8a8a') S.settings.light = { bg: '#ffffff', fg: '#5c5c5c' };
 if (['#4d4d4d#000000', '#6e6e6e#000000'].includes(S.settings.dark.bg + S.settings.dark.fg) && !localStorage.getItem('time.dark2')) {
@@ -888,3 +896,4 @@ checkDue();
 setInterval(frame, 200);
 // Stopwatch hundredths: animation frames while it is on screen and running.
 (function fast() { if (view === 'watch' && S.watch.start) renderWatch(false); requestAnimationFrame(fast); })();
+pushWidget();

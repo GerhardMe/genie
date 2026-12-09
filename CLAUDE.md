@@ -26,6 +26,8 @@ The typical request is "make me an app that…".
    launcher: false          # true: can be the Home app and may list/open all apps (see apps/fishtank)
    alarms: false            # true: a clock app; can set alarms that ring with the app closed (see apps/time)
    microphone: false        # true: getUserMedia({audio: true}) works (asks the owner once; see apps/scratchpad)
+   # widget: clock          # a resizable home-screen clock (time, plus the date when tall enough; see apps/time)
+   # widget_font: widget/font.ttf   # optional static TTF for it (no woff2: Android widgets need TTF/OTF)
    background: "#121212"    # optional: color shown before the page paints
    ```
 3. Write the app in `apps/<slug>/web/` with `index.html` as the entry point. Rules:
@@ -57,6 +59,9 @@ The typical request is "make me an app that…".
      `ringing()` (JSON `{id, at}` or `""`), `alarmDone()`, `alarmAccess()` (JSON `{notifications, fullScreen, exact}`),
      `fixAlarmAccess(key)`, `vibrate(ms)` and `clockIntent()` (another app's SET_ALARM/SET_TIMER/SHOW_ALARMS request,
      announced by `genie:intent`). The list survives reboots; hand over enough future moments (Time sends 60 days).
+   - Apps with `widget: clock` call `genie.widget(json)` (`{light:{bg,fg}, dark:{bg,fg}, theme: "light"|"dark"|"system"|"sleep",
+     bed: "23:00", wake: "07:00", h24, date}`) on start and whenever those settings change; the widget is drawn natively
+     (TextClock), keeps time by itself, sizes its text to the widget and opens the app when tapped.
    - Launcher apps (`launcher: true`) also get `genie.listApps()` (JSON `[{pkg, activity, label}]`),
      `genie.iconUrl(pkg)` (for `<img src>`), `genie.launch(pkg, activity)`, `genie.appInfo(pkg)`,
      `genie.homeSettings()`, `genie.expandNotifications()` (pull down the shade; false if not allowed), and window events `genie:resume` (reload the app list), `genie:home`

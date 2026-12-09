@@ -17,4 +17,6 @@ icon_background: icon/background.png
 icon_monochrome: icon/monochrome.png
 internet: true
 alarms: true
+widget: clock                       # home-screen clock: time and date, resizable
+widget_font: widget/newsreader_light.ttf
 background: "#ffffff"

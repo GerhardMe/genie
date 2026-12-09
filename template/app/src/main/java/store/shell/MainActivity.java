@@ -415,6 +415,13 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Home-screen clock widget (app.yml: widget: clock): its colours, theme and format, as JSON
+         *  {light:{bg,fg}, dark:{bg,fg}, theme: light|dark|system|sleep, bed, wake, h24, date}. */
+        @JavascriptInterface
+        public void widget(String json) {
+            ClockWidget.configure(MainActivity.this, json);
+        }
+
         /** Focus the page and raise the soft keyboard (e.g. to start typing straight away on open). */
         @JavascriptInterface
         public void showKeyboard() {
