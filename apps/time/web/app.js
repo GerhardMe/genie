@@ -171,7 +171,7 @@ const alarmId = (a, wake) => 'a:' + a.id + ':' + wake;
 // light is full that many minutes before the sound (which is full at the alarm time); negative,
 // the sound first. With one track, it is full at the alarm time.
 function plan(a) {
-  const both = a.light && a.sound !== 'none', o = both ? a.offset || 0 : 0;
+  const both = a.light && a.sound !== 'none', o = both ? clamp(a.offset || 0, -5, 5) : 0;   // minutes, to the second
   const lEnd = Math.max(0, o), sEnd = Math.max(0, -o);
   return { light: { from: lEnd + (a.lightRamp || 0), to: lEnd }, sound: { from: sEnd + (a.soundRamp || 0), to: sEnd } };
 }
@@ -555,11 +555,12 @@ function editAlarm(orig, base, draft) {
   }
   const graphs = [graph('light', 'Light'), graph('sound', 'Sound')];
   const axis = el('div', { class: 'gr-axis' }), offsetBox = el('div');
-  const offsetText = o => !o ? 'light and sound full together' : o > 0 ? 'light full ' + o + ' min before sound' : 'sound full ' + -o + ' min before light';
-  const offsetSlider = stepper('Offset', a.offset || 0, -30, 30, 1,
-    o => [!o ? '0 min' : (o > 0 ? '+' : '−') + Math.abs(o) + ' min', !o ? 'together' : o > 0 ? 'light first' : 'sound first'], v => {
-    a.offset = v;
-    axisSpan = 60 + Math.abs(v);
+  // the offset: up to 5 minutes either way, in seconds (kept in minutes, like the rest of the plan)
+  const mmss = s => Math.floor(s / 60) + ':' + pad2(s % 60);
+  const offsetSlider = slider('Offset', -300, 300, 1, Math.round(clamp(a.offset || 0, -5, 5) * 60),
+    s => !s ? 'together' : s > 0 ? 'light full ' + mmss(s) + ' before sound' : 'sound full ' + mmss(-s) + ' before light', v => {
+    a.offset = v / 60;
+    axisSpan = 60 + Math.abs(v / 60);
     drawGraphs();
   });
   // Try: the wake-up as it will be, in real time; the button says how long, from the first light or sound to full
@@ -567,11 +568,12 @@ function editAlarm(orig, base, draft) {
   function drawGraphs() {
     graphs.forEach(g => g.update());
     const m = lead(a);
-    tryBtn.textContent = m ? 'Try the whole wake-up · ' + (m < 60 ? m + ' min' : fmtLen(m)) : 'Try the alarm';
+    const sec = Math.round(m * 60 % 60), len = (m < 60 ? Math.floor(m) + ' min' : fmtLen(Math.floor(m))) + (sec ? ' ' + sec + ' s' : '');
+    tryBtn.textContent = m ? 'Try the whole wake-up · ' + len : 'Try the alarm';
     axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
   }
   function drawWake() {   // after a switch: which parts show
-    axisSpan = 60 + Math.abs(a.offset || 0);
+    axisSpan = 60 + Math.abs(clamp(a.offset || 0, -5, 5));
     drawGraphs();
     offsetBox.replaceChildren(a.light && a.sound !== 'none' ? offsetSlider : '');
   }
@@ -587,7 +589,7 @@ function editAlarm(orig, base, draft) {
       }));
     const timeBox = a.peg ? el('div', { class: 'peg' },
       el('div', { class: 'time-in peg-time' }, fmtHM(a.time)),
-      slider('Wake-up ' + fmtHM(S.settings.sleep.wake), -60, 60, 5, a.peg.offset, pegText, v => {
+      slider('Wake-up ' + fmtHM(S.settings.sleep.wake), -60, 60, 1, a.peg.offset, pegText, v => {
         a.peg.offset = v; a.time = pegTime(v); timeBox.querySelector('.peg-time').textContent = fmtHM(a.time); drawGraphs();
       }),
       el('button', { class: 'link', onclick: () => closeSheet(() => show('sleep')) }, 'Change the sleep schedule →')) : time;
@@ -613,8 +615,8 @@ function editAlarm(orig, base, draft) {
     box.append(
       when, timeBox, days, label,
       el('div', { class: 'sec-title' }, 'Wake-up'),
-      wakeBox,
-      el('div', { class: 'steppers' }, offsetBox,
+      wakeBox, offsetBox,
+      el('div', { class: 'steppers' },
         stepper('Snooze', a.snooze, 0, 30, 1, v => [v ? v + ' min' : 'off', v ? 'each time' : 'no snooze'], v => a.snooze = v)),
       soundBox,
       tryBtn,
