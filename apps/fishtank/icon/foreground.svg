@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <g transform="translate(54 56) scale(0.74) translate(-54 -56)">
+  <g transform="translate(54 56) scale(0.92) translate(-54 -56)">
     <path d="M40 30 h28 v3 c11 5 16 15 16 25 c0 15 -13 26 -30 26 s-30 -11 -30 -26 c0 -10 5 -20 16 -25 z" fill="#ffffff" stroke="#0f3d4a" stroke-width="2.8" stroke-linejoin="round"/>
     <path d="M27 55 c8 -3 14 3 27 0 s20 -3 27 0 c0 14 -12 26 -27 26 s-27 -12 -27 -26 z" fill="#38bdf8"/>
     <path d="M44 66 C49 59 59 58 64 64 C65 65 65 67 64 68 C59 73 49 72 44 66 Z" fill="#f97316"/>

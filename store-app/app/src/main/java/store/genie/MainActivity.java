@@ -395,7 +395,17 @@ public class MainActivity extends Activity {
             btn.setOnClickListener(v -> open(app));
         }
         row.addView(btn);
-        return row;
+        if (busy == null) {
+            ProgressLine.forget(app.id);
+            return row;
+        }
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.addView(row);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3),
+                Gravity.BOTTOM);
+        lp.setMargins(dp(14), 0, dp(14), dp(6));
+        wrap.addView(new ProgressLine(this, app.id, busy, color(R.color.line), color(R.color.accent)), lp);
+        return wrap;
     }
 
     private View banner(String message, String action, Runnable onClick) {
