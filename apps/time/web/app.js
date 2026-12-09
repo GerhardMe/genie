@@ -546,7 +546,7 @@ function editAlarm(orig, base, draft) {
       const b = plot.getBoundingClientRect(), f = clamp((e.clientX - b.left) / b.width, 0, 1);
       const v = clamp(Math.round((1 - f) * axisSpan - plan(a)[kind].to), 0, 60);
       if (kind === 'light') a.lightRamp = v; else a.soundRamp = v;
-      update();
+      drawGraphs();   // both, and the Try button's length
     };
     plot.addEventListener('pointerdown', e => { if (!isOn(kind)) return; plot.setPointerCapture(e.pointerId); set(e); plot.onpointermove = set; });
     plot.addEventListener('pointerup', () => plot.onpointermove = null);
@@ -562,8 +562,12 @@ function editAlarm(orig, base, draft) {
     axisSpan = 60 + Math.abs(v);
     drawGraphs();
   });
+  // Try: the wake-up as it will be, in real time; the button says how long, from the first light or sound to full
+  const tryBtn = el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } });
   function drawGraphs() {
     graphs.forEach(g => g.update());
+    const m = lead(a);
+    tryBtn.textContent = m ? 'Try the whole wake-up · ' + (m < 60 ? m + ' min' : fmtLen(m)) : 'Try the alarm';
     axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
   }
   function drawWake() {   // after a switch: which parts show
@@ -613,7 +617,7 @@ function editAlarm(orig, base, draft) {
       el('div', { class: 'steppers' }, offsetBox,
         stepper('Snooze', a.snooze, 0, 30, 1, v => [v ? v + ' min' : 'off', v ? 'each time' : 'no snooze'], v => a.snooze = v)),
       soundBox,
-      el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } }, 'Try the whole wake-up · 20 s'),
+      tryBtn,
       el('div', { class: 'btns' },
         orig ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
         el('button', { class: 'pill', onclick: closeSheet }, 'Cancel'),
@@ -1036,12 +1040,11 @@ function ring(info) {
   R = r;
   if (!r.preview) closeSheet();
   const now = r.began = Date.now(), a = r.a;
-  // ms per minute of the plan; "Try it" squeezes the whole wake-up into the 20 seconds before r.wake
-  const scale = r.preview ? 20e3 / Math.max(1, lead(a)) : MIN, pl = plan(a);
+  const scale = MIN, pl = plan(a);
   const span = (t, on) => {
     if (!on) return { start: r.wake, end: r.wake };
     let start = r.wake - t.from * scale, end = r.wake - t.to * scale;
-    if (end - Math.max(start, now) < 30e3 && r.kind !== 't' && !r.preview) { start = Math.max(start, now); end = Math.max(end, start + 30e3); }
+    if (end - Math.max(start, now) < 30e3 && r.kind !== 't') { start = Math.max(start, now); end = Math.max(end, start + 30e3); }
     return { start, end };
   };
   r.light = span(pl.light, a.light);
@@ -1108,7 +1111,7 @@ function stepRing() {
   }
   if (r.kind === 't' && G && (now - r.began) % 2000 < 250) G.device.vibrate(400);
   if (r.kind !== 't' && now > r.wake && a.sound === 'none' && G && (now - r.wake) % 4000 < 250) G.device.vibrate(300);
-  const limit = r.preview ? r.end + 15e3 : r.end + (r.kind === 't' ? 10 : 45) * MIN;
+  const limit = r.preview ? r.end + MIN : r.end + (r.kind === 't' ? 10 : 45) * MIN;
   if (now > limit) stop(false);
 }
 function stopRing(restore = true) {
@@ -1146,11 +1149,12 @@ function stop(snooze) {
 $('#r-stop').onclick = () => stop(false);
 $('#r-snooze').onclick = () => stop(true);
 
-// "Try": the whole wake-up squeezed into 20 seconds, as it will be: the screen's brightness, the
+// "Try": the whole wake-up in real time, as it will be: the screen's brightness, the
 // sunrise, the sound and the phone's volume all rise on their own schedule; all put back afterwards.
 function preview(a) {
   const now = Date.now();
-  ring({ id: 'p:' + now, preview: { id: 'p:' + now, kind: 'p', preview: true, a: { ...a, label: 'Preview' }, wake: now + 20e3 } });
+  const wake = now + lead(a) * MIN;   // the alarm time is as far off as the wake-up is long
+  ring({ id: 'p:' + now, preview: { id: 'p:' + now, kind: 'p', preview: true, a: { ...a, label: 'Preview' }, wake } });
 }
 function stopPreview() { if (R && R.preview) stopRing(); }
 
