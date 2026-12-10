@@ -1712,7 +1712,8 @@ cv.addEventListener('pointerup', e => {
   if (swipe && e.pointerId === swipe.id) {            // swipe up on the water: all apps
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, quick = performance.now() - swipe.t < 800;
     if (swipe.pull) settleDrawer(dy < -H * 0.28 || (swipe.vy || 0) < -0.35);     // up: all apps, follows the finger
-    else if (dy > 90 && Math.abs(dx) < dy && quick) {                             // down: notifications
+    else if (dy > 90 && Math.abs(dx) < dy && quick && swipe.y < TOP + 90) {      // down from the top edge: notifications
+                                                                                   // (lower down it just stirs the water)
       if (!(G && G.expandNotifications())) document.getElementById('find').click();
     } else if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy)) wave(Math.sign(dx), Math.min(1, Math.abs(dx) / W));
     swipe = null;
