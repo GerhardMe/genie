@@ -30,6 +30,7 @@
   #sheet .credit a { color: inherit; }
   #sheet .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 15px; }
   #sheet .row span { flex: none; }
+  #sheet #sFishN { min-width: 2ch; text-align: right; opacity: .75; font-variant-numeric: tabular-nums; }
   #foes, #sheet.foes #sheetMain { display: none; }
   #sheet #sClose { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; border-radius: 50%;
                    display: flex; align-items: center; justify-content: center; opacity: .75; }
@@ -116,6 +117,7 @@
   <h2>Fishtank</h2>
   <button id="sPick">Choose apps<small id="sPickInfo"></small></button>
   <div class="row"><span>Bubble size</span><input id="sSize" type="range" min="0.6" max="1.8" step="0.05"></div>
+  <div class="row"><span>Fish</span><input id="sFish" type="range" min="0" max="40" step="1"><span id="sFishN"></span></div>
   <button id="sFoes" class="more">Adversaries<small id="sFoesInfo"></small></button>
   <button id="sSkin">Look: Aquarium<small>The full, lively tank</small></button>
   <button id="sLabels">Labels: off</button>
@@ -363,7 +365,8 @@ function newFizz(anywhere) {
 }
 const weeds = Array.from({ length: 9 }, (_, i) => ({ x: 0.04 + i * 0.12 + Math.random() * 0.05, h: 70 + Math.random() * 110,
   p: Math.random() * 6, hue: 130 + Math.random() * 40 }));
-const fish = [
+// The fish (not apps): the slider in settings shows the first `fishCount` of this pool.
+const FISH_POOL = [
   { x: 0.2, y: 0.55, dir: 1, speed: 0.55, size: 15, color: '#fb923c', fin: '#fdba74', p: 0 },
   { x: 0.8, y: 0.3, dir: -1, speed: 0.4, size: 11, color: '#38bdf8', fin: '#bae6fd', p: 2 },
   { x: 0.5, y: 0.75, dir: 1, speed: 0.3, size: 9, color: '#facc15', fin: '#fef08a', p: 4 },
@@ -375,6 +378,19 @@ const fish = [
   ...[[0, 0], [-0.035, -0.02], [-0.035, 0.02], [-0.07, 0], [-0.07, -0.04]].map(([dx, dy], i) =>
     ({ x: 0.3 + dx, y: 0.24 + dy, dir: 1, speed: 0.7, size: 6, color: '#7dd3fc', fin: '#e0f2fe', p: i * 0.7, school: true })),
 ];
+{ // more fish for a fuller tank: a second school, then singles in the same colours
+  const looks = [['#fb923c', '#fdba74'], ['#38bdf8', '#bae6fd'], ['#facc15', '#fef08a'], ['#a78bfa', '#ddd6fe'],
+                 ['#2dd4bf', '#99f6e4'], ['#f472b6', '#fbcfe8'], ['#f8fafc', '#fb923c', '#f97316'], ['#4ade80', '#bbf7d0']];
+  FISH_POOL.push(...[[0, 0], [0.035, -0.02], [0.035, 0.02], [0.07, 0], [0.07, 0.04], [0.105, -0.02]].map(([dx, dy], i) =>
+    ({ x: 0.7 + dx, y: 0.66 + dy, dir: -1, speed: 0.6, size: 5, color: '#fde68a', fin: '#fef3c7', p: i * 0.6, school: true })));
+  while (FISH_POOL.length < 40) {
+    const [color, fin, stripe] = looks[Math.floor(Math.random() * looks.length)];
+    FISH_POOL.push({ x: Math.random(), y: 0.2 + Math.random() * 0.55, dir: Math.random() < .5 ? 1 : -1, speed: 0.25 + Math.random() * 0.4,
+                     size: 8 + Math.random() * 9, color, fin, stripe, p: Math.random() * 6 });
+  }
+}
+let fishCount = store.get('fish', 12);
+let fish = FISH_POOL.slice(0, fishCount);
 let staticBg = null;
 const ripples = [];
 const sparks = [];
@@ -1867,6 +1883,12 @@ document.getElementById('sReset').onclick = () => { usage = {}; store.set('usage
 const sizeInput = document.getElementById('sSize');
 sizeInput.value = sizeScale;
 sizeInput.oninput = () => { sizeScale = +sizeInput.value; store.set('size', sizeScale); sizeBubbles(); };
+const fishInput = document.getElementById('sFish'), fishN = document.getElementById('sFishN');
+fishInput.value = fishCount; fishN.textContent = fishCount;
+fishInput.oninput = () => {
+  fishCount = +fishInput.value; store.set('fish', fishCount); fishN.textContent = fishCount;
+  fish = FISH_POOL.slice(0, fishCount); wake();
+};
 const sharkBtn = document.getElementById('sShark');
 const setSharkLbl = () => sharkBtn.firstChild.textContent = 'Shark: ' + sharkMode;
 setSharkLbl();
