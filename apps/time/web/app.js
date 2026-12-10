@@ -176,7 +176,9 @@ function plan(a) {
   const fade = v => clamp(v || 0, 0, FADE_MAX);
   return { light: { from: lEnd + fade(a.lightRamp), to: lEnd }, sound: { from: sEnd + fade(a.soundRamp), to: sEnd } };
 }
+const HOLD = 3;   // minutes an alarm stays at full light and sound before it stops by itself
 const FADE_MAX = 5;   // minutes: the longest fade of the light or the sound (set to the second)
+const fadeLen = (a, kind) => { const t = plan(a)[kind]; return t.from - t.to; };
 /** A length in minutes as m:ss. */
 const mmss = m => { const s = Math.round(m * 60); return Math.floor(s / 60) + ':' + pad2(s % 60); };
 /** How many minutes before the alarm time a wake-up begins: whichever track starts first. */
@@ -513,7 +515,8 @@ const melodyName = a => a.sound === 'file' && a.fileName ? a.fileName.replace(/\
 // some minutes before the wake-up time and full at it; the melody has a page of its own. For the
 // time is either set, or follows the sleep schedule's wake-up (peg) with an offset.
 // `draft` carries unsaved changes between the editor and the melody page.
-function editAlarm(orig, base, draft) {
+// page 'timing': the wake-up's details on a page of their own (the fade graphs and the offset).
+function editAlarm(orig, base, draft, page) {
   const a = draft || (orig ? structuredClone(orig) : newAlarm(base));
   if (a.sound !== 'none') a.melody = a.sound;
   // the clock time some minutes before the alarm: read from a.time each time, so the graphs follow a new alarm time
@@ -575,17 +578,22 @@ function editAlarm(orig, base, draft) {
     axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
   }
   function drawWake() {   // after a switch: which parts show
-    const detail = !!S.settings.wakeDetail;
+    const detail = page === 'timing';
     wakeBox.className = 'wake' + (detail ? '' : ' simple');
     axisSpan = FADE_MAX + Math.abs(a.offset || 0);
     drawGraphs();
     offsetBox.replaceChildren(detail && a.light && a.sound !== 'none' ? offsetSlider : '');
     const fades = [a.light && 'light ' + mmss(plan(a).light.from - plan(a).light.to), a.sound !== 'none' && 'sound ' + mmss(plan(a).sound.from - plan(a).sound.to)].filter(Boolean);
-    detailBtn.replaceChildren(el('span', {}, 'Timing'), el('span', { class: 'row-val' }, detail ? 'hide ‹' : (fades.length ? 'fades: ' + fades.join(', ') : 'fades') + ' ›'));
+    detailBtn.replaceChildren(el('span', {}, 'Timing'), el('span', { class: 'row-val' }, (fades.length ? fades.join(', ') : 'fades and offset') + ' ›'));
   }
   wakeBox.append(...graphs.map(g => g.row), axis);
-  // Simple by default: just light and sound on or off. The fades, the graphs and the offset are under "Timing".
-  const detailBtn = el('button', { class: 'row-btn timing', onclick: () => { S.settings.wakeDetail = !S.settings.wakeDetail; save(); drawWake(); } });
+  // Simple by default: light and sound on or off and one smooth start for both. The fade graphs and the
+  // offset have a page of their own, Timing.
+  const detailBtn = el('button', { class: 'row-btn timing', onclick: () => { stopListening(); editAlarm(orig, base, a, 'timing'); } });
+  const fadeOf = () => Math.max(a.light ? fadeLen(a, 'light') : 0, a.sound !== 'none' ? fadeLen(a, 'sound') : 0);
+  const smooth = stepper('Smooth start', Math.round(fadeOf() * 60), 0, FADE_MAX * 60, 30,
+    v => [v ? mmss(v / 60) : 'off', v ? 'fade in' : 'straight on'],
+    v => { a.lightRamp = a.soundRamp = v / 60; drawWake(); });
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
     time.oninput = time.onchange = () => { if (time.value) { a.time = time.value; drawGraphs(); } };
@@ -620,11 +628,22 @@ function editAlarm(orig, base, draft) {
     drawSound();
     drawWake();
 
+    if (page === 'timing') {
+      const back = () => editAlarm(orig, base, a);
+      box.append(
+        el('button', { class: 'back', onclick: back }, '‹ Timing'),
+        el('p', { class: 'hint' }, 'Drag a graph to set how long the light or the sound fades in, up to 5 minutes. With both on, the offset sets which is full first.'),
+        wakeBox,
+        el('div', { class: 'steppers' }, offsetBox),
+        tryBtn,
+        el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: back }, 'Done')));
+      return;
+    }
     box.append(
       when, timeBox, days, label,
       el('div', { class: 'sec-title' }, 'Wake-up'),
       wakeBox, detailBtn,
-      el('div', { class: 'steppers' }, offsetBox,
+      el('div', { class: 'steppers' }, smooth,
         stepper('Snooze', a.snooze, 0, 30, 1, v => [v ? v + ' min' : 'off', v ? 'each time' : 'no snooze'], v => a.snooze = v)),
       soundBox,
       tryBtn,
@@ -1131,7 +1150,7 @@ function stepRing() {
   }
   if (r.kind === 't' && G && (now - r.began) % 2000 < 250) G.device.vibrate(400);
   if (r.kind !== 't' && now > r.wake && a.sound === 'none' && G && (now - r.wake) % 4000 < 250) G.device.vibrate(300);
-  const limit = r.preview ? r.end + MIN : r.end + (r.kind === 't' ? 10 : 45) * MIN;
+  const limit = r.end + (r.kind === 't' ? 10 : HOLD) * MIN;   // an alarm (and a Try) stays at full for 3 minutes, then stops
   if (now > limit) stop(false);
 }
 function stopRing(restore = true) {
@@ -1177,11 +1196,11 @@ function preview(a) {
   ring({ id: 'p:' + now, preview: { id: 'p:' + now, kind: 'p', preview: true, a: { ...a, label: 'Preview' }, wake } });
 }
 function stopPreview() { if (R && R.preview) stopRing(); }
-// Try's time slider: from the start of the wake-up to a minute after it is fully on; drag to jump anywhere in it.
+// Try's time slider: from the start of the wake-up to its end, 3 minutes after it is fully on; drag to jump anywhere in it.
 const scrub = $('#r-scrub'), scrubIn = scrub.querySelector('input'), scrubAt = scrub.querySelector('.at');
 let scrubbing = false;
 function drawScrub(now) {
-  const r = R, total = Math.max(1, Math.round((r.end + MIN - r.began) / 1000)), t = clamp(Math.round((now - r.began) / 1000), 0, total);
+  const r = R, total = Math.max(1, Math.round((r.end + HOLD * MIN - r.began) / 1000)), t = clamp(Math.round((now - r.began) / 1000), 0, total);
   scrubIn.max = total;
   if (!scrubbing) scrubIn.value = t;
   scrubAt.textContent = mmss(t / 60) + ' / ' + mmss(total / 60);
