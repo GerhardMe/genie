@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.text.format.DateFormat;
@@ -20,8 +21,9 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * The analog home-screen clock (capability: widget), a sibling of ClockWidget: a round face marked by
- * dots or numerals, two fine hands with round ends, the date small inside the face if asked for.
+ * The analog home-screen clock (capability: widget), a sibling of ClockWidget, in the style of Time's
+ * sleep dial: small dots (a star at twelve) or numerals, a hairline rim if asked for, two fine hands
+ * ending in pointed blades, the date small inside the face if asked for.
  * Drawn into a picture like the digital clock, and redrawn by ClockWidget's minute tick, which
  * updates both kinds (ClockWidget.updateAll).
  *
@@ -46,6 +48,24 @@ public class AnalogWidget extends AppWidgetProvider {
     @Override
     public void onDisabled(Context ctx) {
         ClockWidget.stopTickIfNone(ctx);
+    }
+
+    /** A hand: a fine line from the middle to len, then a slim pointed blade on past it (turn 0..1 from twelve). */
+    private static void hand(Canvas c, Paint fill, float cx, float cy, float R, double turn, float len, float width) {
+        float ux = (float) Math.sin(turn * 2 * Math.PI), uy = (float) -Math.cos(turn * 2 * Math.PI);
+        Paint line = new Paint(fill);
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        line.setStrokeWidth(width);
+        c.drawLine(cx, cy, cx + ux * len, cy + uy * len, line);
+        float w = R * 0.028f;
+        Path blade = new Path();
+        blade.moveTo(cx + ux * (len - R * 0.01f), cy + uy * (len - R * 0.01f));
+        blade.lineTo(cx + ux * (len + R * 0.04f) - uy * w, cy + uy * (len + R * 0.04f) + ux * w);
+        blade.lineTo(cx + ux * (len + R * 0.13f), cy + uy * (len + R * 0.13f));
+        blade.lineTo(cx + ux * (len + R * 0.04f) + uy * w, cy + uy * (len + R * 0.04f) - ux * w);
+        blade.close();
+        c.drawPath(blade, fill);
     }
 
     static void render(Context ctx, AppWidgetManager mgr, int id) {
@@ -98,16 +118,18 @@ public class AnalogWidget extends AppWidgetProvider {
         fill.setColor(fg);
         if (shadow > 0) fill.setShadowLayer(blur, 0, dy, sc);
 
+        // As the sleep dial: a hairline rim, the hours as small dots outside it (a little larger at the
+        // quarters, a four-pointed star at twelve), two fine hands from the middle, each ending in a pointed blade.
+        final float RIM = 0.72f, MARK = 0.88f;
         if (a.optBoolean("ring")) {
             Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
             ring.setStyle(Paint.Style.STROKE);
-            ring.setStrokeWidth(Math.max(1f, R * 0.014f));
+            ring.setStrokeWidth(Math.max(1f, R * 0.012f));
             ring.setColor((fg & 0x00ffffff) | (170 << 24));
             if (shadow > 0) ring.setShadowLayer(blur, 0, dy, sc);
-            c.drawCircle(cx, cy, R * 0.97f, ring);
+            c.drawCircle(cx, cy, R * RIM, ring);
         }
 
-        // marks: a dot at each hour (bigger at the quarters, biggest at twelve), or 12 3 6 9 with dots between
         boolean numerals = "numerals".equals(marks);
         Paint num = null;
         if (numerals) {
@@ -115,26 +137,33 @@ public class AnalogWidget extends AppWidgetProvider {
             num.setTypeface(ClockWidget.font(ctx, "widget_font"));
             num.setColor(fg);
             num.setTextAlign(Paint.Align.CENTER);
-            num.setTextSize(R * 0.3f);
+            num.setTextSize(R * 0.22f);
             if (shadow > 0) num.setShadowLayer(blur, 0, dy, sc);
         }
         if (!"none".equals(marks)) {
             Rect b = new Rect();
             for (int h = 0; h < 12; h++) {
                 double ang = Math.PI * 2 * h / 12;
-                float sx = (float) Math.sin(ang), sy = (float) -Math.cos(ang);
+                float x = cx + (float) Math.sin(ang) * R * MARK, y = cy - (float) Math.cos(ang) * R * MARK;
                 if (numerals && h % 3 == 0) {
                     String t = String.valueOf(h == 0 ? 12 : h);
                     num.getTextBounds(t, 0, t.length(), b);
-                    c.drawText(t, cx + sx * R * 0.76f, cy + sy * R * 0.76f + b.height() / 2f, num);
+                    c.drawText(t, x, y - b.exactCenterY(), num);
+                } else if (h == 0) {
+                    float r = R * 0.07f, q = r * 0.26f;
+                    Path star = new Path();
+                    star.moveTo(x, y - r);
+                    star.lineTo(x + q, y - q); star.lineTo(x + r, y); star.lineTo(x + q, y + q); star.lineTo(x, y + r);
+                    star.lineTo(x - q, y + q); star.lineTo(x - r, y); star.lineTo(x - q, y - q);
+                    star.close();
+                    c.drawPath(star, fill);
                 } else {
-                    float dr = h == 0 ? 0.055f : h % 3 == 0 ? 0.04f : 0.027f;
-                    c.drawCircle(cx + sx * R * 0.84f, cy + sy * R * 0.84f, R * dr, fill);
+                    c.drawCircle(x, y, R * (h % 3 != 0 ? 0.016f : 0.03f), fill);
                 }
             }
         }
 
-        // the date, small and italic, between the centre and six
+        // the date, small and italic, above six
         Calendar now = Calendar.getInstance();
         String date = null;
         if (a.optBoolean("date")) {
@@ -144,23 +173,17 @@ public class AnalogWidget extends AppWidgetProvider {
             if (!italic) dp.setTextSkewX(-0.25f);
             dp.setColor((fg & 0x00ffffff) | (210 << 24));
             dp.setTextAlign(Paint.Align.CENTER);
-            dp.setTextSize(R * 0.16f);
+            dp.setTextSize(R * 0.13f);
             if (shadow > 0) dp.setShadowLayer(Math.max(2f, R * (0.03f + 0.08f * shadow)), 0, dy, sc);
             date = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEd"), now).toString();
-            c.drawText(date, cx, cy + R * (numerals ? 0.42f : 0.46f), dp);
+            c.drawText(date, cx, cy + R * 0.4f, dp);
         }
 
         // the hands: the hour hand moves on with the minutes, the minute hand once a minute
-        int hh = now.get(Calendar.HOUR), mm = now.get(Calendar.MINUTE);
-        Paint hand = new Paint(fill);
-        hand.setStyle(Paint.Style.STROKE);
-        hand.setStrokeCap(Paint.Cap.ROUND);
-        hand.setStrokeWidth(R * 0.055f);
-        double ha = Math.PI * 2 * (hh + mm / 60.0) / 12, ma = Math.PI * 2 * mm / 60;
-        c.drawLine(cx, cy, cx + (float) Math.sin(ha) * R * 0.5f, cy - (float) Math.cos(ha) * R * 0.5f, hand);
-        hand.setStrokeWidth(R * 0.035f);
-        c.drawLine(cx, cy, cx + (float) Math.sin(ma) * R * 0.78f, cy - (float) Math.cos(ma) * R * 0.78f, hand);
-        c.drawCircle(cx, cy, R * 0.065f, fill);
+        int mm = now.get(Calendar.MINUTE);
+        hand(c, fill, cx, cy, R, (now.get(Calendar.HOUR) + mm / 60.0) / 12, R * 0.42f, Math.max(1.2f, R * 0.02f));
+        hand(c, fill, cx, cy, R, mm / 60.0, R * RIM, Math.max(1f, R * 0.014f));
+        c.drawCircle(cx, cy, Math.max(1.5f, R * 0.025f), fill);
 
         RemoteViews v = new RemoteViews(ctx.getPackageName(), layout);
         v.setImageViewBitmap(img, bmp);

@@ -1535,8 +1535,8 @@ function paintWidget(cv, w, dpW, dpH, k) {
   }
   c.globalAlpha = 1;
 }
-// The analog clock as AnalogWidget.java draws it (keep them in step): a round face marked by dots or
-// 12 3 6 9, two fine round-ended hands, the date small above six.
+// The analog clock as AnalogWidget.java draws it (keep them in step): in the sleep dial's style, a round
+// face marked by small dots or 12 3 6 9, two fine hands with pointed tips, the date small above six.
 function paintAnalog(cv, a, dpW, dpH, k) {
   const dpr = devicePixelRatio || 1, W = dpW * k, H = dpH * k;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -1553,36 +1553,49 @@ function paintAnalog(cv, a, dpW, dpH, k) {
   };
   shadow();
   c.fillStyle = c.strokeStyle = fg;
+  // As the sleep dial: a hairline rim, the hours as small dots outside it (a little larger at the quarters,
+  // a four-pointed star at twelve), and two fine hands from the middle, each ending in a pointed blade.
+  const RIM = .72, MARK = .88;
   if (a.ring) {
-    c.globalAlpha = 170 / 255; c.lineWidth = Math.max(1, R * .014);
-    c.beginPath(); c.arc(cx, cy, R * .97, 0, 2 * Math.PI); c.stroke(); c.globalAlpha = 1;
+    c.globalAlpha = 170 / 255; c.lineWidth = Math.max(1, R * .012);
+    c.beginPath(); c.arc(cx, cy, R * RIM, 0, 2 * Math.PI); c.stroke(); c.globalAlpha = 1;
   }
   const dot = (x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); };
+  const star = (x, y, r) => {
+    const q = r * .26; c.beginPath();
+    [[0, -r], [q, -q], [r, 0], [q, q], [0, r], [-q, q], [-r, 0], [-q, -q]].forEach(([dx, dy], i) => c[i ? 'lineTo' : 'moveTo'](x + dx, y + dy));
+    c.closePath(); c.fill();
+  };
   const numerals = a.marks === 'numerals';
   if (a.marks !== 'none') for (let h = 0; h < 12; h++) {
-    const sx = Math.sin(Math.PI * 2 * h / 12), sy = -Math.cos(Math.PI * 2 * h / 12);
+    const sx = Math.sin(Math.PI * 2 * h / 12), sy = -Math.cos(Math.PI * 2 * h / 12), x = cx + sx * R * MARK, y = cy + sy * R * MARK;
     if (numerals && h % 3 === 0) {
       const t = String(h || 12);
-      c.font = `300 ${R * .3}px Newsreader`; c.textAlign = 'center';
-      const m = c.measureText(t), bh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-      c.fillText(t, cx + sx * R * .76, cy + sy * R * .76 + bh / 2 - m.actualBoundingBoxDescent);
-    } else dot(cx + sx * R * .84, cy + sy * R * .84, R * (h === 0 ? .055 : h % 3 === 0 ? .04 : .027));
+      c.font = `300 ${R * .22}px Newsreader`; c.textAlign = 'center';
+      const m = c.measureText(t);
+      c.fillText(t, x, y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    } else if (h === 0) star(x, y, R * .07);
+    else dot(x, y, R * (h % 3 ? .016 : .03));
   }
   const now = new Date();
   if (a.date) {
     shadow(Math.max(2, R * (.03 + .08 * a.shadow)));
-    c.globalAlpha = 210 / 255; c.font = `italic 400 ${R * .16}px Newsreader`; c.textAlign = 'center';
-    c.fillText(now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }), cx, cy + R * (numerals ? .42 : .46));
+    c.globalAlpha = 210 / 255; c.font = `italic 400 ${R * .13}px Newsreader`; c.textAlign = 'center';
+    c.fillText(now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }), cx, cy + R * .4);
     c.globalAlpha = 1; shadow();
   }
+  // a hand: a fine line to len, then a slim pointed blade on past it
   const hand = (turn, len, width) => {
+    const ux = Math.sin(turn * 2 * Math.PI), uy = -Math.cos(turn * 2 * Math.PI), at = (r, side) => [cx + ux * r - uy * side, cy + uy * r + ux * side];
     c.lineWidth = width; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.sin(turn * 2 * Math.PI) * len, cy - Math.cos(turn * 2 * Math.PI) * len); c.stroke();
+    c.beginPath(); c.moveTo(cx, cy); c.lineTo(...at(len, 0)); c.stroke();
+    c.beginPath(); c.moveTo(...at(len - R * .01, 0)); c.lineTo(...at(len + R * .04, R * .028)); c.lineTo(...at(len + R * .13, 0)); c.lineTo(...at(len + R * .04, -R * .028));
+    c.closePath(); c.fill();
   };
   const m = now.getMinutes();
-  hand((now.getHours() % 12 + m / 60) / 12, R * .5, R * .055);
-  hand(m / 60, R * .78, R * .035);
-  dot(cx, cy, R * .065);
+  hand((now.getHours() % 12 + m / 60) / 12, R * .42, Math.max(1.2, R * .02));
+  hand(m / 60, R * RIM, Math.max(1, R * .014));
+  dot(cx, cy, Math.max(1.5, R * .025));
 }
 
 // The widgets: a page listing both clocks, each with a small live preview, opening its own page.
