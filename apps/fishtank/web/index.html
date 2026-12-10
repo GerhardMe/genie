@@ -41,7 +41,7 @@
                               border: 2px solid currentColor; border-left: 0; border-bottom: 0; transform: rotate(45deg); opacity: .6; }
   input[type=range] { flex: 1; accent-color: #67e8f9; }
   .panel { position: fixed; inset: 0; background: rgba(2,24,40,.96); color: #e0f7ff; display: none; flex-direction: column;
-           padding-top: env(safe-area-inset-top); }
+           padding-top: max(env(safe-area-inset-top), var(--sat)); }
   .panel.open { display: flex; }
   .panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,.12); }
   .panel header h2 { margin: 0; font-size: 18px; }
@@ -69,7 +69,8 @@
   .panel input { margin: 10px 18px 4px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
                  color: #fff; font-size: 15px; padding: 0 16px; outline: none; }
   .panel input::placeholder { color: rgba(224,247,255,.55); }
-  #drawer.panel { display: flex; visibility: hidden; transform: translate3d(0,100%,0); will-change: transform;
+  #drawer.panel { top: calc(var(--sat) + 28px); padding-top: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.35);
+    display: flex; visibility: hidden; transform: translate3d(0,100%,0); will-change: transform;
     transition: transform .38s cubic-bezier(.22,.9,.24,1), visibility 0s linear .38s; }
   #drawer.panel.open { visibility: visible; transform: none; transition: transform .38s cubic-bezier(.22,.9,.24,1), visibility 0s; }
   #drawer.panel.dragging { visibility: visible; transition: none; }
@@ -232,12 +233,22 @@ function setGroup(key, group) {
   syncResidents(); updatePickInfo();
 }
 
+// Coming back home (the Home button, Back from an app) asks for the list again, but icons are only redrawn when
+// the list changed or once an hour (an updated app may have a new icon): redrawing them all made Home lag.
+let appsSig = '', iconsAt = 0, loadedAt = 0;
 function loadApps() {
+  const now = Date.now();
+  if (now - loadedAt < 1500) return;         // resume and visibilitychange both ask on the way back
+  loadedAt = now;
   let list;
   try { list = G ? G.apps() : mockApps(); } catch { list = []; }
   list.sort((a, b) => a.label.localeCompare(b.label));
+  const sig = list.map(a => keyOf(a) + '|' + a.label).join('\n');
+  if (sig === appsSig && now - iconsAt < 3600e3) return;   // nothing new
+  const fresh = now - iconsAt >= 3600e3;
+  appsSig = sig;
   allApps = list;
-  icons.clear();
+  if (fresh) { icons.clear(); iconsAt = now; }
   const installed = new Set(list.map(keyOf));
   if (!tank) {               // first start: the 12 most used apps (alphabetical when there's no history yet)
     tank = [...list].sort((a, b) => (usage[b.pkg] || 0) - (usage[a.pkg] || 0)).slice(0, 12).map(keyOf);
@@ -250,7 +261,10 @@ function loadApps() {
   for (const k of guarded) if (!tank.includes(k)) tank.push(k);
   store.set('tank', tank); store.set('guarded', guarded);
   bubbles = bubbles.filter(b => installed.has(b.key));
-  for (const b of bubbles) { const a = list.find(x => keyOf(x) === b.key); b.label = a.label; b.img = iconFor(a, i => { b.img = i; b.sprite = null; }); b.sprite = null; }
+  for (const b of bubbles) {
+    const a = list.find(x => keyOf(x) === b.key); b.label = a.label;
+    if (fresh) { b.img = iconFor(a, i => { b.img = i; b.sprite = null; }); b.sprite = null; }
+  }
   syncResidents();
 }
 
@@ -1682,7 +1696,7 @@ cv.addEventListener('pointermove', e => {
     if (swipe.pull) {
       const now = performance.now();
       swipe.vy = (e.clientY - swipe.ly) / Math.max(8, now - swipe.lt); swipe.ly = e.clientY; swipe.lt = now;
-      drawerAt(Math.max(0, H + dy));
+      drawerAt(Math.max(0, H - drawer.offsetTop + dy));
       return;
     }
     stir(e); return;
