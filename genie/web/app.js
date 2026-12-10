@@ -32,10 +32,17 @@ const newNotes = a => (a.notes || []).filter(n => n.versionCode > a.installed &&
 const fmtTime = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const fmtSize = b => b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' kB';
 
-function status() {
-  if (S.loading) return 'Checking for apps…';
-  if (S.error) return S.checked ? S.error.replace(/\.$/, '') + ' · showing what Genie saw last.' : S.error;
-  return S.checked ? 'Up to date · checked ' + fmtTime(S.checked) : '';
+/** The heading: what matters now in large type, and when Genie last checked under it. */
+function heading() {
+  const n = S.apps.filter(hasUpdate).length + (S.self && S.self.installed < S.self.versionCode ? 1 : 0);
+  const big = S.loading && !S.checked ? 'Checking…'
+    : n ? n + (n === 1 ? ' update' : ' updates')
+    : S.error && !S.checked ? 'Can’t reach the store'
+    : 'All up to date';
+  const small = S.loading ? 'checking now'
+    : S.error ? (S.checked ? 'offline · as of ' + fmtTime(S.checked) : '')
+    : S.checked ? 'checked ' + fmtTime(S.checked) : '';
+  return [big, small];
 }
 
 // ------------------------------------------------------------------ actions
@@ -75,24 +82,28 @@ function details(id, refreshOnly) {
     : !installed(a) ? ['Install', () => install(a), true, false, true]   // stays open to show the progress
     : hasUpdate(a) ? ['Update', () => install(a), true, false, true]
     : ['Open', () => G && G.store.open(a.id), true];
-  const actions = [installed(a) ? ['Uninstall', () => G && G.store.uninstall(a.id)] : null, 'spacer', ['Close'], main].filter(Boolean);
+  const actions = [['Close'], main, installed(a) ? ['Uninstall', () => G && G.store.uninstall(a.id), false, false, false, 'quiet'] : null].filter(Boolean);
   const news = installed(a) ? newNotes(a) : [];
-  const body = [el('p', {}, (a.description || a.summary || '').trim()),
-    news.length ? el('div', { class: 'news' }, el('div', { class: 'label' }, 'What’s new'), news.map(n => el('p', {}, n.text))) : null,
-    el('p', { class: 'facts' }, facts.join('\n')),
-    a.error ? el('p', { class: 'error', style: 'color: var(--danger)' }, a.error) : null];
-  sheet(a.name, body, actions, refreshOnly);
+  const body = [
+    news.length ? el('div', { class: 'news' }, el('div', { class: 'sec-title' }, 'What’s new'), news.map(n => el('p', {}, n.text))) : null,
+    el('p', {}, (a.description || a.summary || '').trim()),
+    el('p', { class: 'facts' }, facts.join(' · ')),
+    a.error ? el('p', { class: 'error' }, a.error) : null];
+  sheet(a.name, body, actions, refreshOnly, a.icon + '?v=' + a.installed);
 }
 
 // ------------------------------------------------------------------ the sheet (dialogs)
 // Opening it adds a history entry, so Android's Back closes it instead of leaving Genie.
-// actions: 'spacer' or [label, onclick, primary, disabled, keepOpen].
+// actions: 'spacer' or [label, onclick, primary, disabled, keepOpen, extra class].
 
-function sheet(title, body, actions, refreshOnly) {
+function sheet(title, body, actions, refreshOnly, icon) {
   $('#s-title').textContent = title;
+  const img = $('#s-icon');
+  img.hidden = !icon;
+  if (icon && img.getAttribute('src') !== icon) img.src = icon;
   $('#s-body').replaceChildren(...body.filter(Boolean));
   $('#s-actions').replaceChildren(...actions.map(x => x === 'spacer' ? el('span', { class: 'spacer' }) :
-    el('button', { class: 'btn' + (x[2] ? ' primary' : ''), disabled: !!x[3],
+    el('button', { class: 'btn' + (x[2] ? ' primary' : '') + (x[5] ? ' ' + x[5] : ''), disabled: !!x[3],
       onclick: () => { if (x[1]) x[1](); if (!x[4]) closeSheet(); } }, x[0])));
   if (refreshOnly) return;
   if ($('#sheet').hidden) history.pushState({ sheet: 1 }, '');
@@ -146,35 +157,43 @@ function row(a) {
 function render() {
   $('#name').textContent = S.name || 'Genie';
   document.title = S.name || 'Genie';
-  $('#status').textContent = status();
+  const [big, small] = heading();
+  $('#headline').textContent = big;
+  $('#status').textContent = small;
   $('#refresh').classList.toggle('spin', !!S.loading);
-  if (S.id && !$('#logo').src) $('#logo').src = '/__store/icon/' + S.id + '_0.png';
   const list = $('#list');
   if (!S.checked && !S.apps.length) {
     const n = G && G.store.network();
-    list.replaceChildren(el('p', { class: 'note' }, S.loading ? 'Loading…'
+    list.replaceChildren(el('p', { class: 'note' }, S.loading ? ''
       : n ? `${n.title}. ${n.message} Genie checks again as soon as you’re back online.`
       : S.error || 'Couldn’t reach the store. Check your connection and tap ↻.'));
     return;
   }
   const out = [];
+  const updates = S.apps.filter(hasUpdate);
+  if (updates.length > 1) out.push(el('div', { class: 'head-act' }, el('button', { class: 'pill', onclick: updateAll }, 'Update all')));
   if (S.self && S.self.installed < S.self.versionCode)
-    out.push(el('div', { class: 'banner' }, el('span', {}, `A new version of ${S.name || 'Genie'} is available.`,
+    out.push(el('div', { class: 'banner' }, el('span', {}, `A new ${S.name || 'Genie'}`,
         newNotes(S.self).map(n => el('small', { class: 'note-line' }, n.text))),
       el('button', { class: 'btn primary', disabled: !!S.self.busy, onclick: () => install(S.self) }, S.self.busy || 'Update')));
-  if (S.self && S.self.error) out.push(el('p', { class: 'note', style: 'color: var(--danger); margin: -8px 0 18px' }, S.self.error));
-  const updates = S.apps.filter(hasUpdate);
-  if (updates.length > 1)
-    out.push(el('div', { class: 'banner' }, el('span', {}, updates.length + ' updates available.'),
-      el('button', { class: 'btn primary', onclick: updateAll }, 'Update all')));
-  out.push(el('div', { class: 'label section' }, 'Apps · ' + S.apps.length));
-  out.push(S.apps.length ? el('div', { class: 'apps' }, S.apps.map(row)) : el('p', { class: 'note' }, 'No apps yet. Ask for one.'));
+  if (S.self && S.self.error) out.push(el('p', { class: 'self-error' }, S.self.error));
+  // yours first (updates on top), then the rest of the store
+  const mine = S.apps.filter(installed).sort((x, y) => hasUpdate(y) - hasUpdate(x));
+  const more = S.apps.filter(a => !installed(a));
+  if (mine.length) out.push(el('div', { class: 'sec-title' }, 'On this phone'), el('div', { class: 'apps' }, mine.map(row)));
+  if (more.length) out.push(el('div', { class: 'sec-title' }, mine.length ? 'More apps' : 'Apps'), el('div', { class: 'apps' }, more.map(row)));
+  if (!S.apps.length) out.push(el('p', { class: 'note' }, 'No apps yet. Ask for one.'));
   for (const id of rows.keys()) if (!S.apps.some(a => a.id === id)) rows.delete(id);
   list.replaceChildren(...out);
 }
 
 // ------------------------------------------------------------------ start
 
+// Dark unless the owner chose light (the moon in the corner); remembered on this phone.
+$('#theme').onclick = () => {
+  const light = document.documentElement.classList.toggle('light');
+  try { localStorage.setItem('genie.theme', light ? 'light' : 'dark'); } catch (e) {}
+};
 $('#refresh').onclick = () => { if (G) { if (G.store.network()) offline(); G.store.refresh(); } };
 function showPending() {
   const id = G && G.store.pending();

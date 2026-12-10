@@ -1,80 +1,111 @@
-/* Genie's look follows I-author / gerhard.page: Literata, hairline borders, 2px corners.
-   The accent colours come from store.yml (brand.css, written by scripts/build.py). */
-@font-face { font-family: 'Literata'; src: url('fonts/literata.woff2') format('woff2'); font-weight: 200 900; }
+/* Genie in Time's design language: Newsreader, two colours (--bg, --fg) and the tones mixed from them,
+   hairlines, a quiet centred heading, outline buttons with a filled one for the main action.
+   Dark by default; the moon in the corner switches to light. */
+@font-face { font-family: "Newsreader"; src: url(fonts/newsreader.woff2) format("woff2"); font-weight: 200 800; font-style: normal; }
+@font-face { font-family: "Newsreader"; src: url(fonts/newsreader-italic.woff2) format("woff2"); font-weight: 200 800; font-style: italic; }
 
 :root {
-  color-scheme: light dark;
-  --bg: #f6f7f8; --card: #fbfbfc; --fg: #1f2328; --muted: #6e7681; --line: #d9dce1; --danger: #d1242f;
-  --accent: #1f6feb; --accent-ink: #ffffff;
+  --bg: #000000;
+  --fg: #a8a8a8;
+  --soft: color-mix(in srgb, var(--fg) 80%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 32%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --danger: #c8735a;
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #101216; --card: #16191e; --fg: #e2e5e9; --muted: #8a9099; --line: #262b33; --danger: #e5534b;
-          --accent: #4493f8; --accent-ink: #101216; }
+:root.light {
+  --bg: #ffffff;
+  --fg: #5c5c5c;
+  --soft: color-mix(in srgb, var(--fg) 78%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 28%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 10%, var(--bg));
+  --danger: #a8492f;
+  color-scheme: light;
 }
 
-* { box-sizing: border-box; margin: 0; }
-html { background: var(--bg); }
-body { font: 15px/1.45 'Literata', Georgia, serif; color: var(--fg); background: var(--bg);
-       -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-main { padding: 24px 20px 32px; max-width: 640px; margin: 0 auto; }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html, body { background: var(--bg); color: var(--fg); transition: background .6s, color .6s; }
+body { font: 400 16px/1.4 "Newsreader", Georgia, serif; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 20px 40px; }
 
-header { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
-#logo { width: 44px; height: 44px; border-radius: 10px; flex: none; }
-#logo:not([src]) { visibility: hidden; }
-.titles { flex: 1; min-width: 0; }
-h1 { font-size: 24px; font-weight: 600; line-height: 1.2; }
-.label { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
-#refresh { width: 48px; height: 48px; font: 24px system-ui, sans-serif; color: var(--accent); border-radius: 2px; }
-#refresh:active { background: rgba(136, 136, 136, .13); }
-#refresh.spin { animation: spin 1s linear infinite; }
+/* the corners: light/dark on the left, check now on the right */
+.corner { position: absolute; top: max(8px, env(safe-area-inset-top)); width: 48px; height: 48px; display: grid; place-items: center; z-index: 2; }
+.corner.left { left: 8px; }
+.corner.right { right: 8px; }
+:root:not(.light) .i-moon, :root.light .i-sun { display: none; }   /* the one you'd switch to */
+.corner svg { width: 22px; height: 22px; fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#refresh.spin svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-#list { padding-top: 18px; }
-.note { color: var(--muted); }
-.section { margin-bottom: 8px; }
+/* the heading, as Time's "Next alarm": a small spaced label, the state in large light type, when in italics */
+.head { padding: 44px 4px 30px; text-align: center; }
+.h-label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin-bottom: 8px; }
+.h-in { font-size: 34px; font-weight: 300; line-height: 1.15; }
+.h-when { font-size: 17px; font-style: italic; color: var(--soft); margin-top: 6px; min-height: 1.3em; }
+.head .pill { margin-top: 20px; }
 
-.banner { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; margin-bottom: 18px;
-          border: 1px solid var(--accent); border-radius: 2px;
-          background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.banner span { flex: 1; }
-.banner .note-line { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
-.news { border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; margin-bottom: 12px; }
-.news .label { margin-bottom: 4px; }
-.news p { margin-bottom: 4px; }
+.note { color: var(--soft); font-style: italic; text-align: center; margin-top: 20vh; }
+.sec-title { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin: 26px 4px 6px; }
 
-.apps { background: var(--card); border: 1px solid var(--line); border-radius: 2px; }
-.app { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px; width: 100%; text-align: left; }
-.app + .app { border-top: 1px solid var(--line); }
-.app:active { background: rgba(136, 136, 136, .1); }
-.app img { width: 48px; height: 48px; border-radius: 2px; background: var(--line); flex: none; }
+/* a release worth reading: Genie's own update, at the top */
+.banner { display: flex; align-items: center; gap: 14px; padding: 14px 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.banner > span { flex: 1; font-size: 17px; }
+.banner .note-line { display: block; color: var(--soft); font-size: 14px; font-style: italic; margin-top: 2px; }
+.self-error { color: var(--danger); font-size: 14px; font-style: italic; margin: 8px 4px 0; }
+
+/* the apps: one row each, between hairlines, like Time's alarms */
+.apps { border-top: 1px solid var(--line); }
+.app { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 4px; width: 100%; text-align: left; border-bottom: 1px solid var(--line); }
+.app:active { background: var(--fill); }
+.app img { width: 46px; height: 46px; border-radius: 50%; background: var(--fill); flex: none; box-shadow: 0 0 0 1px var(--line); }
+:root:not(.light) .app img { filter: brightness(.88); }
 .app .text { flex: 1; min-width: 0; }
-.app .name { font-size: 16px; font-weight: 600; }
-.app .summary { font-size: 14px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.app .error { font-size: 13px; color: var(--danger); margin-top: 2px; }
+.app .name { font-size: 21px; font-weight: 400; line-height: 1.2; }
+.app .summary { font-size: 14px; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app .error { font-size: 13px; font-style: italic; color: var(--danger); margin-top: 2px; }
 
-.btn { flex: none; min-width: 76px; min-height: 36px; padding: 0 14px; border-radius: 2px; font-size: 14px; font-weight: 500;
-       border: 1px solid var(--line); text-align: center; white-space: nowrap; }
-.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.btn:disabled { color: var(--muted); cursor: default; }
-.btn:not(:disabled):active { filter: brightness(.92); }
+/* buttons: an outline, the main action filled in the text colour (as Time's Start) */
+.btn { flex: none; min-width: 84px; min-height: 40px; padding: 0 14px; border-radius: 3px; border: 1px solid var(--line);
+       font-size: 15px; text-align: center; white-space: nowrap; color: var(--soft); }
+.btn.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.btn:disabled { cursor: default; font-style: italic; }
+/* in the list, actions are outlines (Update and Install in the text colour, Open fainter); busy is just words */
+.app .btn.primary { background: none; color: var(--fg); border-color: var(--fg); }
+.app .btn:disabled { border-color: transparent; padding: 0 4px; min-width: 0; color: var(--soft); }
+.btn:not(:disabled):active { opacity: .75; }
+.pill { min-width: 150px; min-height: 48px; padding: 0 22px; border-radius: 3px; border: 1px solid var(--fg); font-size: 17px; }
+.pill.primary { background: var(--fg); color: var(--bg); }
 
-/* A thin progress line under a busy row: glides to the download percentage; while Android verifies
-   and installs, a short segment keeps sliding along it, so a long install never looks frozen. */
-.progress { position: absolute; left: 14px; right: 14px; bottom: 6px; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
-.progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent); border-radius: 2px;
-              transition: width .6s ease-out; }
+/* a busy row: a hairline under it that fills with the download, then a short segment that keeps sliding
+   while Android checks and installs, so a long install never looks frozen */
+.progress { position: absolute; left: 64px; right: 4px; bottom: -1px; height: 1.5px; background: var(--line); overflow: hidden; }
+.progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--fg); transition: width .6s ease-out; }
 .progress.working i { width: 22%; animation: slide 1.3s ease-in-out infinite; transition: none; }
 @keyframes slide { from { left: -22%; } to { left: 100%; } }
 
+/* the sheet (details, questions): slides up from the bottom, as in Time */
 #sheet { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
 #sheet[hidden] { display: none; }
-.backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .35); }
-.panel { position: relative; width: 100%; max-width: 640px; max-height: 85vh; overflow: auto; background: var(--bg);
-         border-top: 1px solid var(--line); border-radius: 2px 2px 0 0; padding: 22px 20px 20px; }
-.panel h2 { font-size: 20px; font-weight: 600; margin-bottom: 10px; }
-#s-body p { margin-bottom: 10px; white-space: pre-line; }
-#s-body .facts { color: var(--muted); font-size: 14px; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
-.actions .btn { min-height: 44px; }
-.actions .spacer { flex: 1; }
+.backdrop { position: absolute; inset: 0; background: color-mix(in srgb, var(--fg) 22%, transparent); animation: fade .2s ease-out; }
+.panel { position: relative; width: 100%; max-width: 640px; max-height: 88vh; overflow: auto; background: var(--bg);
+         border-radius: 20px 20px 0 0; padding: 22px 20px max(20px, env(safe-area-inset-bottom)); animation: up .22s ease-out; }
+:root:not(.light) .panel { border-top: 1px solid var(--line); }
+@keyframes up { from { transform: translateY(40px); opacity: .4; } }
+@keyframes fade { from { opacity: 0; } }
+.grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: -10px auto 16px; }
+#s-icon { display: block; width: 64px; height: 64px; border-radius: 50%; margin: 6px auto 12px; box-shadow: 0 0 0 1px var(--line); }
+#s-icon[hidden] { display: none; }
+.panel h2 { font-size: 28px; font-weight: 300; line-height: 1.2; margin-bottom: 12px; }
+#s-icon:not([hidden]) + h2 { text-align: center; }
+#s-body p { margin-bottom: 12px; white-space: pre-line; font-size: 17px; line-height: 1.45; }
+#s-body .facts { color: var(--soft); font-size: 15px; font-style: italic; text-align: center; }
+#s-body .error { color: var(--danger); font-style: italic; }
+.news { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 12px 0 2px; margin: 4px 0 14px; }
+.news .sec-title { margin: 0 0 6px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.actions .btn { flex: 1; min-height: 52px; font-size: 17px; border-color: var(--fg); color: var(--fg); }
+.actions .btn.primary { color: var(--bg); }
+.actions .btn.quiet { flex: 0 0 100%; order: 9; min-height: 44px; border: 0; color: var(--soft); font-size: 15px; font-style: italic; }
+.actions .spacer { display: none; }
+.head-act { text-align: center; margin: -10px 0 22px; }
