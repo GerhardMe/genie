@@ -90,23 +90,18 @@ function openPlace(id, refresh) {
   if (refresh) { if ($('#sheet').classList.contains('on')) $('#sheet').innerHTML = `<div class="grab"></div><button class="x" data-close aria-label="Close">×</button>${html}`; }
   else openSheet(html);
 }
-// ---------- map (Leaflet + OpenStreetMap) ----------
-const ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-const BASES = {
-  map: { label: 'Map', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png', max: 17,
-    attr: ATTR + ', © <a href="https://carto.com/attributions">CARTO</a>', download: true },
-  osm: { label: 'OSM', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, attr: ATTR },
-};
-let base = localStorage.getItem('bp.base2') || 'map';
-if (!BASES[base]) base = 'map';
-let showPlaces = true, showTransit = localStorage.getItem('bp.transit') !== '0';
-let map = null, tiles = null, pinLayer = null, transitLayer = null, tileErrors = 0, tileOk = 0;
+// ---------- map: MapLibre + OpenFreeMap (no key), kept on the phone ----------
+// The style, the vector tiles of Budapest (zoom 0-14, sharp at any zoom), fonts and icons are
+// downloaded once in the background and served from IndexedDB ever after: the map works offline.
+const OFM = 'https://tiles.openfreemap.org/styles/liberty';
+const AREA = { wide: [47.35, 18.85, 47.65, 19.35], city: [47.43, 18.97, 47.57, 19.15] };
+const READY = 'ofm:ready:3';
 
-// --- a tiny IndexedDB key/value store for map tiles and transit lines ---
+// --- a tiny IndexedDB key/value store ---
 let dbp = null;
 function db() {
   return dbp || (dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('budapest-map', 1);
+    const r = indexedDB.open('budapest-map2', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
@@ -117,151 +112,210 @@ const idb = (mode, fn) => db().then(d => new Promise((res, rej) => {
 }));
 const idbGet = k => idb('readonly', s => s.get(k)).catch(() => undefined);
 const idbPut = (k, v) => idb('readwrite', s => s.put(v, k)).catch(() => {});
-const idbCount = prefix => idb('readonly', s => s.count(IDBKeyRange.bound(prefix, prefix + '￿'))).catch(() => 0);
 
-// Tiles: from the phone first, then the network (and kept for next time).
-const CachedLayer = L.TileLayer.extend({
-  createTile(c, done) {
-    const img = document.createElement('img'); img.alt = ''; img.setAttribute('role', 'presentation');
-    const key = `${this.options.key}/${c.z}/${c.x}/${c.y}`;
-    const show = blob => { const u = URL.createObjectURL(blob); img.onload = () => { URL.revokeObjectURL(u); done(null, img); }; img.onerror = e => done(e, img); img.src = u; };
-    const direct = url => { img.onload = () => done(null, img); img.onerror = e => done(e, img); img.src = url; };
-    idbGet(key).then(blob => {
-      if (blob) return show(blob);
-      const url = this.getTileUrl(c);
-      fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-        .then(b => { idbPut(key, b); show(b); })
-        .catch(() => direct(url));
-    });
-    return img;
-  },
-});
-
-function pinIcon(p) {
-  const s = isSaved(p.id);
-  const label = p.title.length > 30 ? p.title.slice(0, 28) + '…' : p.title;
-  return L.divIcon({ className: 'pin', iconSize: [28, 36], iconAnchor: [14, 34],
-    html: `<svg viewBox="-14 -36 28 38" width="28" height="38"><path d="M0 0 C-3 -7 -12 -12 -12 -21 A12 12 0 1 1 12 -21 C12 -12 3 -7 0 0Z" fill="${kcolor(p.kind)}" stroke="#fff" stroke-width="2"/>${s
-      ? '<path d="M0 -15.5s-6-3.6-6-8a3.3 3.3 0 0 1 6-2 3.3 3.3 0 0 1 6 2c0 4.4-6 8-6 8z" fill="#fff"/>'
-      : '<circle cy="-21" r="4.5" fill="#fff"/>'}</svg><span class="plbl">${esc(label)}</span>` });
-}
-function setBase() {
-  if (!map) return;
-  if (tiles) map.removeLayer(tiles);
-  const b = BASES[base];
-  tiles = new CachedLayer(b.url, { key: base, maxZoom: 20, maxNativeZoom: b.max, attribution: b.attr, subdomains: 'abcd' });
-  tiles.on('tileerror', () => { tileErrors++; netNote(); });
-  tiles.on('tileload', () => { tileOk++; netNote(); });
-  tiles.addTo(map);
-}
-function netNote() {
-  const blocked = window.genie && genie.app && genie.app.networkAllowed && !genie.app.networkAllowed();
-  const off = !tileOk && tileErrors > 3;
-  $('#netnote').hidden = !(blocked || off);
-}
-function drawPins() {
-  if (!map) return;
-  pinLayer.clearLayers();
-  for (const p of PLACES) {
-    if (!showPlaces && !isSaved(p.id)) continue;
-    L.marker(p.at, { icon: pinIcon(p), title: p.title, riseOnHover: true, zIndexOffset: 1000 }).on('click', () => openPlace(p.id)).addTo(pinLayer);
+// --- the style and where its pieces really live ---
+let meta = null; // { tiles, glyphs, sprite, style }
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
+async function loadMeta(refresh) {
+  if (meta && !refresh) return meta;
+  let m = !refresh && await idbGet('meta');
+  if (!m) {
+    const style = await getJSON(OFM);
+    const src = style.sources.openmaptiles;
+    const tj = src.url ? await getJSON(src.url) : src;
+    const sprite = Array.isArray(style.sprite) ? style.sprite[0].url : style.sprite;
+    m = { tiles: tj.tiles[0], glyphs: style.glyphs, sprite, style, attribution: tj.attribution || src.attribution || '' };
+    await idbPut('meta', m);
   }
+  return (meta = m);
+}
+// Fetch through the phone: kept copy first, else the network (and keep it).
+async function cached(key, url) {
+  const have = await idbGet(key);
+  if (have) return have;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + ' ' + r.status);
+  const buf = await r.arrayBuffer();
+  idbPut(key, buf);
+  return buf;
+}
+function realUrl(path) { // tile/z/x/y, glyphs/<fontstack>/<range>, sprite<@2x>.<json|png>
+  const [kind, ...rest] = path.split('/');
+  if (kind === 'tile') { const [z, x, y] = rest; return meta.tiles.replace('{z}', z).replace('{x}', x).replace('{y}', y); }
+  if (kind === 'glyphs') return meta.glyphs.replace('{fontstack}', rest[0]).replace('{range}', rest[1]);
+  return meta.sprite + path.slice('sprite'.length);
+}
+maplibregl.addProtocol('bp', async params => {
+  await loadMeta();
+  const path = params.url.slice('bp://'.length);
+  const buf = await cached('r/' + path, realUrl(path));
+  if (params.type === 'json') return { data: JSON.parse(new TextDecoder().decode(buf)) };
+  return { data: buf.slice(0) };
+});
+function localStyle(m) {
+  const s = JSON.parse(JSON.stringify(m.style));
+  s.sources = { openmaptiles: { type: 'vector', tiles: ['bp://tile/{z}/{x}/{y}'], minzoom: 0, maxzoom: 14, attribution: m.attribution } };
+  s.layers = s.layers.filter(l => !l.source || l.source === 'openmaptiles').filter(l => l.type !== 'fill-extrusion');
+  s.glyphs = 'bp://glyphs/{fontstack}/{range}';
+  s.sprite = 'bp://sprite';
+  return s;
 }
 
-// --- metro and tram lines, from OpenStreetMap (Overpass), fetched once and kept ---
-const BBOX = '47.43,18.97,47.57,19.15';
-const METRO = { M1: '#ffd800', M2: '#e41f18', M3: '#005ca5', M4: '#4ca22f', H5: '#821066', H6: '#884200', H7: '#ee7203', H8: '#ed7b9a', H9: '#ed7b9a' };
+// --- download everything once, quietly ---
+function tileList() {
+  const t = (lat, lon, z) => { const n = 2 ** z; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n)]; };
+  const out = [];
+  for (let z = 0; z <= 14; z++) {
+    const b = z < 14 ? AREA.wide : AREA.city;
+    const [x0, y0] = t(b[2], b[1], z), [x1, y1] = t(b[0], b[3], z);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(`tile/${z}/${x}/${y}`);
+  }
+  return out;
+}
+let downloading = false;
+async function download() {
+  if (downloading || localStorage.getItem(READY) === '1') return;
+  if (window.genie && genie.app && genie.app.networkAllowed && !genie.app.networkAllowed()) return mapStatus();
+  downloading = true;
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const m = await loadMeta();
+    const fonts = new Set(['Noto Sans Bold']);
+    for (const l of m.style.layers) { const f = l.layout && l.layout['text-font']; if (Array.isArray(f) && f.every(x => typeof x === 'string')) fonts.add(f.join(',')); }
+    const items = [...tileList(),
+      ...[...fonts].flatMap(f => ['0-255', '256-511', '8192-8447'].map(r => `glyphs/${f}/${r}`)),
+      'sprite.json', 'sprite.png', 'sprite@2x.json', 'sprite@2x.png'];
+    let i = 0, done = 0, fail = 0;
+    const worker = async () => {
+      while (i < items.length) {
+        const p = items[i++];
+        try { await cached('r/' + p, realUrl(p)); } catch (e) { fail++; }
+        done++; if (done % 8 === 0) mapStatus(`Saving the map for offline use… ${Math.round(done / items.length * 100)}%`);
+      }
+    };
+    await Promise.all([1, 2, 3, 4].map(worker));
+    await transitData();
+    if (!fail) localStorage.setItem(READY, '1');
+    mapStatus(fail ? '' : 'The map is saved on the phone and works offline.', 3000);
+  } catch (e) {
+    mapStatus();
+  } finally { downloading = false; }
+}
+let statusT = 0;
+function mapStatus(msg, ms) {
+  const el = $('#mapstatus'); if (!el) return;
+  if (!msg && localStorage.getItem(READY) !== '1' && !navigator.onLine) msg = 'The map downloads itself the first time you\'re online, then works offline.';
+  el.textContent = msg || ''; el.hidden = !msg;
+  clearTimeout(statusT); if (msg && ms) statusT = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+// --- metro and tram lines from OpenStreetMap (Overpass, no key), fetched once and kept ---
+const BBOX = AREA.city.join(',');
+const METRO = { M1: '#ffd800', M2: '#e41f18', M3: '#005ca5', M4: '#4ca22f' };
 async function transitData() {
-  const cached = await idbGet('transit');
-  if (cached && Date.now() - cached.t < 30 * 864e5) return cached.d;
-  const q = `[out:json][timeout:90];(relation["type"="route"]["route"~"^(subway|tram)$"](${BBOX}););out geom(${BBOX});
+  const kept = await idbGet('transit');
+  if (kept) return kept;
+  const q = `[out:json][timeout:90];relation["type"="route"]["route"~"^(subway|tram)$"](${BBOX});out geom(${BBOX});
     node["railway"="station"]["station"="subway"](${BBOX});out;`;
   try {
     const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
-    // keep only what we draw: one copy of each way per line, and the metro stations
-    const lines = {}, seen = new Set(), stations = [];
+    const lines = [], stations = [], seen = new Set(), info = {};
     for (const e of j.elements) {
-      if (e.type === 'node') { if (e.tags && e.tags.name) stations.push({ n: e.tags.name, at: [e.lat, e.lon] }); continue; }
-      const t = e.tags || {}; const ref = t.ref || '?'; const kind = t.route;
-      const id = kind + ':' + ref;
-      const L0 = lines[id] || (lines[id] = { ref, kind, colour: t.colour || '', name: t.name || '', from: t.from || '', to: t.to || '', ways: [] });
+      if (e.type === 'node') { if (e.tags && e.tags.name) stations.push({ type: 'Feature', properties: { name: e.tags.name }, geometry: { type: 'Point', coordinates: [e.lon, e.lat] } }); continue; }
+      const t = e.tags || {}; const metro = t.route === 'subway'; const ref = t.ref || '?';
+      const id = (metro ? 'M:' : 'T:') + ref;
+      info[id] = info[id] || { ref, metro, from: t.from || '', to: t.to || '', name: t.name || '' };
+      const color = metro ? (METRO[ref] || t.colour || '#333') : '#f2b600';
       for (const m of e.members || []) {
-        if (m.type !== 'way' || !m.geometry || (m.role && m.role !== '' && m.role !== 'forward' && m.role !== 'backward')) continue;
-        const k = id + ':' + m.ref; if (seen.has(k)) continue; seen.add(k);
-        L0.ways.push(m.geometry.filter(Boolean).map(g => [Math.round(g.lat * 1e5) / 1e5, Math.round(g.lon * 1e5) / 1e5]));
+        if (m.type !== 'way' || !m.geometry || (m.role && !['forward', 'backward'].includes(m.role))) continue;
+        const k = id + m.ref; if (seen.has(k)) continue; seen.add(k);
+        const coords = m.geometry.filter(Boolean).map(g => [Math.round(g.lon * 1e5) / 1e5, Math.round(g.lat * 1e5) / 1e5]);
+        if (coords.length > 1) lines.push({ type: 'Feature', properties: { id, color, metro: metro ? 1 : 0 }, geometry: { type: 'LineString', coordinates: coords } });
       }
     }
-    const d = { lines: Object.values(lines).filter(l => l.ways.length), stations };
-    idbPut('transit', { t: Date.now(), d });
+    const d = { lines: { type: 'FeatureCollection', features: lines }, stations: { type: 'FeatureCollection', features: stations }, info };
+    idbPut('transit', d);
     return d;
-  } catch (e) { return cached ? cached.d : null; }
+  } catch (e) { return null; }
 }
-let transitDrawn = false;
 async function drawTransit() {
-  if (!map || transitDrawn) return;
-  transitDrawn = true;
   const d = await transitData();
-  if (!d) { transitDrawn = false; return; }
-  const canvas = L.canvas({ padding: 0.5, tolerance: 8 });
-  const trams = d.lines.filter(l => l.kind === 'tram'), metros = d.lines.filter(l => l.kind === 'subway');
-  for (const l of [...trams, ...metros]) {
-    const metro = l.kind === 'subway';
-    const color = metro ? (METRO[l.ref] || l.colour || '#333') : '#f2b600';
-    const pl = L.polyline(l.ways, { renderer: canvas, color, weight: metro ? 5 : 3, opacity: metro ? 0.95 : 0.75, lineCap: 'round', lineJoin: 'round' });
-    pl.on('click', () => openLine(l));
-    if (!metro) { L.polyline(l.ways, { renderer: canvas, color: '#fff', weight: 5.5, opacity: 0.6, interactive: false }).addTo(transitLayer); }
-    pl.addTo(transitLayer);
-  }
-  for (const s of d.stations) {
-    L.circleMarker(s.at, { renderer: canvas, radius: 5, color: '#1c2230', weight: 2, fillColor: '#fff', fillOpacity: 1 })
-      .bindTooltip(s.n, { direction: 'right', offset: [6, 0], className: 'sttip', permanent: false })
-      .on('click', () => openStation(s.n, d)).addTo(transitLayer);
-  }
+  if (!d || !map || map.getSource('lines')) return;
+  const before = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
+  map.addSource('lines', { type: 'geojson', data: d.lines });
+  map.addSource('stations', { type: 'geojson', data: d.stations });
+  map.addLayer({ id: 'tram-casing', type: 'line', source: 'lines', filter: ['==', ['get', 'metro'], 0], layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 17, 7], 'line-opacity': 0.8 } }, before);
+  map.addLayer({ id: 'trams', type: 'line', source: 'lines', filter: ['==', ['get', 'metro'], 0], layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 17, 4] } }, before);
+  map.addLayer({ id: 'metros', type: 'line', source: 'lines', filter: ['==', ['get', 'metro'], 1], layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 17, 7] } });
+  map.addLayer({ id: 'stations', type: 'circle', source: 'stations',
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 17, 7], 'circle-color': '#fff', 'circle-stroke-color': '#1c2230', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'station-names', type: 'symbol', source: 'stations', minzoom: 14,
+    layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-offset': [0.9, 0], 'text-anchor': 'left', 'text-optional': true },
+    paint: { 'text-color': '#1c2230', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
+  const lineClick = e => { const f = e.features[0]; openLine(d.info[f.properties.id]); };
+  for (const l of ['metros', 'trams']) { map.on('click', l, lineClick); map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; }); map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; }); }
 }
 function openLine(l) {
-  const metro = l.kind === 'subway';
-  const color = metro ? (METRO[l.ref] || l.colour || '#333') : '#f2b600';
+  if (!l) return;
+  const color = l.metro ? (METRO[l.ref] || '#333') : '#f2b600';
   sheetId = null;
-  openSheet(`<div class="kind" style="color:var(--muted)">${metro ? 'Metro' : 'Tram'}</div>
-    <h2><span class="linebadge" style="background:${color};color:${metro && l.ref !== 'M1' ? '#fff' : '#222'}">${esc(l.ref)}</span>${metro ? 'Metro ' : 'Tram '}${esc(l.ref)}</h2>
+  openSheet(`<div class="kind" style="color:var(--muted)">${l.metro ? 'Metro' : 'Tram'}</div>
+    <h2><span class="linebadge" style="background:${color};color:${l.metro && l.ref !== 'M1' ? '#fff' : '#222'}">${esc(l.ref)}</span>${l.metro ? 'Metro' : 'Tram'} ${esc(l.ref)}</h2>
     <div class="where">${esc(l.from && l.to ? l.from + ' ↔ ' + l.to : l.name)}</div>
-    <p class="small" style="margin-top:12px">${metro ? 'Metros run from about 4:30 to 23:00+, every 2–5 minutes.' : 'Trams run from about 4:30 to 23:00, every 5–10 minutes; 4 and 6 run all night.'} A travel card covers it; single tickets must be validated on board.</p>`);
+    <p class="small" style="margin-top:12px">${l.metro ? 'Metros run from about 4:30 to 23:00+, every 2–5 minutes.' : 'Trams run from about 4:30 to 23:00, every 5–10 minutes; 4 and 6 run all night.'} A travel card covers it; single tickets must be validated on board.</p>`);
 }
-function openStation(name, d) {
-  sheetId = null;
-  openSheet(`<div class="kind" style="color:var(--muted)">Metro station</div><h2>${esc(name)}</h2>
-    <p class="small" style="margin-top:12px">Look for the big blue “M” signs at the entrances. Buy or validate tickets before going down to the platform.</p>`);
+
+// --- pins ---
+let map = null, markers = [];
+function pinEl(p) {
+  const el = document.createElement('div'); el.className = 'pin';
+  const s = isSaved(p.id); const label = p.title.length > 30 ? p.title.slice(0, 28) + '…' : p.title;
+  el.innerHTML = `<svg viewBox="-14 -36 28 38" width="28" height="38"><path d="M0 0 C-3 -7 -12 -12 -12 -21 A12 12 0 1 1 12 -21 C12 -12 3 -7 0 0Z" fill="${kcolor(p.kind)}" stroke="#fff" stroke-width="2"/>${s
+    ? '<path d="M0 -15.5s-6-3.6-6-8a3.3 3.3 0 0 1 6-2 3.3 3.3 0 0 1 6 2c0 4.4-6 8-6 8z" fill="#fff"/>'
+    : '<circle cy="-21" r="4.5" fill="#fff"/>'}</svg><span class="plbl">${esc(label)}</span>`;
+  el.addEventListener('click', e => { e.stopPropagation(); openPlace(p.id); });
+  return el;
+}
+function drawPins() {
+  if (!map) return;
+  for (const m of markers) m.remove();
+  markers = PLACES.map(p => new maplibregl.Marker({ element: pinEl(p), anchor: 'bottom' }).setLngLat([p.at[1], p.at[0]]).addTo(map));
 }
 
 // --- you are here ---
-let me = null, meAcc = null, locating = false, follow = false;
-const BUDA = L.latLngBounds([47.35, 18.85], [47.65, 19.35]);
+let me = null, watchId = null, follow = false, lastPos = null;
+const NEAR = [18.85, 47.35, 19.35, 47.65];
 function locate(center) {
-  if (!map) return;
   if (!navigator.geolocation) return toast('This phone gives no location here.');
   follow = center;
-  if (!locating) {
-    locating = true; $('#locbtn').classList.add('on'); localStorage.setItem('bp.loc', '1');
-    map.locate({ watch: true, enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
-  } else if (me && center) goMe();
+  if (watchId === null) {
+    $('#locbtn').classList.add('on'); localStorage.setItem('bp.loc', '1');
+    watchId = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  } else if (lastPos && center) goMe();
 }
+function stopLocate() { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
 function goMe() {
-  const ll = me.getLatLng();
-  if (!BUDA.contains(ll)) { toast(`You're ${Math.round(ll.distanceTo([47.4979, 19.0402]) / 1000)} km from Budapest. The dot will show up once you're here.`); return; }
-  map.setView(ll, Math.max(map.getZoom(), 16));
+  const [lon, lat] = lastPos;
+  if (lon < NEAR[0] || lon > NEAR[2] || lat < NEAR[1] || lat > NEAR[3]) {
+    const km = Math.round(Math.hypot((lon - 19.04) * 75.2, (lat - 47.498) * 111.2));
+    return toast(`You're ${km} km from Budapest. The dot shows up once you're here.`);
+  }
+  map.easeTo({ center: lastPos, zoom: Math.max(map.getZoom(), 16) });
 }
-function onFound(e) {
-  if (!me) {
-    meAcc = L.circle(e.latlng, { radius: e.accuracy, color: '#1a73e8', weight: 1, opacity: 0.4, fillColor: '#1a73e8', fillOpacity: 0.1, interactive: false }).addTo(map);
-    me = L.marker(e.latlng, { icon: L.divIcon({ className: 'me', iconSize: [22, 22], html: '<i></i>' }), zIndexOffset: 2000, interactive: false }).addTo(map);
-  } else { me.setLatLng(e.latlng); meAcc.setLatLng(e.latlng).setRadius(e.accuracy); }
+function onPos(pos) {
+  lastPos = [pos.coords.longitude, pos.coords.latitude];
+  if (!me) { const el = document.createElement('div'); el.className = 'me'; me = new maplibregl.Marker({ element: el }).setLngLat(lastPos).addTo(map); }
+  else me.setLngLat(lastPos);
   if (follow) { follow = false; goMe(); }
 }
-function onLocError(e) {
-  locating = false; $('#locbtn').classList.remove('on');
+function onPosErr(e) {
+  stopLocate(); $('#locbtn').classList.remove('on');
   if (e.code === 1) { localStorage.setItem('bp.loc', '0'); toast('Location is off for this app. Allow it in the app\'s settings to see yourself on the map.', true); }
   else toast('Couldn\'t find your position yet. Try again outside.');
 }
@@ -272,79 +326,35 @@ function toast(msg, settings) {
   const b = $('#toastbtn'); if (b) b.onclick = () => genie.app.openSettings();
 }
 
-// --- download for offline ---
-function tileRanges() {
-  const t = (lat, lon, z) => { const n = 2 ** z; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n)]; };
-  const wide = [47.43, 18.97, 47.57, 19.15], city = [47.465, 19.01, 47.535, 19.10], core = [47.483, 19.030, 47.520, 19.088];
-  const out = [];
-  for (let z = 10; z <= 17; z++) {
-    const b = z <= 14 ? wide : z <= 16 ? city : core;
-    const [x0, y0] = t(b[2], b[1], z), [x1, y1] = t(b[0], b[3], z);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push({ z, x, y });
-  }
-  return out;
-}
-let dl = null;
-async function openDownload() {
-  sheetId = null;
-  const all = tileRanges(); const have = await idbCount('map/');
-  const done = Math.min(have, all.length);
-  openSheet(`<div class="kind" style="color:var(--muted)">Offline map</div><h2>Keep the map on the phone</h2>
-    <p>Downloads the street map of central Budapest (zoomed in close for the centre) and the metro and tram lines, so the map works without internet. About 30 MB, once.</p>
-    <div class="bar2"><i id="dlbar" style="width:${Math.round(done / all.length * 100)}%"></i></div>
-    <div class="small" id="dltxt" style="margin:8px 0 0">${done >= all.length ? 'Downloaded. The map works offline.' : done ? `${done} of ${all.length} pieces on the phone.` : 'Not downloaded yet.'}</div>
-    <div class="acts"><button class="primary" id="dlgo">${dl ? 'Downloading…' : done >= all.length ? 'Check again' : 'Download'}</button></div>`);
-  $('#dlgo').onclick = startDownload;
-}
-async function startDownload() {
-  if (dl) return;
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  const all = tileRanges(); const b = BASES.map; const st = dl = { done: 0, fail: 0 };
-  const btn = $('#dlgo'); if (btn) btn.textContent = 'Downloading…';
-  transitData();
-  const subs = 'abcd'; let i = 0;
-  const tick = () => { const bar = $('#dlbar'), txt = $('#dltxt'); if (bar) bar.style.width = Math.round(st.done / all.length * 100) + '%'; if (txt) txt.textContent = `${st.done} of ${all.length}…`; };
-  const worker = async () => {
-    while (i < all.length) {
-      const c = all[i++]; const key = `map/${c.z}/${c.x}/${c.y}`;
-      if (!(await idbGet(key))) {
-        const url = b.url.replace('{s}', subs[(c.x + c.y) % 4]).replace('{z}', c.z).replace('{x}', c.x).replace('{y}', c.y);
-        try { const r = await fetch(url); if (!r.ok) throw 0; await idbPut(key, await r.blob()); } catch (e) { st.fail++; }
-      }
-      st.done++; if (st.done % 10 === 0) tick();
-    }
-  };
-  await Promise.all([1, 2, 3, 4].map(worker));
-  const fail = st.fail; tick(); dl = null;
-  const txt = $('#dltxt'), go = $('#dlgo');
-  if (txt) txt.textContent = fail ? `Done, but ${fail} pieces failed (no internet?). Tap again to fill the gaps.` : 'Downloaded. The map works offline.';
-  if (go) go.textContent = fail ? 'Try again' : 'Check again';
-}
-
-function initMap() {
-  if (map) { map.invalidateSize(); if (locating) map.locate({ watch: true, enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }); return; }
-  map = L.map('mapdiv', { zoomControl: false, attributionControl: true, center: [47.5005, 19.0540], zoom: 14, minZoom: 10, maxZoom: 20, tap: false });
-  map.attributionControl.setPrefix(false);
-  transitLayer = L.layerGroup(); if (showTransit) transitLayer.addTo(map);
-  pinLayer = L.layerGroup().addTo(map);
-  const lbl = () => $('#mapdiv').classList.toggle('labels', map.getZoom() >= 16);
-  map.on('zoomend', lbl); lbl();
-  map.on('locationfound', onFound); map.on('locationerror', onLocError);
+// --- the map itself ---
+let pendingFocus = null;
+async function initMap() {
+  if (map) { map.resize(); if (localStorage.getItem('bp.loc') === '1') locate(false); return; }
+  map = 'starting';
+  let m;
+  try { m = await loadMeta(); } catch (e) { map = null; mapStatus(); return; }
+  try {
+    map = new maplibregl.Map({ container: 'mapdiv', style: localStyle(m), center: [19.0540, 47.5005], zoom: 13.5, minZoom: 9, maxZoom: 19,
+      attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false });
+  } catch (e) { map = null; mapStatus('This phone can\'t draw the map (no WebGL).'); return; }
+  map.touchZoomRotate.disableRotation();
+  map.on('error', () => {});
+  const lbl = () => $('#mapdiv').classList.toggle('labels', map.getZoom() >= 15.5);
+  map.on('zoom', lbl); lbl();
   map.on('dragstart', () => { follow = false; });
-  setBase(); drawPins(); netNote(); drawTransit();
+  map.on('load', () => { drawTransit(); if (pendingFocus) { focus(pendingFocus); pendingFocus = null; } });
+  drawPins();
   if (localStorage.getItem('bp.loc') === '1') locate(false);
 }
-function focus(at) { initMap(); map.setView(at, Math.max(map.getZoom(), 17), { animate: false }); map.panBy([0, Math.round(map.getSize().y * 0.22)], { animate: false }); }
-$('#zin').onclick = () => map && map.zoomIn();
-$('#zout').onclick = () => map && map.zoomOut();
-$('#locbtn').onclick = () => locate(true);
-$('#netbtn').onclick = () => { if (window.genie && genie.app && genie.app.openSettings) genie.app.openSettings(); };
-function renderLayers() {
-  $('#layers').innerHTML = `<button data-layer="transit" class="${showTransit ? 'on' : ''}">Metro & trams</button>` +
-    `<button data-layer="places" class="${showPlaces ? 'on' : ''}">${showPlaces ? 'All places' : 'Saved only'}</button>` +
-    `<button data-download>⤓ Offline</button>` +
-    Object.entries(BASES).map(([k, b]) => `<button data-base="${k}" class="${k === base ? 'on' : ''}">${b.label}</button>`).join('');
+function focus(at) {
+  if (!map || map === 'starting') { pendingFocus = at; initMap(); return; }
+  map.jumpTo({ center: [at[1], at[0]], zoom: Math.max(map.getZoom(), 16.5) });
+  map.panBy([0, Math.round(map.getContainer().clientHeight * 0.22)], { duration: 0 });
 }
+$('#locbtn').onclick = () => locate(true);
+function renderLayers() {}
+setTimeout(download, 1500);
+window.addEventListener('online', download);
 
 // ---------- views ----------
 const VIEWS = ['weekend', 'map', 'explore', 'tips', 'saved'];
@@ -357,12 +367,11 @@ function show(v, keepSheet) {
   if (!keepSheet) closeSheet();
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   if (v === 'map') requestAnimationFrame(initMap);
-  else if (map && locating) map.stopLocate();
-  else window.scrollTo(0, 0);
+  else { stopLocate(); window.scrollTo(0, 0); }
 }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-save],[data-open],[data-day],[data-kind],[data-v],[data-close],[data-showmap],[data-layer],[data-base],[data-download]');
+  const t = e.target.closest('[data-save],[data-open],[data-day],[data-kind],[data-v],[data-close],[data-showmap]');
   if (!t) return;
   if (t.dataset.save) { e.stopPropagation(); return toggleSave(t.dataset.save); }
   if (t.dataset.open) return openPlace(t.dataset.open);
@@ -371,10 +380,6 @@ document.addEventListener('click', e => {
   if (t.dataset.v) return show(t.dataset.v);
   if (t.dataset.close !== undefined) return closeSheet();
   if (t.dataset.showmap) { const id = t.dataset.showmap; show('map'); requestAnimationFrame(() => { focus(byId[id].at); openPlace(id); }); return; }
-  if (t.dataset.layer === 'places') { showPlaces = !showPlaces; renderLayers(); drawPins(); return; }
-  if (t.dataset.layer === 'transit') { showTransit = !showTransit; localStorage.setItem('bp.transit', showTransit ? '1' : '0'); renderLayers(); if (map) { if (showTransit) { transitLayer.addTo(map); drawTransit(); } else map.removeLayer(transitLayer); } return; }
-  if (t.dataset.download !== undefined) return openDownload();
-  if (t.dataset.base) { base = t.dataset.base; localStorage.setItem('bp.base2', base); renderLayers(); setBase(); return; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.open) openPlace(e.target.dataset.open); if (e.key === 'Escape') closeSheet(); });
 $('#scrim').onclick = closeSheet;
