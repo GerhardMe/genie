@@ -334,7 +334,8 @@ async function initMap() {
   let m;
   try { m = await loadMeta(); } catch (e) { map = null; mapStatus(); return; }
   try {
-    map = new maplibregl.Map({ container: 'mapdiv', style: localStyle(m), center: [19.0540, 47.5005], zoom: 13.5, minZoom: 9, maxZoom: 19,
+    map = new maplibregl.Map({ container: 'mapdiv', style: localStyle(m), center: [19.0540, 47.5005], zoom: 13.5, maxZoom: 19,
+      maxBounds: [[AREA.wide[1], AREA.wide[0]], [AREA.wide[3], AREA.wide[2]]], // the downloaded area: no further, no smaller
       attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false });
   } catch (e) { map = null; mapStatus('This phone can\'t draw the map (no WebGL).'); return; }
   map.touchZoomRotate.disableRotation();
