@@ -1131,18 +1131,19 @@ function stopOctoGames() {
 }
 
 /** A soft, tapering tentacle from under the mantle to the app: it sags and ripples, then wraps under the app. */
-function drawOctoArm(o, b, skin, deep) {
-  const bx = o.x - Math.cos(o.heading) * 4, by = o.y - Math.sin(o.heading) * 4 + 6;   // root, under the body
-  // where it meets the app: the side facing the octopus, then wrapping round underneath
-  const a0 = Math.atan2(by - b.y, bx - b.x), dir = Math.cos(a0) < 0 ? 1 : -1;
+function drawOctoArm(o, b, skin, deep, side) {
+  const hx = Math.cos(o.heading), hy = Math.sin(o.heading);
+  const bx = o.x - hx * 4 - hy * side * 6, by = o.y - hy * 4 + hx * side * 6 + 6;   // root, under the body
+  // where it meets the app: one each side of the app's near edge, each wrapping round its own way
+  const a0 = Math.atan2(by - b.y, bx - b.x) + side * 0.9, dir = side;
   const ex = b.x + Math.cos(a0) * b.r * 0.95, ey = b.y + Math.sin(a0) * b.r * 0.95;
   const dx = ex - bx, dy = ey - by, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
-  const sag = Math.min(18, d * 0.2) * (ny > 0 ? 1 : -1);   // droops downwards
+  const sag = Math.min(14, d * 0.2) * side;               // the two arms bow apart
   const pts = [];
   const N = Math.max(10, Math.round(d / 6));
   for (let i = 0; i <= N; i++) {
     const u = i / N, w = Math.sin(u * Math.PI);
-    const rip = Math.sin(t * 0.008 - u * 7) * 3 * w;
+    const rip = Math.sin(t * 0.008 - u * 7 + side) * 3 * w;
     pts.push([bx + dx * u + nx * (sag * w + rip), by + dy * u + ny * (sag * w + rip)]);
   }
   // the tip curls round the app
@@ -1175,7 +1176,7 @@ function drawOcto() {
   const held = o.grab ? o.grab.b : game && game.state === 'octo' ? game.app : null;
   if (held) {                                         // one soft arm reaching out and curling round the app
     ctx.restore(); ctx.save();
-    drawOctoArm(o, held, skin, deep);
+    drawOctoArm(o, held, skin, deep, 1); drawOctoArm(o, held, skin, deep, -1);   // holds it with two arms
     ctx.translate(o.x, o.y); ctx.rotate(o.heading + (tw < 1 ? (1 - Math.pow(1 - tw, 3)) * Math.PI * 2 : 0));
     if (Math.cos(o.heading) < 0) ctx.scale(1, -1);
     ctx.lineCap = 'round';
