@@ -1,7 +1,7 @@
 // Lamp: the screen as a light, like a tent lantern. Almost nothing on screen: the time and battery
 // are written as a faint shade of the light itself. Everything else is a gesture:
 //   swipe up/down   brightness          swipe sideways   colour (an invisible slider)
-//   hold            a few words: Lamp · Flame · Flashlight, the sleep timer, Close
+//   hold            a few words: Lamp · Flame · Flashlight, the sleep timer (tap beside them to close)
 // Flame mode is the light drawn from morphing Perlin noise, like a candle behind paper.
 TB.css('lamp', `
   .lp { position: absolute; inset: 0; overflow: hidden; touch-action: none; background: #000; font-weight: 650; }
@@ -248,8 +248,7 @@ TB.def('lamp', (root, ctx) => {
       const left = timerEnd ? Math.ceil((timerEnd - Date.now()) / 60000) : 0;
       menu.innerHTML = `<div class="lp-r">${[['lamp', 'Lamp'], ['flame', 'Flame'], ['torch', 'Flashlight']].map(([v, n]) => `<button data-m="${v}" class="${S.mode === v ? 'on' : ''}">${n}</button>`).join('')}</div>
         ${S.mode === 'torch' && levels ? `<div class="lp-r">${[['steady', 'Steady'], ['strobe', 'Strobe'], ['sos', 'SOS']].map(([v, n]) => `<button data-p="${v}" class="${S.pattern === v ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
-        <div class="lp-r"><button data-a="timer">${timerEnd ? 'Sleep in ' + left + ' min' : 'Sleep timer off'}</button></div>
-        <div class="lp-r"><button data-a="close">Close</button></div>`;
+        <div class="lp-r"><button data-a="timer">${timerEnd ? 'Sleep in ' + left + ' min' : 'Sleep timer off'}</button></div>`;
     };
     draw();
     menu.addEventListener('pointerdown', e => e.stopPropagation());

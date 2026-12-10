@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Lamp</title>
+<style>
+  @font-face { font-family: 'Literata'; src: url('fonts/literata.woff2') format('woff2'); font-weight: 200 900; font-display: block; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font: 400 16px/1.4 'Literata', Georgia, serif; user-select: none; -webkit-user-select: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+  #root { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+'use strict';
+// The lamp as it was in Toolbox (lamp.js, unchanged but for its Close word): this is the little
+// that Toolbox gave it, its page, saved settings, keeping the screen on and a buzz.
+const G = window.genie || null;
+let def = null;
+const TB = {
+  css: (id, css) => document.head.append(Object.assign(document.createElement('style'), { textContent: css })),
+  def: (id, fn) => { def = fn; },
+};
+const ctx = {
+  store: {
+    get: (k, d) => { try { const v = localStorage.getItem('lamp.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: (k, v) => localStorage.setItem('lamp.' + k, JSON.stringify(v)),
+  },
+  awake: on => { if (G) G.screen.keepOn(on); },
+  buzz: ms => { if (G) G.device.vibrate(ms); },
+  home: () => {},
+};
+</script>
+<script src="lamp.js"></script>
+<script>def(document.getElementById('root'), ctx);</script>
+</body>
+</html>
