@@ -12,5 +12,5 @@ icon: G               # fallback: 1-2 characters drawn on the icon if there is n
 icon_foreground: branding/foreground.png
 icon_background: branding/background.png
 icon_monochrome: branding/monochrome.png   # themed icon: the logo without the smoke
-starred: [fishtank, time]   # app folders Genie recommends: starred and listed first
+starred: [fishtank, time, scratchpad]   # app folders Genie recommends: starred and listed first
 # site_url: https://example.com/   # only needed for a custom domain
