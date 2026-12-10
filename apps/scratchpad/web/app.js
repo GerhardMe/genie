@@ -55,7 +55,6 @@ function prune() {
   }
   if (keepText.length === text.length) return false;
   text = keepText; times = keepTimes;
-  undoStack.length = 0; undoBtn.hidden = true;   // undo can't bring back what has gone
   save();
   return true;
 }
@@ -154,37 +153,7 @@ function applyEdit(newVisible) {
   text = text.slice(0, hidden) + newVisible;
 }
 
-// ---------- undo ----------
-// A snapshot of the whole document before each burst of typing (or each erase / memo), newest last.
-const undoStack = [];
-let lastTyped = 0;
-const undoBtn = $('undo');
-function snapshot(caret) {
-  undoStack.push({ text, times: times.slice(), caret: caret ?? ta.selectionStart, hidden });
-  if (undoStack.length > 200) undoStack.shift();
-  undoBtn.hidden = false;
-}
-function undo() {
-  const u = undoStack.pop();
-  if (!u) return;
-  text = u.text; times = u.times;
-  computeHidden();
-  const caret = Math.max(0, Math.min(ta.value.length, u.caret - (hidden - u.hidden)));
-  ta.focus({ preventScroll: true });
-  ta.setSelectionRange(caret, caret);
-  lastTyped = 0;
-  undoBtn.hidden = !undoStack.length;
-  save(); layout(); showWhen();
-}
-undoBtn.addEventListener('pointerdown', (e) => e.preventDefault());   // keep the keyboard up
-undoBtn.addEventListener('click', undo);
-
-let prevCaret = 0;   // where the cursor was before this edit (selectionchange comes after input)
-document.addEventListener('selectionchange', () => { if (document.activeElement === ta) prevCaret = ta.selectionStart; });
 ta.addEventListener('input', () => {
-  const now = Date.now();
-  if (now - lastTyped > 1500) snapshot(prevCaret);   // `text` is still the state before this edit
-  lastTyped = now;
   const [v, caret] = isolateMemos(ta.value, ta.selectionStart);
   if (v !== ta.value) { ta.value = v; ta.setSelectionRange(caret, caret); }
   applyEdit(ta.value);
@@ -318,7 +287,6 @@ async function togglePlay(id, chip) {
 }
 function deleteMemo(id) {
   if (player && player.id === id) stopPlayer();
-  snapshot(); lastTyped = 0;
   const v = ta.value;
   MEMO.lastIndex = 0;
   for (const m of v.matchAll(MEMO)) {
@@ -331,7 +299,7 @@ function deleteMemo(id) {
   }
   save(); layout();
 }
-// Audio no longer in the document (erased, then the app closed so undo is gone) is cleared on start.
+// Audio no longer in the document (its memo was deleted or erased) is cleared on the next start.
 async function sweepMemos() {
   const used = new Set(Array.from(text.matchAll(MEMO), (m) => m[2]));
   const keys = await idb('readonly', (s) => s.getAllKeys()).catch(() => []);
@@ -357,7 +325,7 @@ async function startRec() {
   mr.onstop = finishRec;
   mr.start(1000);
   mic.classList.add('on'); mic.setAttribute('aria-label', 'Stop recording');
-  cancelBtn.hidden = false; undoBtn.hidden = true;
+  cancelBtn.hidden = false;
   when.className = 'rec';
   const tick = () => { when.textContent = '● ' + fmtDur((performance.now() - rec.start) / 1000); };
   tick(); rec.timer = setInterval(tick, 250);
@@ -374,7 +342,7 @@ async function finishRec() {
   clearInterval(r.timer);
   r.stream.getTracks().forEach((t) => t.stop());
   mic.classList.remove('on'); mic.setAttribute('aria-label', 'Record a voice memo');
-  cancelBtn.hidden = true; undoBtn.hidden = !undoStack.length; when.className = ''; when.textContent = '';
+  cancelBtn.hidden = true; when.className = ''; when.textContent = '';
   if (window.genie) genie.screen.keepOn(false);
   if (r.discard || !r.chunks.length || r.dur < 0.5) { if (!r.discard) flash('Too short, not kept'); return; }
   const blob = new Blob(r.chunks, { type: r.mr.mimeType || r.chunks[0].type });
@@ -384,7 +352,6 @@ async function finishRec() {
   insertMemo(`🎙 voice memo ${fmtDur(r.dur)} #${id}`, r.startMin);
 }
 function insertMemo(token, minute) {
-  snapshot(); lastTyped = 0;
   let v = ta.value;
   const lead = v.length && !v.endsWith('\n') ? '\n' : '';
   ta.value = v + lead + token + '\n';
@@ -522,7 +489,6 @@ function eraseLine(i) {
   let b = a + lines[i].length;
   if (v[b] === '\n') b++; else if (a > 0) a--;
   const caret = ta.selectionStart;
-  snapshot(caret); lastTyped = 0;
   const chip = lines[i].match(/#([a-z0-9]{6})$/);
   if (chip && player && player.id === chip[1]) stopPlayer();
   ta.value = v.slice(0, a) + v.slice(b);
