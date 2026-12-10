@@ -253,6 +253,7 @@ input[type=time]::-webkit-calendar-picker-indicator { display: none; }
 /* number pickers (offset, snooze), side by side */
 .steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
 .steppers > div:empty { display: none; }
+.steppers.one { grid-template-columns: 1fr; }   /* Full control: the offset alone, the full width */
 .stepper { border: 1px solid var(--line); border-radius: 3px; padding: 8px 6px 6px; text-align: center; }
 .st-label { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
 .st-row { display: flex; align-items: center; justify-content: space-between; }

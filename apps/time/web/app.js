@@ -634,7 +634,7 @@ function editAlarm(orig, base, draft, page) {
         el('button', { class: 'back', onclick: back }, '‹ Full control'),
         el('p', { class: 'hint' }, 'Drag a graph to set how long the light or the sound fades in, up to 5 minutes. With both on, the offset sets which is full first.'),
         wakeBox,
-        el('div', { class: 'steppers' }, offsetBox),
+        el('div', { class: 'steppers one' }, offsetBox),
         tryBtn,
         el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: back }, 'Done')));
       return;
