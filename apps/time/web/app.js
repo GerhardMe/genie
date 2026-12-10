@@ -625,9 +625,9 @@ function fadeText(a) {
   return 'light ' + mmss(l) + ', sound ' + mmss(s);
 }
 
-// The fade-in page. On top one fade for both; under it the wake-up as two straight-line graphs on one
+// The fade-in page: the wake-up as two straight-line graphs on one
 // time axis, light over sound: each rises from its start node to full and stays full; the alarm time
-// is the right edge. Drag a start node (or tap the plot) to set that track's fade alone. With both on,
+// is the right edge. Drag a start node (or tap the plot) to set that track's fade. With both on,
 // the offset moves which is full first. Try plays the whole wake-up in real time.
 function fadePage(orig, base, a) {
   // the clock time some minutes before the alarm
@@ -654,7 +654,7 @@ function fadePage(orig, base, a) {
       const b = plot.getBoundingClientRect(), f = clamp((e.clientX - b.left) / b.width, 0, 1);
       const v = clamp(Math.round(((1 - f) * axisSpan - plan(a)[kind].to) * 60), 0, FADE_MAX * 60) / 60;
       if (kind === 'light') a.lightRamp = v; else a.soundRamp = v;
-      drawGraphs(true);
+      drawGraphs();
     };
     plot.addEventListener('pointerdown', e => { if (!isOn(kind)) return; plot.setPointerCapture(e.pointerId); set(e); plot.onpointermove = set; });
     plot.addEventListener('pointerup', () => plot.onpointermove = null);
@@ -663,11 +663,6 @@ function fadePage(orig, base, a) {
   }
   const graphs = [graph('light', 'Light'), graph('sound', 'Sound')];
   const axis = el('div', { class: 'gr-axis' });
-  const fadeOf = () => Math.max(a.light ? fadeLen(a, 'light') : 0, a.sound !== 'none' ? fadeLen(a, 'sound') : 0);
-  const bothBox = el('div');
-  const drawBoth = () => bothBox.replaceChildren(stepper('Fade in', Math.round(fadeOf() * 60), 0, FADE_MAX * 60, 30,
-    v => [v ? mmss(v / 60) : 'off', v ? 'light and sound' : 'straight on'],
-    v => { a.lightRamp = a.soundRamp = v / 60; drawGraphs(); }));
   const offsetBox = el('div');
   if (a.light && a.sound !== 'none') offsetBox.append(stepper('Offset', a.offset || 0, -30, 30, 1,
     o => [!o ? '0 min' : (o > 0 ? '+' : '−') + Math.abs(o) + ' min', !o ? 'together' : o > 0 ? 'light first' : 'sound first'], v => {
@@ -676,23 +671,20 @@ function fadePage(orig, base, a) {
       drawGraphs();
     }));
   const tryBtn = el('button', { class: 'pill try', onclick: () => preview(a) });
-  function drawGraphs(dragged) {
+  function drawGraphs() {
     graphs.forEach(g => g.update());
-    if (dragged) drawBoth();   // the fade for both follows the longer of the two
     const m = lead(a);
     const sec = Math.round(m * 60 % 60), len = (m < 60 ? Math.floor(m) + ' min' : fmtLen(Math.floor(m))) + (sec ? ' ' + sec + ' s' : '');
     tryBtn.textContent = m ? 'Try the whole wake-up · ' + len : 'Try the alarm';
     axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
   }
   axisSpan = FADE_MAX + Math.abs(a.light && a.sound !== 'none' ? a.offset || 0 : 0);
-  drawBoth();
   drawGraphs();
   sheet(box => {
     const back = () => editAlarm(orig, base, a);
     box.append(
       el('button', { class: 'back', onclick: back }, '‹ Fade in'),
-      el('div', { class: 'steppers one' }, bothBox),
-      el('p', { class: 'hint' }, 'Or drag a graph to fade the light or the sound on its own, up to 5 minutes.'
+      el('p', { class: 'hint' }, 'Drag a graph to set how long the light or the sound fades in, up to 5 minutes.'
         + (offsetBox.childElementCount ? ' The offset sets which is full first.' : '')),
       el('div', { class: 'wake' }, ...graphs.map(g => g.row), axis),
       el('div', { class: 'steppers one' }, offsetBox),
