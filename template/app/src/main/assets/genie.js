@@ -166,12 +166,26 @@
   // for the top), so they look like part of the app. genie.screen.barColor() overrides this.
   // a colour that shows: not 'transparent' and not rgba(…, 0) (but rgb(0, 0, 0), black, does show)
   function shows(v) { return !!v && v !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(v); }
+  // An element's background colour, or where it is heading: while a CSS transition runs, the computed value
+  // is somewhere in between, and the bars should fade to the end colour in step with the page, not chase it.
+  function colorOf(el) {
+    var v = getComputedStyle(el).backgroundColor;
+    try {
+      var an = el.getAnimations ? el.getAnimations() : [];
+      for (var i = 0; i < an.length; i++) {
+        if (an[i].transitionProperty !== 'background-color' || an[i].playState !== 'running') continue;
+        var k = an[i].effect.getKeyframes(), end = k[k.length - 1];
+        if (end && end.backgroundColor) v = end.backgroundColor;
+      }
+    } catch (e) {}
+    return v;
+  }
   function bg(el) {
     for (; el && el.nodeType === 1; el = el.parentElement) {
-      var v = getComputedStyle(el).backgroundColor;
+      var v = colorOf(el);
       if (shows(v)) return v;
     }
-    var b = getComputedStyle(document.body || document.documentElement).backgroundColor;
+    var b = colorOf(document.body || document.documentElement);
     return shows(b) ? b : '';
   }
   function at(y) {
@@ -195,7 +209,7 @@
   // A page that recolours itself (a class or style on <html> or <body>, e.g. its own night theme)
   // gets its bars recoloured too: just after the change, and again when a colour transition is done.
   var soon = 0;
-  var changed = function () { clearTimeout(soon); soon = setTimeout(pick, 80); };
+  var changed = function () { clearTimeout(soon); soon = setTimeout(pick, 30); };   // once the transition has begun
   new MutationObserver(changed).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
   addEventListener('DOMContentLoaded', function () {
     new MutationObserver(changed).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
