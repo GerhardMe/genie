@@ -37,7 +37,7 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 .corner.right { right: 8px; }
 :root.dark .i-moon, :root:not(.dark) .i-sun { display: none; }   /* the one you'd switch to */
 .corner svg { width: 22px; height: 22px; fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-#refresh.spin svg { animation: spin 1s linear infinite; }
+#refresh.spin svg { animation: spin .3s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* the heading, as Time's "Next alarm": a small spaced label, the state in large light type, when in italics */
