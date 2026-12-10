@@ -11,6 +11,7 @@ TB.css('lamp', `
   .lp-stat { position: absolute; left: 0; right: 0; top: max(44px, calc(16px + env(safe-area-inset-top))); text-align: center; font-size: 19px; letter-spacing: .04em; font-variant-numeric: tabular-nums; pointer-events: none; }
   .lp-say { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-size: 27px; letter-spacing: .03em; pointer-events: none; opacity: 0; transition: opacity .5s; line-height: 1.7; padding: 0 30px; }
   .lp-say.show { opacity: 1; transition: opacity .15s; }
+  .lp:has(.lp-menu) .lp-say { opacity: 0; transition: none; }   /* the menu's words, never two lines over each other */
   .lp-rail { position: absolute; pointer-events: none; opacity: 0; transition: opacity .6s; }
   .lp-rail.show { opacity: 1; transition: opacity .15s; }
   .lp-rail.v { right: 10px; top: 18%; bottom: 18%; width: 2px; background: var(--ink2); }
