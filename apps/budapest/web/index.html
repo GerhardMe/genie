@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Budapest</title>
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<script src="vendor/leaflet/leaflet.js"></script>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<script src="vendor/maplibre/maplibre-gl.js"></script>
 <style>
   :root {
     color-scheme: light;
@@ -71,29 +71,21 @@
   /* map */
   #map.on { position: fixed; inset: 0; padding: 0; }
   #mapdiv { position: absolute; inset: 0; background: var(--land); z-index: 1; }
-  .leaflet-container { font: inherit; }
-  .leaflet-control-attribution { font-size: 10px; margin-bottom: calc(env(safe-area-inset-bottom) + 74px) !important; background: rgba(255,255,255,.75) !important; }
   .pin { background: none; border: 0; }
   .pin svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
   .plbl { display: none; position: absolute; left: 26px; top: 4px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: #1c2230;
           text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; pointer-events: none; }
   #mapdiv.labels .plbl { display: block; }
-  .me i { display: block; width: 22px; height: 22px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15), 0 1px 4px rgba(0,0,0,.35); }
-  .sttip { font-weight: 700; font-size: 12px; }
-  .bar2 { height: 8px; border-radius: 4px; background: var(--tint); overflow: hidden; margin-top: 16px; }
-  .bar2 i { display: block; height: 100%; background: var(--navy); transition: width .3s; }
-  .toast { position: absolute; z-index: 1001; left: 12px; right: 70px; bottom: calc(env(safe-area-inset-bottom) + 96px); padding: 12px 14px; border-radius: 12px; background: #1c2230; color: #fff; font-size: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .maplibregl-ctrl-bottom-right { margin-bottom: calc(env(safe-area-inset-bottom) + 70px); }
+  .pin { cursor: pointer; position: relative; }
+  .locbtn { position: absolute; z-index: 5; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 104px); width: 52px; height: 52px; border-radius: 26px; display: grid; place-items: center;
+            background: #fff; color: #1c2230; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .locbtn.on { color: #1a73e8; }
+  .mapstatus { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 12px); max-width: calc(100% - 24px); padding: 8px 14px; border-radius: 18px;
+               background: rgba(28,34,48,.88); color: #fff; font-size: 13px; text-align: center; }
+  .me { width: 22px; height: 22px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(26,115,232,.18), 0 1px 4px rgba(0,0,0,.35); }
+  .toast { position: absolute; z-index: 6; left: 12px; right: 70px; bottom: calc(env(safe-area-inset-bottom) + 96px); padding: 12px 14px; border-radius: 12px; background: #1c2230; color: #fff; font-size: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
   .toast button { display: block; margin-top: 8px; min-height: 36px; padding: 0 12px; border-radius: 18px; background: #fff; color: #1c2230; font-weight: 600; }
-  .zoom #locbtn.on { color: #1a73e8; }
-  .netnote { position: absolute; z-index: 1001; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 60px); padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: 14px; }
-  .netnote button { display: block; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--navy); color: var(--on-navy); font-weight: 600; }
-  .maptools { position: absolute; z-index: 1000; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 12px 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
-  .maptools button { pointer-events: auto; flex: none; min-height: 38px; padding: 0 14px; border-radius: 19px; font-size: 14px; font-weight: 600; background: var(--card); color: var(--muted); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
-  .maptools button.on { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
-  .legend { position: absolute; z-index: 1000; left: 10px; top: calc(env(safe-area-inset-top) + 56px); display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: calc(100% - 80px); padding: 6px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
-  .zoom { position: absolute; z-index: 1000; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 96px); display: grid; gap: 8px; }
-  .zoom button { width: 46px; height: 46px; border-radius: 23px; background: var(--card); border: 1px solid var(--line); font-size: 24px; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
   svg text { font-family: system-ui, -apple-system, Roboto, sans-serif; }
   .lbl { fill: var(--ink); paint-order: stroke; stroke: var(--land); stroke-width: 3.5px; stroke-linejoin: round; font-weight: 600; }
   .stl { fill: var(--muted); paint-order: stroke; stroke: var(--land); stroke-width: 3px; font-size: 10.5px; }
@@ -139,11 +131,9 @@
 
 <section class="view" id="map">
   <div id="mapdiv"></div>
-  <div class="netnote" id="netnote" hidden>The map needs the internet once. Tap “⤓ Offline” to keep it on the phone.<button id="netbtn">Network settings</button></div>
-  <div class="maptools" id="layers"></div>
-  <div class="legend"><span><i style="background:var(--k-event)"></i>Event</span><span><i style="background:var(--k-see)"></i>Sight</span><span><i style="background:var(--k-bath)"></i>Bath</span><span><i style="background:var(--k-eat)"></i>Eat</span><span><i style="background:var(--k-drink)"></i>Drink</span><span><i style="background:var(--k-date)"></i>For two</span></div>
+  <div class="mapstatus" id="mapstatus" hidden></div>
   <div class="toast" id="toast" hidden></div>
-  <div class="zoom"><button id="locbtn" aria-label="Show my position"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg></button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+  <button class="locbtn" id="locbtn" aria-label="Show my position"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg></button>
 </section>
 
 <section class="view" id="explore">
