@@ -19,22 +19,24 @@ public class InstallReceiver extends BroadcastReceiver {
                 Intent confirm = android.os.Build.VERSION.SDK_INT >= 33
                         ? intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class)
                         : legacyIntent(intent);
-                if (confirm != null && MainActivity.visible) {
-                    Store.setBusy(id, Store.WAITING);
-                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(confirm);
+                if (confirm != null) {
+                    // shown by Genie's screen (Store.askConfirm): a receiver may not start it on every phone
+                    Store.askConfirm(id, confirm, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1));
                 } else {
-                    Store.setBusy(id, null); // user left Genie; they can tap Update again later
+                    Store.setBusy(id, null);
                 }
                 break;
             }
             case PackageInstaller.STATUS_SUCCESS:
+                Store.forgetConfirm(id);
                 Store.setBusy(id, null);
                 break;
             case PackageInstaller.STATUS_FAILURE_ABORTED:
+                Store.forgetConfirm(id);
                 Store.setBusy(id, null); // user tapped Cancel
                 break;
             default: {
+                Store.forgetConfirm(id);
                 String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 Store.setError(id, "Install failed" + (msg != null ? ": " + msg : ""));
                 if (status == PackageInstaller.STATUS_FAILURE_CONFLICT) {

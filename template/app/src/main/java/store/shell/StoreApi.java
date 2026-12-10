@@ -80,6 +80,7 @@ final class StoreApi {
                 if (Store.WAITING.equals(e.getValue())) Store.setBusy(e.getKey(), installing.contains(e.getKey()) ? "Installing…" : null);
             }
         }, 4000);
+        Store.confirmer = this::showConfirm;
         Store.listeners.add(changed);
         Store.MAIN.removeCallbacks(poll);
         Store.MAIN.post(poll);
@@ -90,6 +91,7 @@ final class StoreApi {
     }
 
     void pause() {
+        if (Store.confirmer != null) Store.confirmer = null;
         Store.listeners.remove(changed);
         Store.MAIN.removeCallbacks(poll);
         try {
@@ -127,6 +129,31 @@ final class StoreApi {
             }, 1500);
         }
     };
+
+    /** Android's install dialog for this app, started from Genie's activity. False if there is none (any more). */
+    private boolean showConfirm(String id) {
+        android.content.Intent confirm = Store.confirms.get(id);
+        Integer sid = Store.confirmSessions.get(id);
+        if (confirm == null) return false;
+        try {
+            if (sid == null || sid < 0 || a.getPackageManager().getPackageInstaller().getSessionInfo(sid) == null) {
+                throw new IllegalStateException("session gone");
+            }
+            Store.busy.put(id, Store.WAITING);
+            Store.errors.remove(id);
+            a.startActivity(new android.content.Intent(confirm));
+            // still in front a moment later: the dialog never came up. Hand Update back to try again.
+            Store.MAIN.postDelayed(() -> {
+                if (MainActivity.visible && Store.WAITING.equals(Store.busy.get(id))) Store.setBusy(id, null);
+            }, 3000);
+            return true;
+        } catch (RuntimeException e) {
+            Store.confirms.remove(id);
+            Store.confirmSessions.remove(id);
+            Store.busy.remove(id);
+            return false;
+        }
+    }
 
     // ------------------------------------------------------------ for the page
 
@@ -205,6 +232,14 @@ final class StoreApi {
     public String install(String id) {
         Store.App app = find(id);
         if (app == null || Store.busy.containsKey(id)) return "";
+        if (Store.confirms.containsKey(id)) {   // downloaded and waiting for "Install?": just ask again
+            java.util.concurrent.FutureTask<Boolean> ask = new java.util.concurrent.FutureTask<>(() -> showConfirm(id));
+            Store.MAIN.post(ask);
+            try {
+                if (ask.get(2, java.util.concurrent.TimeUnit.SECONDS)) { Store.MAIN.post(Store::changed); return ""; }
+            } catch (Exception ignored) {
+            }
+        }
         if (Net.check(a) != Net.Problem.NONE) return "network";
         if (!a.getPackageManager().canRequestPackageInstalls()) return "permission";
         Store.setBusy(app.id, "Starting…");

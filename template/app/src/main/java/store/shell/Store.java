@@ -199,4 +199,38 @@ final class Store {
     static void changed() {
         for (Runnable r : listeners) r.run();
     }
+
+    // ------------------------------------------------------------ install confirmations
+    // Android hands over its "Install?" dialog as an Intent. Starting it from the broadcast receiver is a
+    // launch from the background, which some phones (Samsung) quietly refuse. So it is kept here and
+    // started by Genie's own screen: at once if Genie is in front, or when Update is tapped again
+    // (which reopens the same dialog instead of downloading again).
+
+    /** id -> Android's install dialog for that app's session, and the session it belongs to. */
+    static final Map<String, android.content.Intent> confirms = new HashMap<>();
+    static final Map<String, Integer> confirmSessions = new HashMap<>();
+    /** Set while Genie is on screen: shows a confirmation from the activity. Main thread only. */
+    static java.util.function.Consumer<String> confirmer;
+
+    static void askConfirm(String id, android.content.Intent confirm, int sessionId) {
+        MAIN.post(() -> {
+            confirms.put(id, confirm);
+            confirmSessions.put(id, sessionId);
+            if (confirmer != null) {
+                busy.put(id, WAITING);
+                errors.remove(id);
+                confirmer.accept(id);
+            } else {
+                busy.remove(id); // Genie isn't in front: Update shows the dialog when tapped
+            }
+            changed();
+        });
+    }
+
+    static void forgetConfirm(String id) {
+        MAIN.post(() -> {
+            confirms.remove(id);
+            confirmSessions.remove(id);
+        });
+    }
 }
