@@ -14,14 +14,6 @@
     --land: #f1ebdd; --water: #a8c7de; --water-line: #8db3cf; --park: #d3e2c0; --street: #ffffff; --street-edge: #ddd3bf; --bridge: #6b6f78;
     --k-event: #c2410c; --k-see: #17304f; --k-bath: #0e7490; --k-eat: #a16207; --k-drink: #7c3aed; --k-date: #db2777;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { color-scheme: dark;
-      --paper: #12161d; --card: #1b212b; --ink: #ece6da; --muted: #9aa0aa; --line: #2b3240; --tint: #232b37;
-      --navy: #9cc0ea; --on-navy: #10151c; --gold: #e0b45c; --red: #f07b5c;
-      --land: #161b23; --water: #26506f; --water-line: #5d86a8; --park: #1f3327; --street: #2a313d; --street-edge: #2a313d; --bridge: #8b93a0;
-      --k-event: #f97b4a; --k-see: #8fb8ea; --k-bath: #3cc1d6; --k-eat: #e2b04a; --k-drink: #b89af5; --k-date: #f472b6;
-    }
-  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
   body { background: var(--paper); color: var(--ink); font: 400 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -79,7 +71,6 @@
   /* map */
   #map.on { position: fixed; inset: 0; padding: 0; }
   #mapdiv { position: absolute; inset: 0; background: var(--land); z-index: 1; }
-  #mapdiv.dim .leaflet-tile-pane { filter: brightness(.78) contrast(1.05); }
   .leaflet-container { font: inherit; }
   .leaflet-control-attribution { font-size: 10px; margin-bottom: calc(env(safe-area-inset-bottom) + 74px) !important; background: rgba(255,255,255,.75) !important; }
   .pin { background: none; border: 0; }
@@ -87,6 +78,13 @@
   .plbl { display: none; position: absolute; left: 26px; top: 4px; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: #1c2230;
           text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; pointer-events: none; }
   #mapdiv.labels .plbl { display: block; }
+  .me i { display: block; width: 22px; height: 22px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15), 0 1px 4px rgba(0,0,0,.35); }
+  .sttip { font-weight: 700; font-size: 12px; }
+  .bar2 { height: 8px; border-radius: 4px; background: var(--tint); overflow: hidden; margin-top: 16px; }
+  .bar2 i { display: block; height: 100%; background: var(--navy); transition: width .3s; }
+  .toast { position: absolute; z-index: 1001; left: 12px; right: 70px; bottom: calc(env(safe-area-inset-bottom) + 96px); padding: 12px 14px; border-radius: 12px; background: #1c2230; color: #fff; font-size: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .toast button { display: block; margin-top: 8px; min-height: 36px; padding: 0 12px; border-radius: 18px; background: #fff; color: #1c2230; font-weight: 600; }
+  .zoom #locbtn.on { color: #1a73e8; }
   .netnote { position: absolute; z-index: 1001; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 60px); padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: 14px; }
   .netnote button { display: block; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--navy); color: var(--on-navy); font-weight: 600; }
   .maptools { position: absolute; z-index: 1000; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 12px 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
@@ -141,10 +139,11 @@
 
 <section class="view" id="map">
   <div id="mapdiv"></div>
-  <div class="netnote" id="netnote" hidden>The map needs the internet (places you've looked at stay cached).<button id="netbtn">Network settings</button></div>
+  <div class="netnote" id="netnote" hidden>The map needs the internet once. Tap “⤓ Offline” to keep it on the phone.<button id="netbtn">Network settings</button></div>
   <div class="maptools" id="layers"></div>
   <div class="legend"><span><i style="background:var(--k-event)"></i>Event</span><span><i style="background:var(--k-see)"></i>Sight</span><span><i style="background:var(--k-bath)"></i>Bath</span><span><i style="background:var(--k-eat)"></i>Eat</span><span><i style="background:var(--k-drink)"></i>Drink</span><span><i style="background:var(--k-date)"></i>For two</span></div>
-  <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+  <div class="toast" id="toast" hidden></div>
+  <div class="zoom"><button id="locbtn" aria-label="Show my position"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg></button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
 </section>
 
 <section class="view" id="explore">

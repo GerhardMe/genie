@@ -4,9 +4,10 @@ summary: A pocket guide to Budapest for the weekend of 11-13 December 2026
 description: |
   What's on in Budapest this weekend (Christmas markets, ballet, concerts, markets), the sights
   worth seeing, what to eat and drink, and practical tips. Save what you like into your own plan.
-  The guide works offline; the map (OpenStreetMap, with a public-transport layer) needs the internet.
+  The guide works offline. The map (OpenStreetMap, with metro and tram lines) can be downloaded once
+  and kept, and shows where you are.
 categories: [Navigation]
 color: "#17304f"
 icon: "Bp"
-capabilities: [internet]   # map tiles (OpenStreetMap); the guide itself works offline
+capabilities: [internet, location]   # map tiles and transit lines from OpenStreetMap; your dot on the map
 background: "#f6f1e7"
