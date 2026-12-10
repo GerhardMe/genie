@@ -132,7 +132,9 @@ final class ScreenApi {
     }
 
     private void setBars(int top, int bottom) {
-        if (top == barColor && bottom == navColor) return;
+        // Same colours as before: nothing to do, unless the icons were never set (the page can start
+        // with the very colour the window began with, and the icons would keep the system's choice).
+        if (top == barColor && bottom == navColor && appearance != -1) return;
         barColor = top; navColor = bottom;
         paintBars();
     }
