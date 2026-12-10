@@ -189,10 +189,10 @@ function render() {
 
 // ------------------------------------------------------------------ start
 
-// Dark unless the owner chose light (the moon in the corner); remembered on this phone.
+// Light unless the owner chose dark (the moon in the corner); remembered on this phone.
 $('#theme').onclick = () => {
-  const light = document.documentElement.classList.toggle('light');
-  try { localStorage.setItem('genie.theme', light ? 'light' : 'dark'); } catch (e) {}
+  const dark = document.documentElement.classList.toggle('dark');
+  try { localStorage.setItem('genie.theme', dark ? 'dark' : 'light'); } catch (e) {}
 };
 $('#refresh').onclick = () => { if (G) { if (G.store.network()) offline(); G.store.refresh(); } };
 function showPending() {

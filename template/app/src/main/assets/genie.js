@@ -164,13 +164,15 @@
 
   // The system bars take the colours at the page's top and bottom edges (a theme-color meta wins
   // for the top), so they look like part of the app. genie.screen.barColor() overrides this.
+  // a colour that shows: not 'transparent' and not rgba(…, 0) (but rgb(0, 0, 0), black, does show)
+  function shows(v) { return !!v && v !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(v); }
   function bg(el) {
     for (; el && el.nodeType === 1; el = el.parentElement) {
       var v = getComputedStyle(el).backgroundColor;
-      if (v && v !== 'transparent' && !/,\s*0\)$/.test(v)) return v;
+      if (shows(v)) return v;
     }
     var b = getComputedStyle(document.body || document.documentElement).backgroundColor;
-    return b && b !== 'transparent' && !/,\s*0\)$/.test(b) ? b : '';
+    return shows(b) ? b : '';
   }
   function at(y) {
     var xs = [innerWidth / 2, 8, innerWidth - 8];

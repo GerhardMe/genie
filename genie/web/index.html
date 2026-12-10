@@ -6,8 +6,8 @@
 <title>Genie</title>
 <link rel="stylesheet" href="style.css">
 <script>
-  // the theme before the first paint: dark unless the owner picked light (no flash of white)
-  try { if (localStorage.getItem('genie.theme') === 'light') document.documentElement.classList.add('light'); } catch (e) {}
+  // the theme before the first paint: light unless the owner picked dark (no flash)
+  try { if (localStorage.getItem('genie.theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
 </script>
 </head>
 <body>

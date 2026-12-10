@@ -1,20 +1,10 @@
 /* Genie in Time's design language: Newsreader, two colours (--bg, --fg) and the tones mixed from them,
    hairlines, a quiet centred heading, outline buttons with a filled one for the main action.
-   Dark by default; the moon in the corner switches to light. */
+   Light by default; the moon in the corner switches to dark. */
 @font-face { font-family: "Newsreader"; src: url(fonts/newsreader.woff2) format("woff2"); font-weight: 200 800; font-style: normal; }
 @font-face { font-family: "Newsreader"; src: url(fonts/newsreader-italic.woff2) format("woff2"); font-weight: 200 800; font-style: italic; }
 
 :root {
-  --bg: #000000;
-  --fg: #a8a8a8;
-  --soft: color-mix(in srgb, var(--fg) 80%, var(--bg));
-  --line: color-mix(in srgb, var(--fg) 32%, var(--bg));
-  --fill: color-mix(in srgb, var(--fg) 14%, var(--bg));
-  --danger: #c8735a;
-  --gold: #c9a45c;   /* the lamp's gold: only for the small ornaments and progress */
-  color-scheme: dark;
-}
-:root.light {
   --bg: #ffffff;
   --fg: #5c5c5c;
   --soft: color-mix(in srgb, var(--fg) 78%, var(--bg));
@@ -23,6 +13,16 @@
   --danger: #a8492f;
   --gold: #a07a35;
   color-scheme: light;
+}
+:root.dark {
+  --bg: #000000;
+  --fg: #a8a8a8;
+  --soft: color-mix(in srgb, var(--fg) 80%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 32%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --danger: #c8735a;
+  --gold: #c9a45c;   /* the lamp's gold: only for the small ornaments and progress */
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
@@ -35,7 +35,7 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 .corner { position: absolute; top: max(8px, env(safe-area-inset-top)); width: 48px; height: 48px; display: grid; place-items: center; z-index: 2; }
 .corner.left { left: 8px; }
 .corner.right { right: 8px; }
-:root:not(.light) .i-moon, :root.light .i-sun { display: none; }   /* the one you'd switch to */
+:root.dark .i-moon, :root:not(.dark) .i-sun { display: none; }   /* the one you'd switch to */
 .corner svg { width: 22px; height: 22px; fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #refresh.spin svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -71,7 +71,7 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 .app { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 4px; width: 100%; text-align: left; border-bottom: 1px solid var(--line); }
 .app:active { background: var(--fill); }
 .app img { width: 46px; height: 46px; border-radius: 50%; background: var(--fill); flex: none; box-shadow: 0 0 0 1px var(--line); }
-:root:not(.light) .app img { filter: brightness(.88); }
+:root.dark .app img { filter: brightness(.88); }
 .app .text { flex: 1; min-width: 0; }
 .app .name { font-size: 21px; font-weight: 400; line-height: 1.2; }
 .app .summary { font-size: 14px; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -102,7 +102,7 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 .backdrop { position: absolute; inset: 0; background: color-mix(in srgb, var(--fg) 22%, transparent); animation: fade .2s ease-out; }
 .panel { position: relative; width: 100%; max-width: 640px; max-height: 88vh; overflow: auto; background: var(--bg);
          border-radius: 20px 20px 0 0; padding: 22px 20px max(20px, env(safe-area-inset-bottom)); animation: up .22s ease-out; }
-:root:not(.light) .panel { border-top: 1px solid var(--line); }
+:root.dark .panel { border-top: 1px solid var(--line); }
 @keyframes up { from { transform: translateY(40px); opacity: .4; } }
 @keyframes fade { from { opacity: 0; } }
 .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: -10px auto 16px; }
