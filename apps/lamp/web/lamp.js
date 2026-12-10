@@ -291,7 +291,7 @@ TB.def('lamp', (root, ctx) => {
 
   ctx.awake(true);
   if (G) G.screen.fullscreen(true);   // light the whole screen, bars and all
-  setMode(S.mode);
+  setMode('flame');   // always opens on the flame; brightness and colours are kept
   drawStat();
   return () => {
     cancelAnimationFrame(raf); clearInterval(statT); clearInterval(fadeT); clearTimeout(sayT); clearTimeout(railT); clearTimeout(holdT);
