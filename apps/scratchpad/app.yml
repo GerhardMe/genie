@@ -5,7 +5,8 @@ description: |
   A single running document for not forgetting things. It opens with the keyboard up and the
   cursor at the end, so a thought goes down in a second. Tap the microphone for a voice memo.
   Every word remembers when it was written: times show in the margin, and tapping a word tells
-  you exactly when. Shows the last 7 days by default; switch to today, 3 days, 30 days or everything.
+  you exactly when. Shows the last 7 days by default; switch to today, 3 days or the month.
+  Notes older than a month are deleted by themselves. Light, dark or as the phone, in colours you choose.
   Set in Newsreader (SIL OFL), like Time.
 categories: [Office]
 color: "#f4f4f4"

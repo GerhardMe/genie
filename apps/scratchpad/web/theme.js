@@ -1,13 +1,12 @@
 'use strict';
-// Light and dark themes, like Time's: each is two colours (background, text) that can be changed;
-// which one shows follows the sleep schedule by default (dark from bedtime to wake-up).
+// Light and dark themes, like Time's: each is two colours (background, text) that can be changed.
+// Scratchpad has its own choice of theme (light, dark, or as the system), not Time's day and night.
 (() => {
 const KEY = 'scratchpad.settings';
 const DEFAULTS = {
-  theme: 'sleep',                         // system | light | dark | sleep
+  theme: 'light',                         // light | dark | system
   light: { bg: '#ffffff', fg: '#5c5c5c' },
   dark: { bg: '#000000', fg: '#a8a8a8' },
-  sleep: { bed: '23:00', wake: '07:00' },
 };
 const PRESETS = {
   light: [['#ffffff', '#5c5c5c'], ['#f4f1ea', '#5e5446'], ['#eef1ee', '#465448'], ['#eef1f5', '#46526a'], ['#fbefe9', '#7a4a38'], ['#ffffff', '#111111']],
@@ -18,8 +17,9 @@ try {
   const s = JSON.parse(localStorage.getItem(KEY) || '{}');
   S = Object.assign(structuredClone(DEFAULTS), s, {
     light: Object.assign({}, DEFAULTS.light, s.light), dark: Object.assign({}, DEFAULTS.dark, s.dark),
-    sleep: Object.assign({}, DEFAULTS.sleep, s.sleep),
   });
+  delete S.sleep;
+  if (!['light', 'dark', 'system'].includes(S.theme)) S.theme = 'light';   // it used to follow a sleep schedule
 } catch (e) { S = structuredClone(DEFAULTS); }
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
@@ -35,17 +35,11 @@ const el = (tag, props = {}, ...kids) => {
   return e;
 };
 
-const hm = (s) => s.split(':').map(Number);
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
-function inSleep(now = new Date()) {
-  const [bh, bm] = hm(S.sleep.bed), [wh, wm] = hm(S.sleep.wake);
-  const t = now.getHours() * 60 + now.getMinutes(), b = bh * 60 + bm, w = wh * 60 + wm;
-  return b < w ? t >= b && t < w : t >= b || t < w;
-}
 let previewMode = null;   // while editing a theme's colours, show that theme
 function isDark() {
   if (previewMode) return previewMode === 'dark';
-  return S.theme === 'dark' || (S.theme === 'system' && darkQuery.matches) || (S.theme === 'sleep' && inSleep());
+  return S.theme === 'dark' || (S.theme === 'system' && darkQuery.matches);
 }
 function applyTheme() {
   const dark = isDark(), c = S[dark ? 'dark' : 'light'];
@@ -57,7 +51,6 @@ function applyTheme() {
 }
 window.applyTheme = applyTheme;
 darkQuery.addEventListener('change', applyTheme);
-setInterval(applyTheme, 30e3);            // bedtime and wake-up pass while the app is open
 applyTheme();
 
 // ---------- settings sheet (same pieces as Time's) ----------
@@ -126,20 +119,13 @@ function colourEditor() {
   draw();
   return wrap;
 }
-const themeName = { system: 'System', light: 'Light', dark: 'Dark', sleep: 'By sleep schedule' };
+const themeName = { light: 'Light', dark: 'Dark', system: 'As the phone' };
 function openSettings() {
   const box = $('#settings-in');
   box.replaceChildren(
-    fold('Theme', () => themeName[S.theme] + ' · ' + (isDark() ? 'dark' : 'light') + ' now', (body, refresh) => body.replaceChildren(
-      seg(Object.entries(themeName), S.theme, (k) => { S.theme = k; previewMode = null; save(); applyTheme(); refresh(); }),
-      el('p', { class: 'note' }, 'By sleep schedule: dark from bedtime to wake-up.'))),
+    el('div', { class: 'theme-pick' }, el('span', {}, 'Theme'),
+      seg(Object.entries(themeName), S.theme, (k) => { S.theme = k; previewMode = null; save(); applyTheme(); })),
     fold('Colours', () => '', (body) => body.replaceChildren(colourEditor()), () => { previewMode = null; applyTheme(); }),
-    fold('Sleep', () => S.sleep.bed + ' – ' + S.sleep.wake, (body) => {
-      const bed = el('input', { type: 'time', value: S.sleep.bed }), wake = el('input', { type: 'time', value: S.sleep.wake });
-      bed.onchange = () => { S.sleep.bed = bed.value || S.sleep.bed; save(); applyTheme(); };
-      wake.onchange = () => { S.sleep.wake = wake.value || S.sleep.wake; save(); applyTheme(); };
-      body.replaceChildren(field('Bedtime', bed), field('Wake up', wake));
-    }),
     el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSettings }, 'Done')),
     window.genie ? el('p', { class: 'note', style: 'text-align:center' }, 'Scratchpad ' + genie.app.version.name) : '',
   );

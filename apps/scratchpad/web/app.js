@@ -40,6 +40,25 @@ function save() {
   catch (e) { flash('Could not save: storage full'); }
 }
 const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
+// Notes older than a month go by themselves: a line is deleted once nothing on it was written in the
+// last 30 days (the Month view). Voice memos on those lines go with them (sweepMemos).
+function prune() {
+  const cut = cutoff('30d');
+  let keepText = '', keepTimes = [], start = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && text[i] !== '\n') continue;
+    const end = Math.min(i + 1, text.length);   // the line with its newline
+    let newest = -Infinity;
+    for (let j = start; j < end; j++) if (times[j] > newest) newest = times[j];
+    if (newest >= cut) { keepText += text.slice(start, end); keepTimes.push(...times.slice(start, end)); }
+    start = end;
+  }
+  if (keepText.length === text.length) return false;
+  text = keepText; times = keepTimes;
+  undoStack.length = 0; undoBtn.hidden = true;   // undo can't bring back what has gone
+  save();
+  return true;
+}
 
 let dbp;
 function db() {
@@ -422,7 +441,7 @@ function wake() {
   if (rec || document.hidden || !$('settings').hidden) return;
   const away = Date.now() - lastShown;
   lastShown = Date.now();
-  if (away > 5 * 60000) { freshLine(); period = '7d'; computeHidden(); layout(); toEnd(); }
+  if (away > 5 * 60000) { prune(); freshLine(); period = '7d'; computeHidden(); layout(); toEnd(); sweepMemos(); }
   else if (window.genie && document.activeElement === ta) genie.screen.showKeyboard();
 }
 document.addEventListener('visibilitychange', () => {
@@ -519,6 +538,7 @@ window.addEventListener('resize', layout);
 
 window.scratchFocus = () => { layout(); toEnd(); };
 load();
+prune();
 freshLine();
 computeHidden();
 doLayout();
