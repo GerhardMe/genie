@@ -1161,13 +1161,6 @@ function drawOctoArm(o, b, skin, deep) {
       ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
     }
   }
-  ctx.fillStyle = 'rgba(241,217,190,.75)';                  // a row of little suckers
-  for (let i = 3; i < total - 1; i += 2) {
-    const u = i / total, r = 1.3 * (1 - u) + 0.5;
-    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0) || 1;
-    const off = (5 * (1 - u) + 1.4) * 0.3;
-    ctx.beginPath(); ctx.arc(pts[i][0] + (y1 - y0) / l * off * dir, pts[i][1] - (x1 - x0) / l * off * dir, r, 0, 7); ctx.fill();
-  }
 }
 function drawOcto() {
   const o = octo;
