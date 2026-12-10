@@ -584,11 +584,11 @@ function editAlarm(orig, base, draft, page) {
     drawGraphs();
     offsetBox.replaceChildren(detail && a.light && a.sound !== 'none' ? offsetSlider : '');
     const fades = [a.light && 'light ' + mmss(plan(a).light.from - plan(a).light.to), a.sound !== 'none' && 'sound ' + mmss(plan(a).sound.from - plan(a).sound.to)].filter(Boolean);
-    detailBtn.replaceChildren(el('span', {}, 'Timing'), el('span', { class: 'row-val' }, (fades.length ? fades.join(', ') : 'fades and offset') + ' ›'));
+    detailBtn.replaceChildren(el('span', {}, 'Full control'), el('span', { class: 'row-val' }, (fades.length ? fades.join(', ') : 'fades and offset') + ' ›'));
   }
   wakeBox.append(...graphs.map(g => g.row), axis);
   // Simple by default: light and sound on or off and one smooth start for both. The fade graphs and the
-  // offset have a page of their own, Timing.
+  // offset have a page of their own, Full control.
   const detailBtn = el('button', { class: 'row-btn timing', onclick: () => { stopListening(); editAlarm(orig, base, a, 'timing'); } });
   const fadeOf = () => Math.max(a.light ? fadeLen(a, 'light') : 0, a.sound !== 'none' ? fadeLen(a, 'sound') : 0);
   const smooth = stepper('Smooth start', Math.round(fadeOf() * 60), 0, FADE_MAX * 60, 30,
@@ -631,7 +631,7 @@ function editAlarm(orig, base, draft, page) {
     if (page === 'timing') {
       const back = () => editAlarm(orig, base, a);
       box.append(
-        el('button', { class: 'back', onclick: back }, '‹ Timing'),
+        el('button', { class: 'back', onclick: back }, '‹ Full control'),
         el('p', { class: 'hint' }, 'Drag a graph to set how long the light or the sound fades in, up to 5 minutes. With both on, the offset sets which is full first.'),
         wakeBox,
         el('div', { class: 'steppers' }, offsetBox),
@@ -820,17 +820,11 @@ function renderSleep() {
     sl.bed = b; sl.wake = w; bed.textContent = fmtHM(b); wake.textContent = fmtHM(w);
     $('#s-when').textContent = fmtLen(sleepLength(b, w)) + ' of sleep';
   }, change);
-  const following = S.alarms.filter(a => a.peg);
   box.replaceChildren(
     el('div', { class: 'dial-wrap' },
       el('div', { class: 'bt bt-bed' }, el('span', {}, 'Bedtime'), bed),
       el('div', { class: 'bt bt-wake' }, el('span', {}, 'Wake up'), wake),
       dial),
-    el('div', { class: 'sec-title' }, 'Alarms that follow it'),
-    ...following.map(a => el('button', { class: 'row-btn', onclick: () => editAlarm(a) },
-      el('span', {}, fmtHM(a.time) + (a.label ? ' · ' + a.label : '')),
-      el('span', { class: 'row-val' }, (a.on ? daysText(a.days) : 'off') + ' · ' + (a.peg.offset ? (a.peg.offset > 0 ? '+' : '−') + Math.abs(a.peg.offset) + ' min' : 'wake-up') + ' ›'))),
-    following.length ? '' : el('p', { class: 'note' }, 'None yet. In an alarm, choose “With the sleep schedule”: it then follows the wake-up time (or some minutes before or after it).'),
     el('div', { class: 'sec-title' }, 'Evening'),
     field('Bedtime reminder', toggleBtn(sl.remind, v => {
       sl.remind = v; sl.before = 0; change();

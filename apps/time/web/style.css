@@ -300,6 +300,8 @@ input[type=time]::-webkit-calendar-picker-indicator { display: none; }
            font-variant-numeric: tabular-nums; color: var(--soft); }
 .wheel.ready .wh-item { transition: color .15s, font-size .15s; }   /* only once it shows: nothing pops in on opening */
 .wh-item.on { color: var(--fg); font-size: 60px; }
+/* Newsreader's numerals sit high in their line: nudge them down so they are centred between the lines */
+.wh-item { padding-top: .24em; }
 .wh-label { position: sticky; bottom: 0; }
 .wh-label { display: none; }
 .wh-colon { font-size: 40px; font-weight: 300; margin-top: -6px; }
