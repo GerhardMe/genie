@@ -1,0 +1,15 @@
+id: io.github.gerhardme.asterism
+name: Asterism
+summary: Draw your own constellations on a night sky. Each one gets a name and a myth.
+description: |
+  A night sky that is all yours. Drag from star to star to draw a constellation and it plays a
+  little tune as you go; when you're done it gets a name and a myth of its own. Catch shooting
+  stars for wishes. In light mode the sky turns into an old star chart. Made by Claude, for fun.
+categories: [Games]
+color: "#0b1430"
+icon: "As"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+capabilities: []   # offline: no internet
+background: "#070b1d"

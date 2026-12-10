@@ -55,7 +55,7 @@ Each one adds Android permissions and its own part of `window.genie`. Ask for as
 | `internet`   | network access (without it the app is fully offline)                            | `apps/time`      |
 | `microphone` | `getUserMedia({audio: true})`; Android asks the owner once                       | `apps/scratchpad`|
 | `alarms`     | a clock app: alarms that ring with the app closed, `genie.alarms`                | `apps/time`      |
-| `widget`     | a resizable home-screen clock, `genie.widget`; optional `widget_font: widget/font.ttf` and `widget_date_font:` (static TTF/OTF, no woff2) | `apps/time` |
+| `widget`     | resizable home-screen clocks (digital and analog), `genie.widget`; optional `widget_font: widget/font.ttf` and `widget_date_font:` (static TTF/OTF, no woff2) | `apps/time` |
 | `launcher`   | can be the Home app and may list and open every app, `genie.launcher`            | `apps/fishtank`  |
 
 They are defined in `CAPABILITIES` in `scripts/build.py` (permissions and manifest parts), with a
@@ -107,7 +107,9 @@ own scripts run. Areas marked with a capability exist only when the app has it (
   shadow, dark under light text unless `shadowColor`); `align` 'left'|'center'|'right'; `next` `[{at (epoch ms), text}]`: a line
   under the date showing the first still to come (e.g. the next alarms); `open` a hash like '#alarm' the app
   opens at when the widget is tapped. The widget is drawn natively, keeps time by itself and sizes its text
-  to the widget.
+  to the widget. `analog: {color, shadowColor, shadow, size, vpos, align, marks: 'dots'|'numerals'|'none',
+  ring, date, open}` sets up the analog clock (`AnalogWidget.java`), the second widget the capability adds.
+  `placed()` / `placed('analog')`: the placed widget's size in dp, or null.
 - Opening at a screen: a widget tap with `open` loads the page at that hash, or sets `location.hash` if the
   app is already open (listen for `hashchange`). Keep `location.hash` in step with the screen shown
   (`history.replaceState`) so a tap always changes it.

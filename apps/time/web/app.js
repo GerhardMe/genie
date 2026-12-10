@@ -32,6 +32,7 @@ const DEFAULTS = {
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
     widget: { pair: null, date: true, next: true, shadow: .5, lineShadow: .7, align: 'center', size: 1, vpos: 0 },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
+    analog: { pair: null, marks: 'dots', ring: false, date: false, shadow: .5, align: 'center', size: .9, vpos: .5 },   // the analog widget; pair as above
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -48,6 +49,7 @@ function load() {
     return Object.assign(d, s, { settings: Object.assign(d.settings, s.settings || {}, {
       sleep: Object.assign(d.settings.sleep, (s.settings || {}).sleep || {}),
       widget: Object.assign(d.settings.widget, (s.settings || {}).widget || {}),
+      analog: Object.assign(d.settings.analog, (s.settings || {}).analog || {}),
       light: Object.assign(d.settings.light, (s.settings || {}).light || {}),
       dark: Object.assign(d.settings.dark, (s.settings || {}).dark || {}),
     }) });
@@ -85,6 +87,9 @@ function pushWidget() {
     date: w.date, size: w.size, vpos: w.vpos || 0, lineShadow: w.lineShadow, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
     // the widget shows the first of these still to come (it redraws itself each minute)
     next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
+  const an = s.analog, ap = an.pair || w.pair || s.light;   // the analog clock: its own colours, else the digital one's
+  cfg.analog = { color: ap.bg, shadowColor: ap.fg, shadow: an.shadow, size: an.size, vpos: an.vpos, align: an.align,
+    marks: an.marks, ring: an.ring, date: an.date, open: '#alarm' };
   const json = JSON.stringify(cfg);
   if (json !== widgetSent) { widgetSent = json; G.widget.set(cfg); }
 }
@@ -302,15 +307,38 @@ function renderAlarms() {
   const sorted = [...S.alarms].sort((x, y) => x.time.localeCompare(y.time));
   for (const a of sorted) {
     const meta = [a.label, daysText(a.days), a.peg ? 'follows sleep' : ''].filter(Boolean).join(' · ');
-    box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') },
-      el('button', { class: 'info', style: 'text-align:left', onclick: () => editAlarm(a) },
-        el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta)),
+    const info = el('button', { class: 'info', style: 'text-align:left', onclick: () => { if (!held) editAlarm(a); } },
+      el('div', { class: 't' }, fmtHM(a.time)), el('div', { class: 'meta' }, meta));
+    // a long press renames it, right there in the list
+    let held = false, hold = 0, x0 = 0, y0 = 0;
+    const cancel = () => clearTimeout(hold);
+    info.addEventListener('pointerdown', e => {
+      held = false; x0 = e.clientX; y0 = e.clientY;
+      hold = setTimeout(() => { held = true; if (G) G.device.vibrate(10); rename(a, info); }, 550);
+    });
+    info.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) cancel(); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) info.addEventListener(ev, cancel);
+    info.addEventListener('contextmenu', e => e.preventDefault());
+    box.append(el('div', { class: 'alarm' + (a.on ? '' : ' off') }, info,
       switchEl(a.on, e => {
         const b = e.currentTarget; a.on = !a.on; b.classList.toggle('on', a.on);
         setTimeout(() => { sync(); renderAlarms(); if (a.on) toast(a); }, 220);   // let it slide first
       })));
   }
   renderAccess();
+}
+// Rename an alarm in the list: its line under the time becomes a text field. Enter or leaving it
+// saves; empty removes the label.
+function rename(a, info) {
+  const input = el('input', { type: 'text', class: 'rename', placeholder: 'Label', value: a.label || '', enterkeyhint: 'done' });
+  const box = el('div', { class: 'info' }, el('div', { class: 't' }, fmtHM(a.time)), input);
+  let done = false;
+  const finish = () => { if (done) return; done = true; a.label = input.value.trim(); sync(); renderAlarms(); };
+  input.onkeydown = e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = a.label || ''; input.blur(); } };
+  input.onblur = finish;
+  info.replaceWith(box);
+  input.focus(); input.select();
+  if (G) G.screen.showKeyboard();
 }
 function toast(a) {
   const n = occurrences(a, Date.now(), 8)[0];
@@ -508,142 +536,65 @@ const melodyKey = a => a.sound === 'nrk' ? 'nrk:' + a.channel : a.sound;
 const melodyName = a => a.sound === 'file' && a.fileName ? a.fileName.replace(/\.[^.]+$/, '')
   : (MELODIES.flatMap(g => g[1]).find(m => m[0] === melodyKey(a)) || ['', soundName(a)])[1];
 
-// The alarm editor. The wake-up is two tracks side by side, the light and the sound, each starting
-// some minutes before the wake-up time and full at it; the melody has a page of its own. For the
-// time is either set, or follows the sleep schedule's wake-up (peg) with an offset.
-// `draft` carries unsaved changes between the editor and the melody page.
-// page 'timing': the wake-up's details on a page of their own (the fade graphs and the offset).
+// The alarm editor: when (the time, set or following the sleep schedule's wake-up, and the days),
+// then one line each for the light, the sound, the fade-in and the snooze. The melody (with its
+// volume) and the fade-in (graphs, offset, Try) have pages of their own. Labels are not here:
+// a long press on an alarm in the list renames it.
+// `draft` carries unsaved changes between the editor and its pages.
 function editAlarm(orig, base, draft, page) {
   const a = draft || (orig ? structuredClone(orig) : newAlarm(base));
   if (a.sound !== 'none') a.melody = a.sound;
-  // the clock time some minutes before the alarm: read from a.time each time, so the graphs follow a new alarm time
-  const at = mins => { const [wh, wm] = hm(a.time), d = new Date(); d.setHours(wh, wm, 0, 0); d.setTime(d - Math.round(mins * 60) * 1000); return fmtTime(d, d.getSeconds()); };
-  let drawSound = () => {};   // the melody and volume, shown while the sound is on
-
-  // The wake-up as two straight-line graphs on one time axis, light over sound: each rises from its
-  // start node to full and stays full; the alarm time is the right edge. Drag a start node (or tap the
-  // row) to set that soft start. The offset (both on) moves which is full first.
-  const wakeBox = el('div');
-  let axisSpan = FADE_MAX;   // minutes shown, left edge to the alarm time; only changes with the offset, never mid-drag
-  const x = mins => (1 - mins / axisSpan) * 100;
-  const isOn = kind => kind === 'light' ? a.light : a.sound !== 'none';
-  function graph(kind, name) {
-    const val = el('span', { class: 'gr-val' }), toggleBox = el('span'), plot = el('div', { class: 'gr-plot' });
-    const row = el('div', { class: 'gr ' + kind }, el('div', { class: 'gr-head' }, el('span', { class: 'gr-name' }, name), val, toggleBox), plot);
-    const update = () => {
-      const on = isOn(kind), t = plan(a)[kind], ramp = t.from - t.to;
-      row.classList.toggle('off', !on);
-      val.textContent = on ? (ramp ? mmss(ramp) + ' fade · from ' + at(t.from) : 'straight on at ' + at(t.to)) : 'off';
-      plot.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-        <line x1="0" y1="36" x2="100" y2="36" class="base"/>${on ? `
-        <polygon points="${x(t.from)},36 ${x(t.to)},4 100,4 100,36" class="area"/>
-        <polyline points="0,36 ${x(t.from)},36 ${x(t.to)},4 100,4" class="line"/>` : ''}</svg>`
-        + (on ? `<span class="node" style="left:${x(t.from)}%"></span><span class="node full" style="left:${x(t.to)}%"></span>` : '');
-    };
-    toggleBox.append(toggleBtn(isOn(kind), v => {
-      if (kind === 'light') a.light = v; else a.sound = v ? a.melody || 'birds' : 'none';
-      drawWake(); drawSound();
-    }));
-    // drag (or tap) anywhere on the plot: the start node follows, in whole seconds, up to FADE_MAX
-    const set = e => {
-      if (!isOn(kind)) return;
-      const b = plot.getBoundingClientRect(), f = clamp((e.clientX - b.left) / b.width, 0, 1);
-      const v = clamp(Math.round(((1 - f) * axisSpan - plan(a)[kind].to) * 60), 0, FADE_MAX * 60) / 60;
-      if (kind === 'light') a.lightRamp = v; else a.soundRamp = v;
-      drawGraphs();   // both, and the Try button's length
-    };
-    plot.addEventListener('pointerdown', e => { if (!isOn(kind)) return; plot.setPointerCapture(e.pointerId); set(e); plot.onpointermove = set; });
-    plot.addEventListener('pointerup', () => plot.onpointermove = null);
-    plot.addEventListener('pointercancel', () => plot.onpointermove = null);
-    return { row, update };
-  }
-  const graphs = [graph('light', 'Light'), graph('sound', 'Sound')];
-  const axis = el('div', { class: 'gr-axis' }), offsetBox = el('div');
-  const offsetSlider = stepper('Offset', a.offset || 0, -30, 30, 1,
-    o => [!o ? '0 min' : (o > 0 ? '+' : '−') + Math.abs(o) + ' min', !o ? 'together' : o > 0 ? 'light first' : 'sound first'], v => {
-    a.offset = v;
-    axisSpan = FADE_MAX + Math.abs(v);
-    drawGraphs();
-  });
-  // Try: the wake-up as it will be, in real time; the button says how long, from the first light or sound to full
-  const tryBtn = el('button', { class: 'pill try', onclick: () => { stopListening(); preview(a); } });
-  function drawGraphs() {
-    graphs.forEach(g => g.update());
-    const m = lead(a);
-    const sec = Math.round(m * 60 % 60), len = (m < 60 ? Math.floor(m) + ' min' : fmtLen(Math.floor(m))) + (sec ? ' ' + sec + ' s' : '');
-    tryBtn.textContent = m ? 'Try the whole wake-up · ' + len : 'Try the alarm';
-    axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
-  }
-  function drawWake() {   // after a switch: which parts show
-    const detail = page === 'timing';
-    wakeBox.className = 'wake' + (detail ? '' : ' simple');
-    axisSpan = FADE_MAX + Math.abs(a.offset || 0);
-    drawGraphs();
-    offsetBox.replaceChildren(detail && a.light && a.sound !== 'none' ? offsetSlider : '');
-    const fades = [a.light && 'light ' + mmss(plan(a).light.from - plan(a).light.to), a.sound !== 'none' && 'sound ' + mmss(plan(a).sound.from - plan(a).sound.to)].filter(Boolean);
-    detailBtn.replaceChildren(el('span', {}, 'Full control'), el('span', { class: 'row-val' }, (fades.length ? fades.join(', ') : 'fades and offset') + ' ›'));
-  }
-  wakeBox.append(...graphs.map(g => g.row), axis);
-  // Simple by default: light and sound on or off and one smooth start for both. The fade graphs and the
-  // offset have a page of their own, Full control.
-  const detailBtn = el('button', { class: 'row-btn timing', onclick: () => { stopListening(); editAlarm(orig, base, a, 'timing'); } });
-  const fadeOf = () => Math.max(a.light ? fadeLen(a, 'light') : 0, a.sound !== 'none' ? fadeLen(a, 'sound') : 0);
-  const smooth = stepper('Smooth start', Math.round(fadeOf() * 60), 0, FADE_MAX * 60, 30,
-    v => [v ? mmss(v / 60) : 'off', v ? 'fade in' : 'straight on'],
-    v => { a.lightRamp = a.soundRamp = v / 60; drawWake(); });
+  if (page === 'timing') return fadePage(orig, base, a);
   sheet(box => {
+    // the time: typed, or the sleep schedule's wake-up plus an offset
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
-    time.oninput = time.onchange = () => { if (time.value) { a.time = time.value; drawGraphs(); } };
-    const when = el('div', { class: 'when' },
-      seg([['set', 'At a set time'], ['peg', 'With the sleep schedule']], a.peg ? 'peg' : 'set', k => {
-        a.peg = k === 'peg' ? { offset: 0 } : null;
-        if (a.peg) a.time = pegTime(0);
-        editAlarm(orig, base, a);
-      }));
-    const timeBox = a.peg ? el('div', { class: 'peg' },
-      el('div', { class: 'time-in peg-time' }, fmtHM(a.time)),
-      slider('Wake-up ' + fmtHM(S.settings.sleep.wake), -60, 60, 1, a.peg.offset, pegText, v => {
-        a.peg.offset = v; a.time = pegTime(v); timeBox.querySelector('.peg-time').textContent = fmtHM(a.time); drawGraphs();
-      }),
-      el('button', { class: 'link', onclick: () => closeSheet(() => show('sleep')) }, 'Change the sleep schedule →')) : time;
+    time.oninput = time.onchange = () => { if (time.value) a.time = time.value; };
+    const pegShow = el('div', { class: 'time-in peg-time' });
+    const timeBox = el('div', { class: 'time-box' }), pegBox = el('div', { class: 'peg-line' });
+    const showPeg = () => { a.time = pegTime(a.peg.offset || 0); pegShow.textContent = fmtHM(a.time); };
+    const drawWhen = () => {
+      if (a.peg) showPeg(); else time.value = a.time;
+      timeBox.replaceChildren(a.peg ? pegShow : time);
+      pegBox.replaceChildren(...(a.peg ? [
+        el('span', {}, 'Wake-up ' + fmtHM(S.settings.sleep.wake)),
+        mini(a.peg.offset || 0, -60, 60, 5, o => !o ? 'on time' : Math.abs(o) + ' min ' + (o < 0 ? 'before' : 'after'),
+          v => { a.peg.offset = v; showPeg(); }),
+      ] : []));
+    };
+    const follow = el('div', { class: 'opt follow' }, el('span', { class: 'opt-main' }, 'Follow sleep schedule'),
+      toggleBtn(!!a.peg, v => { a.peg = v ? { offset: 0 } : null; drawWhen(); }));
+    drawWhen();
+
     const days = el('div', { class: 'days' });
     const drawDays = () => days.replaceChildren(...ORDER.map(d => el('button', { class: a.days.includes(d) ? 'on' : '', onclick: () => {
       a.days = a.days.includes(d) ? a.days.filter(x => x !== d) : [...a.days, d]; drawDays();
     } }, DAYS[d][0])));
     drawDays();
-    const label = el('input', { type: 'text', placeholder: 'Label (optional)', value: a.label, style: 'width:100%' });
-    label.oninput = () => a.label = label.value;
 
-    const soundBox = el('div');
-    drawSound = () => {
-      soundBox.replaceChildren(...(a.sound === 'none' ? [] : [
-        el('button', { class: 'row-btn', onclick: () => { stopListening(); melodyPage(orig, base, a); } },
-          el('span', {}, 'Melody'), el('span', { class: 'row-val' }, melodyName(a) + ' ›')),
-        slider('Volume', 10, 100, 5, Math.round(a.volume * 100), v => v + '%', v => { a.volume = v / 100; if (listening) setLevel(a.volume); }),
-      ]));
+    // the wake-up, one line each
+    const soundVal = el('span', { class: 'row-val' }), fadeVal = el('span', { class: 'row-val' });
+    const draw = () => {
+      soundVal.textContent = (a.sound === 'none' ? 'off' : melodyName(a)) + ' ›';
+      fadeVal.textContent = fadeText(a) + ' ›';
     };
-    drawSound();
-    drawWake();
+    // snooze: a switch, and while on, its length (kept while off, for next time)
+    const snoozeBox = el('span');
+    if (a.snooze) a.snoozeLen = a.snooze;
+    const drawSnooze = () => snoozeBox.replaceChildren(a.snooze ? mini(a.snooze, 1, 30, 1, v => v + ' min', v => a.snooze = a.snoozeLen = v) : '');
+    const opt = (label, val, onclick, control) => el('div', { class: 'opt' },
+      onclick ? el('button', { class: 'opt-main', type: 'button', onclick }, el('span', {}, label), val || '')
+              : el('span', { class: 'opt-main' }, label, val || ''),
+      control || '');
+    const lines = el('div', { class: 'opts' },
+      opt('Light', null, null, toggleBtn(a.light, v => { a.light = v; draw(); })),
+      opt('Sound', soundVal, () => { stopListening(); melodyPage(orig, base, a); },
+        toggleBtn(a.sound !== 'none', v => { a.sound = v ? a.melody || 'birds' : 'none'; draw(); })),
+      opt('Fade in', fadeVal, () => { stopListening(); editAlarm(orig, base, a, 'timing'); }),
+      opt('Snooze', snoozeBox, null, toggleBtn(a.snooze > 0, v => { a.snooze = v ? a.snoozeLen || 9 : 0; drawSnooze(); })));
+    draw();
+    drawSnooze();
 
-    if (page === 'timing') {
-      const back = () => editAlarm(orig, base, a);
-      box.append(
-        el('button', { class: 'back', onclick: back }, '‹ Full control'),
-        el('p', { class: 'hint' }, 'Drag a graph to set how long the light or the sound fades in, up to 5 minutes. With both on, the offset sets which is full first.'),
-        wakeBox,
-        el('div', { class: 'steppers one' }, offsetBox),
-        tryBtn,
-        el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: back }, 'Done')));
-      return;
-    }
-    box.append(
-      when, timeBox, days, label,
-      el('div', { class: 'sec-title' }, 'Wake-up'),
-      wakeBox, detailBtn,
-      el('div', { class: 'steppers' }, smooth,
-        stepper('Snooze', a.snooze, 0, 30, 1, v => [v ? v + ' min' : 'off', v ? 'each time' : 'no snooze'], v => a.snooze = v)),
-      soundBox,
-      tryBtn,
+    box.append(timeBox, follow, pegBox, days, lines,
       el('div', { class: 'btns' },
         orig ? el('button', { class: 'pill', onclick: () => { S.alarms = S.alarms.filter(x => x.id !== orig.id); sync(); closeSheet(); } }, 'Delete') : null,
         el('button', { class: 'pill', onclick: closeSheet }, 'Cancel'),
@@ -654,8 +605,101 @@ function editAlarm(orig, base, draft, page) {
           a.on = true;
           if (orig) Object.assign(orig, a); else S.alarms.push(a);
           sync(); closeSheet(); toast(a);
-        } }, 'Save')),
-    );
+        } }, 'Save')));
+  });
+}
+
+// A small inline number picker for a line: − value +, hold to repeat.
+function mini(value, min, max, step, show, onchange) {
+  const val = el('span', { class: 'mini-val' });
+  const draw = () => val.textContent = show(value);
+  const by = d => { const v = clamp(value + d, min, max); if (v !== value) { value = v; draw(); onchange(v); } };
+  const btn = (txt, d, name) => {
+    const b = el('button', { type: 'button', 'aria-label': name }, txt);
+    let t1 = 0, t2 = 0;
+    const end = () => { clearTimeout(t1); clearInterval(t2); };
+    b.addEventListener('pointerdown', () => { by(d); t1 = setTimeout(() => { t2 = setInterval(() => by(d), 110); }, 420); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, end);
+    return b;
+  };
+  draw();
+  return el('span', { class: 'mini' }, btn('−', -step, 'Less'), val, btn('+', step, 'More'));
+}
+
+/** The fade-in in a few words: one length when light and sound fade alike, else each. */
+function fadeText(a) {
+  const len = m => !m ? 'straight on' : m % 1 ? mmss(m) : m + ' min';
+  const l = a.light ? fadeLen(a, 'light') : null, s = a.sound !== 'none' ? fadeLen(a, 'sound') : null;
+  if (l === null && s === null) return 'nothing on';
+  if (l === null || s === null || l === s) return len(l ?? s) + (a.light && a.sound !== 'none' && a.offset ? ', offset' : '');
+  return 'light ' + mmss(l) + ', sound ' + mmss(s);
+}
+
+// The fade-in page: the wake-up as two straight-line graphs on one
+// time axis, light over sound: each rises from its start node to full and stays full; the alarm time
+// is the right edge. Drag a start node (or tap the plot) to set that track's fade. With both on,
+// the offset moves which is full first. Try plays the whole wake-up in real time.
+function fadePage(orig, base, a) {
+  // the clock time some minutes before the alarm
+  const at = mins => { const [wh, wm] = hm(a.time), d = new Date(); d.setHours(wh, wm, 0, 0); d.setTime(d - Math.round(mins * 60) * 1000); return fmtTime(d, d.getSeconds()); };
+  let axisSpan = FADE_MAX;   // minutes shown, left edge to the alarm time; only changes with the offset, never mid-drag
+  const x = mins => (1 - mins / axisSpan) * 100;
+  const isOn = kind => kind === 'light' ? a.light : a.sound !== 'none';
+  function graph(kind, name) {
+    const val = el('span', { class: 'gr-val' }), plot = el('div', { class: 'gr-plot' });
+    const row = el('div', { class: 'gr ' + kind }, el('div', { class: 'gr-head' }, el('span', { class: 'gr-name' }, name), val), plot);
+    const update = () => {
+      const on = isOn(kind), t = plan(a)[kind], ramp = t.from - t.to;
+      row.classList.toggle('off', !on);
+      val.textContent = on ? (ramp ? mmss(ramp) + ' fade · from ' + at(t.from) : 'straight on at ' + at(t.to)) : 'off';
+      plot.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="0" y1="36" x2="100" y2="36" class="base"/>${on ? `
+        <polygon points="${x(t.from)},36 ${x(t.to)},4 100,4 100,36" class="area"/>
+        <polyline points="0,36 ${x(t.from)},36 ${x(t.to)},4 100,4" class="line"/>` : ''}</svg>`
+        + (on ? `<span class="node" style="left:${x(t.from)}%"></span><span class="node full" style="left:${x(t.to)}%"></span>` : '');
+    };
+    // drag (or tap) anywhere on the plot: the start node follows, in whole seconds, up to FADE_MAX
+    const set = e => {
+      if (!isOn(kind)) return;
+      const b = plot.getBoundingClientRect(), f = clamp((e.clientX - b.left) / b.width, 0, 1);
+      const v = clamp(Math.round(((1 - f) * axisSpan - plan(a)[kind].to) * 60), 0, FADE_MAX * 60) / 60;
+      if (kind === 'light') a.lightRamp = v; else a.soundRamp = v;
+      drawGraphs();
+    };
+    plot.addEventListener('pointerdown', e => { if (!isOn(kind)) return; plot.setPointerCapture(e.pointerId); set(e); plot.onpointermove = set; });
+    plot.addEventListener('pointerup', () => plot.onpointermove = null);
+    plot.addEventListener('pointercancel', () => plot.onpointermove = null);
+    return { row, update };
+  }
+  const graphs = [graph('light', 'Light'), graph('sound', 'Sound')];
+  const axis = el('div', { class: 'gr-axis' });
+  const offsetBox = el('div');
+  if (a.light && a.sound !== 'none') offsetBox.append(stepper('Offset', a.offset || 0, -30, 30, 1,
+    o => [!o ? '0 min' : (o > 0 ? '+' : '−') + Math.abs(o) + ' min', !o ? 'together' : o > 0 ? 'light first' : 'sound first'], v => {
+      a.offset = v;
+      axisSpan = FADE_MAX + Math.abs(v);
+      drawGraphs();
+    }));
+  const tryBtn = el('button', { class: 'pill try', onclick: () => preview(a) });
+  function drawGraphs() {
+    graphs.forEach(g => g.update());
+    const m = lead(a);
+    const sec = Math.round(m * 60 % 60), len = (m < 60 ? Math.floor(m) + ' min' : fmtLen(Math.floor(m))) + (sec ? ' ' + sec + ' s' : '');
+    tryBtn.textContent = m ? 'Try the whole wake-up · ' + len : 'Try the alarm';
+    axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
+  }
+  axisSpan = FADE_MAX + Math.abs(a.light && a.sound !== 'none' ? a.offset || 0 : 0);
+  drawGraphs();
+  sheet(box => {
+    const back = () => editAlarm(orig, base, a);
+    box.append(
+      el('button', { class: 'back', onclick: back }, '‹ Fade in'),
+      el('p', { class: 'hint' }, 'Drag a graph to set how long the light or the sound fades in, up to 5 minutes.'
+        + (offsetBox.childElementCount ? ' The offset sets which is full first.' : '')),
+      el('div', { class: 'wake' }, ...graphs.map(g => g.row), axis),
+      el('div', { class: 'steppers one' }, offsetBox),
+      tryBtn,
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: back }, 'Done')));
   });
 }
 
@@ -704,6 +748,7 @@ function melodyPage(orig, base, a) {
     box.append(
       el('button', { class: 'back', onclick: () => { stopListening(); editAlarm(orig, base, a); } }, '‹ Melody'),
       el('p', { class: 'note', style: 'margin-top:0' }, 'Tap to choose and hear it. The radio needs internet; without it the alarm plays birds.'),
+      slider('Volume', 10, 100, 5, Math.round(a.volume * 100), v => v + '%', v => { a.volume = v / 100; if (listening) setLevel(a.volume); }),
       list, songInput,
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: () => { stopListening(); editAlarm(orig, base, a); } }, 'Done')));
   });
@@ -1391,19 +1436,20 @@ function pairPicker(c, parts, presets, onchange) {
 // Colours, a page of its own: Day and Night (the theme; the page shows the one being edited) and the
 // widget's (like the Day theme the other way round, or its own). back: the page it came from.
 function openColours(tab, back) {
-  const w = S.settings.widget;
   sheet(inner => {
     const box = el('div');
     const draw = () => {
-      previewMode = tab === 'widget' ? null : tab; applyTheme();
-      const parts = [seg([['light', 'Day'], ['dark', 'Night'], ['widget', 'Widget']], tab, k => { tab = k; draw(); }), el('div', { class: 'gap' })];
-      if (tab !== 'widget') parts.push(pairPicker(S.settings[tab], [['bg', 'Background'], ['fg', 'Text']], PRESETS[tab], () => { save(); applyTheme(); }));
+      const widget = tab === 'widget' || tab === 'analog';
+      previewMode = widget ? null : tab; applyTheme();
+      const parts = [seg([['light', 'Day'], ['dark', 'Night'], ['widget', 'Clock'], ['analog', 'Analog']], tab, k => { tab = k; draw(); }), el('div', { class: 'gap' })];
+      if (!widget) parts.push(pairPicker(S.settings[tab], [['bg', 'Background'], ['fg', 'Text']], PRESETS[tab], () => { save(); applyTheme(); }));
       else {
-        const preview = widgetPreview();
-        if (!w.pair) w.pair = { ...S.settings.light };   // starts as the Day colours the other way round
+        const w = S.settings[tab], preview = widgetPreview(tab);
+        // starts as the Day colours the other way round (the analog clock: as the digital one)
+        if (!w.pair) w.pair = { ...(tab === 'analog' && S.settings.widget.pair || S.settings.light) };
         parts.push(preview,
-          pairPicker(w.pair, [['bg', 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); preview.redraw(); }),
-          el('p', { class: 'note' }, 'The time in the text colour, its shadow in the shadow colour. The widget stays the same at night.'));
+          pairPicker(w.pair, [['bg', tab === 'analog' ? 'Hands' : 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); preview.redraw(); }),
+          el('p', { class: 'note' }, (tab === 'analog' ? 'The hands and marks' : 'The time') + ' in the first colour, the shadow in the second. The widget stays the same at night.'));
       }
       box.replaceChildren(...parts);
     };
@@ -1418,19 +1464,20 @@ const BACKDROPS = [['photo', 'linear-gradient(160deg, #c48b5e, #3e5f80)'], ['lig
 // A preview of the widget over a wallpaper of your choice, in the shape of the widget on the home
 // screen (its outline dashed) and drawn the way the widget draws itself (ClockWidget.render): the same
 // font, the time and its lines fitted to the box, the same shadows. redraw() after a change.
-function widgetPreview() {
-  const w = S.settings.widget, preview = el('div');
+function widgetPreview(kind = 'widget', bare) {
+  const w = S.settings[kind], preview = el('div');
   let backdrop = localStorage.getItem('time.wp') || 'photo';
-  const placed = (G && G.widget.placed()) || { w: 290, h: 180 };   // 3 × 2 cells when none is placed yet
+  // the placed widget's size, or its usual size when none is placed yet (3 × 2 cells, or 2 × 2 for the analog)
+  const placed = (G && G.widget.placed(kind === 'analog' ? 'analog' : undefined)) || (kind === 'analog' ? { w: 180, h: 180 } : { w: 290, h: 180 });
   function drawPreview() {
     const cv = el('canvas', { class: 'wp-canvas' });
     preview.replaceChildren(
-      el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
+      bare ? '' : el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
         'aria-label': k + ' wallpaper', onclick: () => { backdrop = k; localStorage.setItem('time.wp', k); drawPreview(); } }))),
       el('div', { class: 'wp ' + backdrop }, cv));
     requestAnimationFrame(() => document.fonts.load('300 40px Newsreader').then(() => document.fonts.load('italic 400 20px Newsreader')).then(() => {
       const avail = Math.max(120, cv.parentElement.clientWidth - 36);
-      paintWidget(cv, w, placed.w, placed.h, Math.min(1, avail / placed.w));
+      (kind === 'analog' ? paintAnalog : paintWidget)(cv, w, placed.w, placed.h, Math.min(1, avail / placed.w, bare ? 130 / placed.h : 1));
     }));
   }
   drawPreview();
@@ -1488,6 +1535,93 @@ function paintWidget(cv, w, dpW, dpH, k) {
   }
   c.globalAlpha = 1;
 }
+// The analog clock as AnalogWidget.java draws it (keep them in step): a round face marked by dots or
+// 12 3 6 9, two fine round-ended hands, the date small above six.
+function paintAnalog(cv, a, dpW, dpH, k) {
+  const dpr = devicePixelRatio || 1, W = dpW * k, H = dpH * k;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const c = cv.getContext('2d');
+  c.scale(dpr, dpr);
+  const pair = a.pair || S.settings.widget.pair || S.settings.light, fg = pair.bg, sh = parseInt(pair.fg.slice(1), 16);
+  const pad = Math.min(12, Math.min(dpW, dpH) * .06) * k, innerW = W - 2 * pad, innerH = H - 2 * pad;
+  const side = Math.min(innerW, innerH) * (a.size || 1), R = side / 2;
+  const cx = a.align === 'left' ? pad + R : a.align === 'right' ? W - pad - R : W / 2;
+  const cy = pad + (innerH - side) * (a.vpos ?? .5) + R;
+  const shadow = (blur = R * (.02 + .07 * a.shadow)) => {
+    c.shadowColor = a.shadow > 0 ? `rgba(${sh >> 16},${sh >> 8 & 255},${sh & 255},${.25 + .6 * a.shadow})` : 'transparent';
+    c.shadowBlur = a.shadow > 0 ? blur * 2 : 0; c.shadowOffsetY = a.shadow > 0 ? R * .015 : 0;
+  };
+  shadow();
+  c.fillStyle = c.strokeStyle = fg;
+  if (a.ring) {
+    c.globalAlpha = 170 / 255; c.lineWidth = Math.max(1, R * .014);
+    c.beginPath(); c.arc(cx, cy, R * .97, 0, 2 * Math.PI); c.stroke(); c.globalAlpha = 1;
+  }
+  const dot = (x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); };
+  const numerals = a.marks === 'numerals';
+  if (a.marks !== 'none') for (let h = 0; h < 12; h++) {
+    const sx = Math.sin(Math.PI * 2 * h / 12), sy = -Math.cos(Math.PI * 2 * h / 12);
+    if (numerals && h % 3 === 0) {
+      const t = String(h || 12);
+      c.font = `300 ${R * .3}px Newsreader`; c.textAlign = 'center';
+      const m = c.measureText(t), bh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+      c.fillText(t, cx + sx * R * .76, cy + sy * R * .76 + bh / 2 - m.actualBoundingBoxDescent);
+    } else dot(cx + sx * R * .84, cy + sy * R * .84, R * (h === 0 ? .055 : h % 3 === 0 ? .04 : .027));
+  }
+  const now = new Date();
+  if (a.date) {
+    shadow(Math.max(2, R * (.03 + .08 * a.shadow)));
+    c.globalAlpha = 210 / 255; c.font = `italic 400 ${R * .16}px Newsreader`; c.textAlign = 'center';
+    c.fillText(now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }), cx, cy + R * (numerals ? .42 : .46));
+    c.globalAlpha = 1; shadow();
+  }
+  const hand = (turn, len, width) => {
+    c.lineWidth = width; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.sin(turn * 2 * Math.PI) * len, cy - Math.cos(turn * 2 * Math.PI) * len); c.stroke();
+  };
+  const m = now.getMinutes();
+  hand((now.getHours() % 12 + m / 60) / 12, R * .5, R * .055);
+  hand(m / 60, R * .78, R * .035);
+  dot(cx, cy, R * .065);
+}
+
+// The widgets: a page listing both clocks, each with a small live preview, opening its own page.
+function openWidgets() {
+  sheet(inner => {
+    const card = (kind, name, summary, open) => el('button', { class: 'wcard', onclick: open },
+      widgetPreview(kind, true), el('span', { class: 'wcard-name' }, el('span', {}, name), el('span', { class: 'fold-sum' }, summary)));
+    inner.append(
+      el('button', { class: 'back', onclick: openSettings }, '‹ Widgets'),
+      card('widget', 'Clock', 'the time in words and numbers →', openWidget),
+      card('analog', 'Analog clock', 'hands and dots →', openAnalog),
+      el('p', { class: 'note' }, 'To add one, hold the home screen and choose Widgets, then Time. Tapping either opens your alarms.'),
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')));
+  });
+}
+function openAnalog() {
+  const a = S.settings.analog;
+  const preview = widgetPreview('analog'), box = el('div');
+  const redraw = () => { save(); preview.redraw(); };
+  function draw() {
+    preview.redraw();
+    box.replaceChildren(
+      el('h3', {}, 'Marks'),
+      seg([['dots', 'Dots'], ['numerals', '12 3 6 9'], ['none', 'None']], a.marks, k => { a.marks = k; redraw(); }),
+      field('Ring', toggleBtn(a.ring, v => { a.ring = v; redraw(); })),
+      field('Date', toggleBtn(a.date, v => { a.date = v; redraw(); })),
+      slider('Size', 40, 100, 5, Math.round((a.size || 1) * 100), v => v === 100 ? 'fills the widget' : v + '%', v => { a.size = v / 100; redraw(); }),
+      slider('Up / down', 0, 100, 5, Math.round((a.vpos ?? .5) * 100), v => !v ? 'at the top' : v === 100 ? 'at the bottom' : v === 50 ? 'in the middle' : v + '% down',
+        v => { a.vpos = v / 100; redraw(); }),
+      slider('Shadow', 0, 100, 5, Math.round(a.shadow * 100), v => v ? v + '%' : 'none', v => { a.shadow = v / 100; redraw(); }),
+      el('h3', {}, 'Position'),
+      seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], a.align, k => { a.align = k; redraw(); }),
+      el('button', { class: 'settings-row small', onclick: () => openColours('analog', openAnalog) },
+        el('span', {}, 'Colours'), el('span', { class: 'fold-sum' }, 'hands and shadow →')),
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openWidgets }, 'Done')),
+    );
+  }
+  sheet(inner => { inner.append(el('button', { class: 'back', onclick: openWidgets }, '‹ Analog clock'), preview, box); draw(); });
+}
 function openWidget() {
   const w = S.settings.widget;
   const change = () => { save(); draw(); };
@@ -1507,23 +1641,22 @@ function openWidget() {
       seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
       el('button', { class: 'settings-row small', onclick: () => openColours('widget', openWidget) },
         el('span', {}, 'Colours'), el('span', { class: 'fold-sum' }, 'text and shadow →')),
-      el('p', { class: 'note' }, 'Tap the clock on the home screen to open your alarms. To add it, hold the home screen and choose Widgets, then Time.'),
-      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openWidgets }, 'Done')),
     );
   }
-  sheet(inner => { inner.append(el('button', { class: 'back', onclick: openSettings }, '‹ Widget'), preview, box); draw(); });
+  sheet(inner => { inner.append(el('button', { class: 'back', onclick: openWidgets }, '‹ Clock'), preview, box); draw(); });
 }
 function openSettings() {
   const s = S.settings;
   sheet(box => {
     box.append(
       el('button', { class: 'settings-row', onclick: () => openColours('light', openSettings) }, el('span', {}, 'Colours'),
-        el('span', { class: 'fold-sum' }, 'day, night, widget →')),
+        el('span', { class: 'fold-sum' }, 'day, night, widgets →')),
       fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
         slider('Timer volume', 10, 100, 5, Math.round(s.timerVolume * 100), v => v + '%', v => { s.timerVolume = v / 100; save(); }))),
-      el('button', { class: 'settings-row', onclick: openWidget }, el('span', {}, 'Widget'),
-        el('span', { class: 'fold-sum' }, 'lines, shadow, place →')),
+      el('button', { class: 'settings-row', onclick: openWidgets }, el('span', {}, 'Widgets'),
+        el('span', { class: 'fold-sum' }, 'clock, analog →')),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
       G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.app.version.name) : '',
     );

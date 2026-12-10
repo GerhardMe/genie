@@ -59,6 +59,14 @@ public class ClockWidget extends AppWidgetProvider {
             return w > 0 && h > 0 ? "{\"w\":" + w + ",\"h\":" + h + "}" : "";
         }
 
+        /** The same for the analog clock (AnalogWidget). */
+        @JavascriptInterface
+        public String placedAnalog() {
+            android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            int w = p.getInt("aw", 0), h = p.getInt("ah", 0);
+            return w > 0 && h > 0 ? "{\"w\":" + w + ",\"h\":" + h + "}" : "";
+        }
+
         @JavascriptInterface
         public void set(String json) {
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("config", json).apply();
@@ -66,16 +74,30 @@ public class ClockWidget extends AppWidgetProvider {
         }
     }
 
+    /** Redraws every clock on the home screen, digital and analog; both share the minute tick. */
     static void updateAll(Context ctx) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-        int[] ids;
-        try {
-            ids = mgr.getAppWidgetIds(new ComponentName(ctx, ClockWidget.class));
-        } catch (RuntimeException e) {
-            return;
-        }
+        int[] ids = ids(ctx, mgr, ClockWidget.class), analog = ids(ctx, mgr, AnalogWidget.class);
         for (int id : ids) render(ctx, mgr, id);
-        if (ids.length > 0) scheduleTick(ctx);
+        for (int id : analog) AnalogWidget.render(ctx, mgr, id);
+        if (ids.length + analog.length > 0) scheduleTick(ctx);
+    }
+
+    static int[] ids(Context ctx, AppWidgetManager mgr, Class<?> kind) {
+        try {
+            return mgr.getAppWidgetIds(new ComponentName(ctx, kind));
+        } catch (RuntimeException e) {
+            return new int[0];
+        }
+    }
+
+    /** The page's config (genie.widget.set), or empty. */
+    static JSONObject config(Context ctx) {
+        try {
+            return new JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("config", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
     }
 
     @Override
@@ -91,6 +113,13 @@ public class ClockWidget extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context ctx) {   // the last clock was removed from the home screen
+        stopTickIfNone(ctx);
+    }
+
+    /** Stops the minute tick once neither kind of clock is on the home screen. */
+    static void stopTickIfNone(Context ctx) {
+        AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+        if (ids(ctx, mgr, ClockWidget.class).length + ids(ctx, mgr, AnalogWidget.class).length > 0) return;
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
         if (am != null) am.cancel(tickIntent(ctx));
     }
@@ -113,7 +142,7 @@ public class ClockWidget extends AppWidgetProvider {
     }
 
     /** The next minute boundary, without waking the phone (RTC, not RTC_WAKEUP). */
-    private static void scheduleTick(Context ctx) {
+    static void scheduleTick(Context ctx) {
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
         if (am == null) return;
         long now = System.currentTimeMillis();
@@ -127,11 +156,11 @@ public class ClockWidget extends AppWidgetProvider {
         }
     }
 
-    private static int res(Context ctx, String name, String type) {
+    static int res(Context ctx, String name, String type) {
         return ctx.getResources().getIdentifier(name, type, ctx.getPackageName());
     }
 
-    private static int color(JSONObject theme, String key, String fallback) {
+    static int color(JSONObject theme, String key, String fallback) {
         try {
             return Color.parseColor(theme != null ? theme.optString(key, fallback) : fallback);
         } catch (IllegalArgumentException e) {
@@ -148,7 +177,7 @@ public class ClockWidget extends AppWidgetProvider {
         }
     }
 
-    private static Typeface font(Context ctx, String name) {
+    static Typeface font(Context ctx, String name) {
         int id = res(ctx, name, "font");
         if (id != 0) {
             try {
@@ -159,7 +188,7 @@ public class ClockWidget extends AppWidgetProvider {
         return Typeface.SERIF;
     }
 
-    private static boolean dark(Context ctx, JSONObject cfg) {
+    static boolean dark(Context ctx, JSONObject cfg) {
         String theme = cfg.optString("theme", "system");
         if ("dark".equals(theme)) return true;
         if ("light".equals(theme)) return false;
@@ -205,12 +234,7 @@ public class ClockWidget extends AppWidgetProvider {
         int layout = res(ctx, "widget_clock", "layout"), img = res(ctx, "w_img", "id");
         if (layout == 0 || img == 0) return;
 
-        JSONObject cfg;
-        try {
-            cfg = new JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("config", "{}"));
-        } catch (Exception e) {
-            cfg = new JSONObject();
-        }
+        JSONObject cfg = config(ctx);
         // Its own colour (cfg.color, with cfg.shadowColor for the shadow), or the theme's: its text colour,
         // or with cfg.invert its background colour, with the shadow in its text colour.
         int fg;
