@@ -987,8 +987,8 @@ function octoTarget() {
 }
 /** Where the octopus holds an app: just ahead of its arms, towards whoever it is playing with. */
 function octoHand(toX, toY, r = 26) {               // held out at arm's length, swaying a little
-  const dx = toX - octo.x, dy = toY - octo.y, d = Math.hypot(dx, dy) || 1, k = 28 + r, sw = Math.sin(t * 0.004) * 4;
-  return { x: octo.x + dx / d * k - dy / d * sw, y: octo.y + dy / d * k + 8 + dx / d * sw };
+  const dx = toX - octo.x, dy = toY - octo.y, d = Math.hypot(dx, dy) || 1, k = 20 + r, sw = Math.sin(t * 0.004) * 4;
+  return { x: octo.x + dx / d * k - dy / d * sw, y: octo.y + dy / d * k + 5 + dx / d * sw };
 }
 function throwApp(from, to, dest) {
   const T = 50 + Math.random() * 10;
@@ -1146,7 +1146,7 @@ function drawOctoArm(o, b, skin, deep) {
     pts.push([bx + dx * u + nx * (sag * w + rip), by + dy * u + ny * (sag * w + rip)]);
   }
   // the tip curls round the app
-  const wrap = 1.3, M = 8, rr = b.r + 2;
+  const wrap = 1.0, M = 7, rr = b.r + 2;
   for (let i = 1; i <= M; i++) {
     const ang = a0 + dir * wrap * (i / M);
     pts.push([b.x + Math.cos(ang) * rr * (1 - i / M * 0.12), b.y + Math.sin(ang) * rr * (1 - i / M * 0.12)]);
