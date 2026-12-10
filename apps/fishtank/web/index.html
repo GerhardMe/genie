@@ -986,9 +986,9 @@ function octoTarget() {
   octo.tx = 60 + Math.random() * (W - 120); octo.ty = 110 + Math.random() * Math.max(40, SAND - 220);
 }
 /** Where the octopus holds an app: just ahead of its arms, towards whoever it is playing with. */
-function octoHand(toX, toY) {
-  const dx = toX - octo.x, dy = toY - octo.y, d = Math.hypot(dx, dy) || 1;
-  return { x: octo.x + dx / d * 46, y: octo.y + dy / d * 46 };
+function octoHand(toX, toY, r = 26) {               // held out at arm's length, swaying a little
+  const dx = toX - octo.x, dy = toY - octo.y, d = Math.hypot(dx, dy) || 1, k = 50 + r, sw = Math.sin(t * 0.004) * 6;
+  return { x: octo.x + dx / d * k - dy / d * sw, y: octo.y + dy / d * k + 14 + dx / d * sw };
 }
 function throwApp(from, to, dest) {
   const T = 50 + Math.random() * 10;
@@ -1062,7 +1062,7 @@ function stepOcto(dt, now) {
 
   // play: it catches apps you throw at it and tosses them back to you
   if (o.grab) {
-    const g = o.grab, b = g.b, h = octoHand(g.fx, g.fy);
+    const g = o.grab, b = g.b, h = octoHand(g.fx, g.fy, b.r);
     if (b === drag.b || b.eaten || !bubbles.includes(b)) o.grab = null;
     else {
       b.x += (h.x - b.x) * 0.4; b.y += (h.y - b.y) * 0.4;
@@ -1096,7 +1096,7 @@ function stepOcto(dt, now) {
     const tip = clawTip(c); b.x = tip.x; b.y = tip.y - b.r * 0.55;
     if (hover && now - game.t > 800) { const h = octoHand(c.x, crabY() - 40); throwApp({ x: b.x, y: b.y }, h, 'octo'); }
   } else if (game.state === 'octo') {
-    const h = octoHand(c.x, crabY() - 40); b.x += (h.x - b.x) * 0.4; b.y += (h.y - b.y) * 0.4;
+    const h = octoHand(c.x, crabY() - 40, b.r); b.x += (h.x - b.x) * 0.4; b.y += (h.y - b.y) * 0.4;
     if (now - game.t > 800) { const tip = clawTip(c); throwApp({ x: b.x, y: b.y }, { x: tip.x, y: tip.y - b.r * 0.55 }, 'crab'); }
   } else {
     const f = game.fly;
@@ -1130,6 +1130,45 @@ function stopOctoGames() {
   octo.state = 'swim'; octoTarget();
 }
 
+/** A soft, tapering tentacle from under the mantle to the app: it sags and ripples, then wraps under the app. */
+function drawOctoArm(o, b, skin, deep) {
+  const bx = o.x - Math.cos(o.heading) * 4, by = o.y - Math.sin(o.heading) * 4 + 6;   // root, under the body
+  // where it meets the app: the side facing the octopus, then wrapping round underneath
+  const a0 = Math.atan2(by - b.y, bx - b.x), dir = Math.cos(a0) < 0 ? 1 : -1;
+  const ex = b.x + Math.cos(a0) * b.r * 0.95, ey = b.y + Math.sin(a0) * b.r * 0.95;
+  const dx = ex - bx, dy = ey - by, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+  const sag = Math.min(40, d * 0.28) * (ny > 0 ? 1 : -1);   // droops downwards
+  const pts = [];
+  const N = Math.max(10, Math.round(d / 6));
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, w = Math.sin(u * Math.PI);
+    const rip = Math.sin(t * 0.008 - u * 7) * 5 * w;
+    pts.push([bx + dx * u + nx * (sag * w + rip), by + dy * u + ny * (sag * w + rip)]);
+  }
+  // the tip curls round the app
+  const wrap = 1.6, M = 10, rr = b.r + 2;
+  for (let i = 1; i <= M; i++) {
+    const ang = a0 + dir * wrap * (i / M);
+    pts.push([b.x + Math.cos(ang) * rr * (1 - i / M * 0.12), b.y + Math.sin(ang) * rr * (1 - i / M * 0.12)]);
+  }
+  const total = pts.length - 1;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let pass = 0; pass < 2; pass++) {                   // a darker outline, then the skin
+    for (let i = 1; i <= total; i++) {
+      const u = i / total, wd = 9 * (1 - u) + 2.2;
+      ctx.strokeStyle = pass ? skin : deep;
+      ctx.lineWidth = pass ? wd : wd + 2;
+      ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
+    }
+  }
+  ctx.fillStyle = 'rgba(241,217,190,.75)';                  // a row of little suckers
+  for (let i = 3; i < total - 1; i += 2) {
+    const u = i / total, r = 2.2 * (1 - u) + 0.8;
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const off = (9 * (1 - u) + 2.2) * 0.3;
+    ctx.beginPath(); ctx.arc(pts[i][0] + (y1 - y0) / l * off * dir, pts[i][1] - (x1 - x0) / l * off * dir, r, 0, 7); ctx.fill();
+  }
+}
 function drawOcto() {
   const o = octo;
   if (!o.placed || octoMode !== 'on') return;
@@ -1140,6 +1179,14 @@ function drawOcto() {
   ctx.lineCap = 'round';
   const bl = o.blush ? Math.max(0, 1 - (t - o.blush) / 1800) : 0;   // flushes pink when tickled
   const skin = bl ? `rgb(${162 + bl * 70},${86 + bl * 30},${110 + bl * 30})` : '#a2566e', deep = '#6e3049';
+  const held = o.grab ? o.grab.b : game && game.state === 'octo' ? game.app : null;
+  if (held) {                                         // one soft arm reaching out and curling round the app
+    ctx.restore(); ctx.save();
+    drawOctoArm(o, held, skin, deep);
+    ctx.translate(o.x, o.y); ctx.rotate(o.heading + (tw < 1 ? (1 - Math.pow(1 - tw, 3)) * Math.PI * 2 : 0));
+    if (Math.cos(o.heading) < 0) ctx.scale(1, -1);
+    ctx.lineCap = 'round';
+  }
   // arms trailing behind, waving; they spread on a jet and close up in the glide
   for (let i = 0; i < 8; i++) {
     const k = (i / 7 - 0.5), spread = 10 + sq * 16, len = 62 - Math.abs(k) * 14;
@@ -1164,14 +1211,7 @@ function drawOcto() {
   ctx.fillStyle = '#f1d9a6'; ctx.beginPath(); ctx.ellipse(2, -6, 5, 4.2, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#1a1014'; ctx.beginPath(); ctx.ellipse(2.4, -6, 3.2, 1.2, 0, 0, 7); ctx.fill();
   ctx.restore();
-  // an arm stretched out to an app it is holding
-  const held = o.grab ? o.grab.b : game && game.state === 'octo' ? game.app : null;
-  if (held) {
-    ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = skin; ctx.lineWidth = 5;
-    const mx = (o.x + held.x) / 2, my = (o.y + held.y) / 2 + 14;
-    ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.quadraticCurveTo(mx, my, held.x, held.y + held.r * 0.7); ctx.stroke();
-    ctx.restore();
-  }
+
 }
 
 // ------------------------------------------------------------------ crab
