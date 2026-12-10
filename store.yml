@@ -4,7 +4,7 @@ id: io.github.gerhardme.genie   # package name of the store app itself. Never ch
 description: Wish for an app and it appears. A personal app store for GrapheneOS.
 author: GerhardMe
 license: MIT          # default license for apps that don't set their own
-color: "#0f766e"      # icon background color (fallback when there is no artwork)
+color: "#000000"      # icon background color (fallback when there is no artwork)
 accent: "#1f6feb"     # buttons and links in the store app and website (light theme)
 accent_dark: "#4493f8"  # same, dark theme
 icon: G               # fallback: 1-2 characters drawn on the icon if there is no artwork

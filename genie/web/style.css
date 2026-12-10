@@ -11,6 +11,7 @@
   --line: color-mix(in srgb, var(--fg) 32%, var(--bg));
   --fill: color-mix(in srgb, var(--fg) 14%, var(--bg));
   --danger: #c8735a;
+  --gold: #c9a45c;   /* the lamp's gold: only for the small ornaments and progress */
   color-scheme: dark;
 }
 :root.light {
@@ -20,6 +21,7 @@
   --line: color-mix(in srgb, var(--fg) 28%, var(--bg));
   --fill: color-mix(in srgb, var(--fg) 10%, var(--bg));
   --danger: #a8492f;
+  --gold: #a07a35;
   color-scheme: light;
 }
 
@@ -39,14 +41,24 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* the heading, as Time's "Next alarm": a small spaced label, the state in large light type, when in italics */
-.head { padding: 44px 4px 30px; text-align: center; }
+.head { position: relative; padding: 58px 4px 34px; text-align: center; }
+/* a pointed arch around the heading, like a doorway; its sides fade out downwards */
+.arch { position: absolute; left: 50%; top: 4px; width: 250px; height: 204px; transform: translateX(-50%); pointer-events: none;
+        fill: none; stroke: var(--gold); stroke-width: 1; opacity: .55; overflow: visible;
+        -webkit-mask: linear-gradient(#000 55%, transparent); mask: linear-gradient(#000 55%, transparent); }
+.arch .star { fill: var(--gold); stroke: none; }
 .h-label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin-bottom: 8px; }
 .h-in { font-size: 34px; font-weight: 300; line-height: 1.15; }
 .h-when { font-size: 17px; font-style: italic; color: var(--soft); margin-top: 6px; min-height: 1.3em; }
 .head .pill { margin-top: 20px; }
 
 .note { color: var(--soft); font-style: italic; text-align: center; margin-top: 20vh; }
-.sec-title { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin: 26px 4px 6px; }
+.sec-title { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin: 26px 4px 6px; display: flex; align-items: center; gap: 8px; }
+/* a small eight-pointed star before each section title */
+.sec-title::before { content: ''; width: 9px; height: 9px; flex: none; background: var(--gold);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0l1.2 2.1L8.5 1.5 7.9 3.8 10 5 7.9 6.2l.6 2.3-2.3-.6L5 10 3.8 7.9l-2.3.6.6-2.3L0 5l2.1-1.2-.6-2.3 2.3.6z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0l1.2 2.1L8.5 1.5 7.9 3.8 10 5 7.9 6.2l.6 2.3-2.3-.6L5 10 3.8 7.9l-2.3.6.6-2.3L0 5l2.1-1.2-.6-2.3 2.3.6z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.news .sec-title::before { display: none; }
 
 /* a release worth reading: Genie's own update, at the top */
 .banner { display: flex; align-items: center; gap: 14px; padding: 14px 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -72,15 +84,15 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 .btn:disabled { cursor: default; font-style: italic; }
 /* in the list, actions are outlines (Update and Install in the text colour, Open fainter); busy is just words */
 .app .btn.primary { background: none; color: var(--fg); border-color: var(--fg); }
-.app .btn:disabled { border-color: transparent; padding: 0 4px; min-width: 0; color: var(--soft); }
+.app .btn:disabled { display: none; }   /* busy: the line under the row says it all */
 .btn:not(:disabled):active { opacity: .75; }
 .pill { min-width: 150px; min-height: 48px; padding: 0 22px; border-radius: 3px; border: 1px solid var(--fg); font-size: 17px; }
 .pill.primary { background: var(--fg); color: var(--bg); }
 
 /* a busy row: a hairline under it that fills with the download, then a short segment that keeps sliding
    while Android checks and installs, so a long install never looks frozen */
-.progress { position: absolute; left: 64px; right: 4px; bottom: -1px; height: 1.5px; background: var(--line); overflow: hidden; }
-.progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--fg); transition: width .6s ease-out; }
+.progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--line); overflow: hidden; }   /* the row's whole bottom line */
+.progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--gold); transition: width .6s ease-out; }
 .progress.working i { width: 22%; animation: slide 1.3s ease-in-out infinite; transition: none; }
 @keyframes slide { from { left: -22%; } to { left: 100%; } }
 
