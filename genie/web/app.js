@@ -144,7 +144,7 @@ function row(a) {
     : hasUpdate(a) ? ['Update', true, () => install(a)]
     : ['Open', false, () => G && G.store.open(a.id)];
   r.btn.textContent = label;
-  r.btn.className = 'btn' + (primary ? ' primary' : '');
+  r.btn.className = 'btn' + (primary ? ' primary' : '') + (label === 'Update' ? ' update' : '');
   r.btn.disabled = !act;
   r.btn.onclick = act;
   const pct = a.busy && /^Downloading (\d+)%$/.exec(a.busy);

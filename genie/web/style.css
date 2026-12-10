@@ -84,6 +84,7 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 .btn:disabled { cursor: default; font-style: italic; }
 /* in the list, actions are outlines (Update and Install in the text colour, Open fainter); busy is just words */
 .app .btn.primary { background: none; color: var(--fg); border-color: var(--fg); }
+.app .btn.update { background: var(--fg); color: var(--bg); }   /* an update waits: dark, like Update all */
 .app .btn:disabled { display: none; }   /* busy: the line under the row says it all */
 .btn:not(:disabled):active { opacity: .75; }
 .pill { min-width: 150px; min-height: 48px; padding: 0 22px; border-radius: 3px; border: 1px solid var(--fg); font-size: 17px; }
