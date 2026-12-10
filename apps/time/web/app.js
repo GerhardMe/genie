@@ -572,6 +572,10 @@ function editAlarm(orig, base, draft, page) {
       soundVal.textContent = (a.sound === 'none' ? 'off' : melodyName(a)) + ' ›';
       fadeVal.textContent = fadeText(a) + ' ›';
     };
+    // snooze: a switch, and while on, its length (kept while off, for next time)
+    const snoozeBox = el('span');
+    if (a.snooze) a.snoozeLen = a.snooze;
+    const drawSnooze = () => snoozeBox.replaceChildren(a.snooze ? mini(a.snooze, 1, 30, 1, v => v + ' min', v => a.snooze = a.snoozeLen = v) : '');
     const opt = (label, val, onclick, control) => el('div', { class: 'opt' },
       onclick ? el('button', { class: 'opt-main', type: 'button', onclick }, el('span', {}, label), val || '')
               : el('span', { class: 'opt-main' }, label, val || ''),
@@ -581,8 +585,9 @@ function editAlarm(orig, base, draft, page) {
       opt('Sound', soundVal, () => { stopListening(); melodyPage(orig, base, a); },
         toggleBtn(a.sound !== 'none', v => { a.sound = v ? a.melody || 'birds' : 'none'; draw(); })),
       opt('Fade in', fadeVal, () => { stopListening(); editAlarm(orig, base, a, 'timing'); }),
-      opt('Snooze', null, null, mini(a.snooze, 0, 30, 1, v => v ? v + ' min' : 'off', v => a.snooze = v)));
+      opt('Snooze', snoozeBox, null, toggleBtn(a.snooze > 0, v => { a.snooze = v ? a.snoozeLen || 9 : 0; drawSnooze(); })));
     draw();
+    drawSnooze();
 
     box.append(timeBox, follow, pegBox, days, lines,
       el('div', { class: 'btns' },
