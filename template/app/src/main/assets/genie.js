@@ -30,7 +30,7 @@
       updateAvailable: function () { return app.latest() > genie.app.version.code; },
       /** What the newer releases are about: [{versionCode, versionName, text}], newest first; [] if none said. */
       notes: function () { return parse(app.notes()) || []; },
-      /** The update banner (on by default; it appears only for releases with a note). false: the app shows its own. */
+      /** The update banner (on by default; shown after the daily 17:00 check finds an update). false: the app shows its own. */
       banner: function (on) { bannerOn = on !== false; showBanner(); },
       openInStore: function () { return app.openStore(true); },
       openStore: function () { return app.openStore(false); },
@@ -112,16 +112,50 @@
   window.genie = Object.freeze(genie);
 
   // ---- the update banner
-  // When a release says what it is about (a commit with "Update-note: …"), every app shows its notes
-  // at the top, with Update (opens the store on this app) and × (hidden until a newer note).
-  // Releases without a note show nothing. Hidden while the app is fullscreen (e.g. an alarm ringing).
+  // Apps: once a day, at 17:00 (or the first time the app is open after it), the app looks whether the
+  // store knows a newer version of it whose last change is more than an hour old. If so, it shows a
+  // banner at the top until the app is updated or the owner taps × (then it stays away until a later
+  // daily check finds a newer version). Notes of the newer releases (commits with "Update-note: …")
+  // are listed in it. Genie keeps the older rule: a banner whenever a release with a note turns up.
+  // Hidden while the app is fullscreen (e.g. an alarm ringing).
   var bannerOn = true, full = false, host = null;
-  var KEY = 'genie.banner.dismissed';
-  var dismissed = function (v) { try { if (v === undefined) return +localStorage.getItem(KEY) || 0; localStorage.setItem(KEY, v); } catch (e) { return 0; } };
+  var CHECK_HOUR = 17, SETTLE = 3600000, HOUR_MS = 3600000;
+  var store = function (k, v) {
+    try { if (v === undefined) return +localStorage.getItem('genie.banner.' + k) || 0; localStorage.setItem('genie.banner.' + k, v); } catch (e) { return 0; }
+  };
+  // Today's check moment (17:00, epoch ms), or 0 before it: the check is never made up for in the morning.
+  function slot(now) {
+    var d = new Date(now); d.setHours(CHECK_HOUR, 0, 0, 0);
+    return d.getTime() <= now ? d.getTime() : 0;
+  }
+  // The version the banner offers (0: none). Decided once a day, by the first look from 17:00 on; the
+  // store's sync that opening an app starts may still correct it during the first half minute.
+  function offered() {
+    var now = Date.now(), s = slot(now), mine = genie.app.version.code;
+    var fresh = store('checkedAt') > now - 30000 && store('checkedAt') <= now;
+    if (s && (store('slot') !== s || fresh)) {
+      var latest = genie.app.latest();                                  // version code = commit time in minutes
+      var found = latest > mine && now - latest * 60000 >= SETTLE ? latest : 0;
+      if (store('slot') !== s) store('checkedAt', now);
+      store('slot', s); store('found', found);
+    }
+    var f = store('found');
+    return f > mine ? f : 0;
+  }
+  function wanted() {
+    if (!bannerOn || full) return null;
+    var notes = genie.app.notes();
+    if (genie.has('store')) {
+      var top = notes.length ? notes[0].versionCode : 0;
+      return top ? { version: top, notes: notes } : null;
+    }
+    var v = offered();
+    if (!v) return null;
+    return { version: v, notes: notes.filter(function (n) { return n.versionCode <= v; }) };
+  }
   function showBanner() {
-    var notes = bannerOn && !full ? genie.app.notes() : [];
-    var newest = notes.length ? notes[0].versionCode : 0;
-    if (!newest || dismissed() >= newest) { if (host) host.hidden = true; return; }
+    var w = wanted();
+    if (!w || store('dismissed') >= w.version) { if (host) host.hidden = true; return; }
     if (!host) {
       host = document.createElement('genie-update');
       var root = host.attachShadow({ mode: 'open' });
@@ -139,20 +173,30 @@
         '<div class="b" role="status"><div class="t"><div class="h">Update available</div><div class="n"></div></div>' +
         '<button class="u">Update</button><button class="x" aria-label="Not now">×</button></div>';
       root.querySelector('.u').onclick = function () { genie.app.openInStore(); };
-      root.querySelector('.x').onclick = function () { dismissed(host.dataset.newest); host.hidden = true; };
+      root.querySelector('.x').onclick = function () { store('dismissed', host.dataset.newest); host.hidden = true; };
       document.documentElement.appendChild(host);
     }
     var list = host.shadowRoot.querySelector('.n');
     list.textContent = '';
-    notes.slice(0, 3).forEach(function (n) { var d = document.createElement('div'); d.textContent = n.text; list.appendChild(d); });
-    host.dataset.newest = newest;
+    var texts = w.notes.slice(0, 3).map(function (n) { return n.text; });
+    if (!texts.length) texts = ['A new version is ready.'];
+    texts.forEach(function (t) { var d = document.createElement('div'); d.textContent = t; list.appendChild(d); });
+    host.dataset.newest = w.version;
     host.style.top = (10 + genie.screen.insetTop()) + 'px';
     host.hidden = false;
   }
+  // While the app stays open across 17:00, check then too (timers pause in the background; resume covers that).
+  var timer = 0;
+  function schedule() {
+    clearTimeout(timer);
+    var t = new Date(); t.setHours(CHECK_HOUR, 0, 0, 0);
+    var next = t.getTime() > Date.now() ? t.getTime() : t.getTime() + 24 * HOUR_MS;
+    timer = setTimeout(function () { showBanner(); schedule(); }, Math.min(next - Date.now() + 1000, 6 * HOUR_MS));
+  }
   // After the page's own scripts (which may turn it off), and again when the app comes back or the store learns more.
-  addEventListener('DOMContentLoaded', function () { setTimeout(showBanner, 0); });
+  addEventListener('DOMContentLoaded', function () { setTimeout(showBanner, 0); schedule(); });
   addEventListener('genie:update', showBanner);
-  addEventListener('genie:resume', showBanner);
+  addEventListener('genie:resume', function () { showBanner(); schedule(); });
   addEventListener('genie:insets', function () { if (host && !host.hidden) showBanner(); });
 
   // The system bars take the colours at the page's top and bottom edges (a theme-color meta wins for the

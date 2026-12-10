@@ -94,7 +94,7 @@ own scripts run. Areas marked with a capability exist only when the app has it (
   `notes()` its own way; most apps never need this).
   Update info works offline: it is from the store app's last sync, and opening an app asks the store to
   refresh a list older than a minute (then `update` fires). Apps don't need their own update banner:
-  the shell shows one for releases that have a note. Apps that need fresh *data* fetch it themselves (`internet`).
+  the shell shows one (see "The update banner" below). Apps that need fresh *data* fetch it themselves (`internet`).
 - `genie.screen`: `keepOn(bool)`, `brightness(0..1)` (this window only; `-1` = system setting),
   `showKeyboard()` (focus the page and raise the soft keyboard: call after focusing an input on open),
   `fullscreen(bool)` (hide the status and navigation bars; turn it off again when done),
@@ -130,9 +130,17 @@ own scripts run. Areas marked with a capability exist only when the app has it (
 Edit its files and push. The version is the time of the last commit touching the app (or `template/`),
 so every change automatically becomes an update on the phone. Never change `id`.
 
-### Release notes (the update banner)
-By default an update is quiet: it waits in Genie until the owner taps Update. When a release is worth
-telling the owner about, add a line to the commit message:
+### The update banner and release notes
+Updates are quiet during the day: they wait in Genie until the owner taps Update. Once a day, the first
+time an app is open from 17:00 on (local time), it checks whether the store knows a newer version of it
+whose last change is more than an hour old. If so, it shows a banner at the top with an Update button
+(Genie on the app's page) and ×; it stays until the app is updated or the owner taps × (then it comes
+back only when a later daily check finds an even newer version). Before 17:00 nothing is checked, and a
+missed day is not made up for in the morning. Genie itself is not part of this: it shows its banner
+whenever a release with a note turns up. The logic is in `template/app/src/main/assets/genie.js`.
+
+When a release is worth telling the owner about, add a line to the commit message; the banner lists it
+(otherwise it says just "A new version is ready"), and Genie lists it under "What's new":
 
 ```
 Time: timers wake the screen
@@ -140,13 +148,10 @@ Time: timers wake the screen
 Update-note: Timers now wake the screen when they end.
 ```
 
-Every app then shows a banner at the top with the notes of all releases newer than the installed one,
-an Update button (Genie on the app's page) and × (hidden until a newer note). Genie lists the same notes
-under "What's new". Write the note for the owner, short and plain: what changed for them, not how.
 A note belongs to the apps whose folders the commit touches; a commit that touches no app folder (only
 `template/` or `genie/`) speaks for every app, and Genie's own notes come from `genie/`, `store.yml`
 and `template/`. Only add a note when the owner asks for one or the change matters to them (a fix they
-reported, a new feature); a note on every tweak turns the banner into noise.
+reported, a new feature); a note on every tweak is noise.
 
 ## Layout
 - `store.yml`: store name/description/author/colors, and Genie's id and icon.

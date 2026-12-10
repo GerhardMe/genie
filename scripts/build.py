@@ -166,8 +166,8 @@ def version_for(folder: Path, shared: list[str] | None = None) -> tuple[int, str
 
 # ---------------------------------------------------------------- release notes
 # A release may tell its users what changed: a line `Update-note: <text>` in the commit message.
-# Apps then show an update banner (the shell's, see genie.js) with the notes of every release newer
-# than the installed one, and Genie lists them under "What's new". Without a note, no banner.
+# The shell's update banner (see genie.js; apps check once a day from 17:00) lists the notes of the
+# releases newer than the installed one, and Genie lists them under "What's new".
 # A note belongs to the apps whose folders the commit touches; a commit touching no app folder
 # (the shell, Genie) speaks for every app. Genie's own notes come from commits touching genie/,
 # store.yml or template/.
