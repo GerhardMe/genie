@@ -160,7 +160,7 @@ function render() {
   const [big, small] = heading();
   $('#headline').textContent = big;
   $('#status').textContent = small;
-  $('#refresh').classList.toggle('spin', !!S.loading);
+  if (S.loading) $('#refresh').classList.add('spin');   // stops only at the end of a full turn (below)
   const list = $('#list');
   if (!S.checked && !S.apps.length) {
     const n = G && G.store.network();
@@ -194,6 +194,9 @@ $('#theme').onclick = () => {
   const dark = document.documentElement.classList.toggle('dark');
   try { localStorage.setItem('genie.theme', dark ? 'dark' : 'light'); } catch (e) {}
 };
+// The refresh arrow turns at least once, and keeps turning while Genie checks; it stops only at a full turn.
+$('#refresh svg').addEventListener('animationiteration', () => { if (!S.loading) $('#refresh').classList.remove('spin'); });
+$('#refresh').addEventListener('click', () => $('#refresh').classList.add('spin'));
 $('#refresh').onclick = () => { if (G) { if (G.store.network()) offline(); G.store.refresh(); } };
 function showPending() {
   const id = G && G.store.pending();
