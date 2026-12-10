@@ -20,7 +20,7 @@ public class InstallReceiver extends BroadcastReceiver {
                         ? intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class)
                         : legacyIntent(intent);
                 if (confirm != null && MainActivity.visible) {
-                    Store.setBusy(id, "Waiting for confirmation…");
+                    Store.setBusy(id, Store.WAITING);
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     ctx.startActivity(confirm);
                 } else {

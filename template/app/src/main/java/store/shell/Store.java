@@ -170,6 +170,10 @@ final class Store {
 
     // ------------------------------------------------------------ progress shared with the UI
 
+    /** Shown while Android's install dialog is up. Android doesn't always report it closing (swiped away,
+     *  Home pressed), so Genie lets go of it when it comes back to the front (StoreApi.resume). */
+    static final String WAITING = "Waiting for confirmation…";
+
     /** id -> human-readable progress ("Downloading 40%", "Installing…"). */
     static final Map<String, String> busy = new HashMap<>();
     /** id -> last error message. */

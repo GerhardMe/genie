@@ -513,8 +513,21 @@ def build_store_app(store: dict) -> Path:
     """Build Genie, the branded store app: the shared shell with the store capability."""
     meta = genie_meta(store)
     prepare_input(meta, store)
-    (TEMPLATE / "app" / "build-input" / "assets" / "www" / "brand.css").write_text(brand_css(store))
+    www = TEMPLATE / "app" / "build-input" / "assets" / "www"
+    (www / "brand.css").write_text(brand_css(store))
+    (www / "starred.js").write_text(f"window.STARRED = {json.dumps(starred_ids(store))};\n")
     return build_apk(meta, store)
+
+
+def starred_ids(store: dict) -> list[str]:
+    """store.yml's `starred` app folders, as package names (Genie stars them and lists them first)."""
+    ids = []
+    for slug in store.get("starred") or []:
+        yml = APPS / slug / "app.yml"
+        if not yml.is_file():
+            raise SystemExit(f"store.yml: starred app {slug!r} has no apps/{slug}/app.yml")
+        ids.append((yaml.safe_load(yml.read_text()) or {})["id"])
+    return ids
 
 
 def file_info(path: Path) -> dict:
@@ -590,6 +603,7 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "versionName": a["versionName"], "icon": f"icons/{a['id']}.png",
             "internet": a["internet"], "capabilities": a["capabilities"], "kind": "app",
             "notes": notes_for(notes, f"apps/{a['slug']}", a["capabilities"]),
+            "starred": a["slug"] in (store.get("starred") or []),
         }
         if "apk" in a:
             entry.update(apk=a["apk"], sha256=a["sha256"], size=a["size"])

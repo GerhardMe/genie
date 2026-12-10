@@ -26,6 +26,8 @@ function load() {
 }
 
 const installed = a => a.installed >= 0;
+const starred = a => (window.STARRED || []).includes(a.id);
+const starFirst = (x, y) => starred(y) - starred(x);
 const hasUpdate = a => installed(a) && a.installed < a.versionCode;
 /** Release notes newer than what is installed (all of them for an app that isn't installed yet). */
 const newNotes = a => (a.notes || []).filter(n => n.versionCode > a.installed && n.versionCode <= a.versionCode);
@@ -133,7 +135,7 @@ function row(a) {
     rows.set(a.id, r);
   }
   if (r.img.getAttribute('src') !== a.icon + '?v=' + a.installed) r.img.src = a.icon + '?v=' + a.installed;
-  r.name.textContent = a.name;
+  r.name.replaceChildren(a.name, ...(starred(a) ? [el('span', { class: 'star', title: 'Recommended', 'aria-label': 'Recommended' }, '★')] : []));
   r.summary.textContent = a.summary;
   r.error.textContent = a.error || '';
   r.error.hidden = !a.error;
@@ -178,10 +180,13 @@ function render() {
       el('button', { class: 'btn primary', disabled: !!S.self.busy, onclick: () => install(S.self) }, S.self.busy || 'Update')));
   if (S.self && S.self.error) out.push(el('p', { class: 'self-error' }, S.self.error));
   // yours first (updates on top), then the rest of the store
-  const mine = S.apps.filter(installed).sort((x, y) => hasUpdate(y) - hasUpdate(x));
-  const more = S.apps.filter(a => !installed(a));
+  // starred (recommended) apps the phone doesn't have yet come first, under their own heading
+  const mine = S.apps.filter(installed).sort((x, y) => hasUpdate(y) - hasUpdate(x) || starFirst(x, y));
+  const picks = S.apps.filter(a => !installed(a) && starred(a));
+  const more = S.apps.filter(a => !installed(a) && !starred(a));
+  if (picks.length) out.push(el('div', { class: 'sec-title' }, 'Recommended'), el('div', { class: 'apps' }, picks.map(row)));
   if (mine.length) out.push(el('div', { class: 'sec-title' }, 'On this phone'), el('div', { class: 'apps' }, mine.map(row)));
-  if (more.length) out.push(el('div', { class: 'sec-title' }, mine.length ? 'More apps' : 'Apps'), el('div', { class: 'apps' }, more.map(row)));
+  if (more.length) out.push(el('div', { class: 'sec-title' }, mine.length || picks.length ? 'More apps' : 'Apps'), el('div', { class: 'apps' }, more.map(row)));
   if (!S.apps.length) out.push(el('p', { class: 'note' }, 'No apps yet. Ask for one.'));
   for (const id of rows.keys()) if (!S.apps.some(a => a.id === id)) rows.delete(id);
   list.replaceChildren(...out);

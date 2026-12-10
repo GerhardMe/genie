@@ -70,6 +70,14 @@ final class Installer {
             dir.mkdirs();
             PackageInstaller.SessionParams params = params(c, app);
             synchronized (ACTIVE) {
+                // an earlier try at this app whose install dialog was closed unanswered: drop it
+                for (PackageInstaller.SessionInfo info : pi.getMySessions()) {
+                    if (!app.id.equals(info.getAppPackageName()) || info.isActive() || ACTIVE.contains(info.getSessionId())) continue;
+                    try {
+                        pi.abandonSession(info.getSessionId());
+                    } catch (RuntimeException ignored) {
+                    }
+                }
                 sessionId = pi.createSession(params);
                 ACTIVE.add(sessionId);
             }

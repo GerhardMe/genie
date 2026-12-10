@@ -121,3 +121,4 @@ main { position: relative; max-width: 640px; margin: 0 auto; padding: max(16px, 
 .actions .btn.quiet { flex: 0 0 100%; order: 9; min-height: 44px; border: 0; color: var(--soft); font-size: 15px; font-style: italic; }
 .actions .spacer { display: none; }
 .head-act { text-align: center; margin: -10px 0 22px; }
+.app .name .star { margin-left: 6px; font-size: .75em; color: #e3a008; vertical-align: 2px; }

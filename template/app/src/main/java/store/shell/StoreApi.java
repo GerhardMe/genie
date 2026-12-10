@@ -65,6 +65,21 @@ final class StoreApi {
     // ------------------------------------------------------------ lifecycle (from MainActivity)
 
     void resume() {
+        // Back from Android's install dialog: if it hasn't reported by now, it was closed without an answer.
+        // Let go, so Update can be tapped again (the next install abandons the forgotten session).
+        Store.MAIN.postDelayed(() -> {
+            if (!MainActivity.visible) return;
+            java.util.Set<String> installing = new java.util.HashSet<>();   // confirmed: Android is installing it
+            try {
+                for (android.content.pm.PackageInstaller.SessionInfo info : a.getPackageManager().getPackageInstaller().getMySessions()) {
+                    if (info.isActive()) installing.add(info.getAppPackageName());
+                }
+            } catch (RuntimeException ignored) {
+            }
+            for (java.util.Map.Entry<String, String> e : new java.util.HashMap<>(Store.busy).entrySet()) {
+                if (Store.WAITING.equals(e.getValue())) Store.setBusy(e.getKey(), installing.contains(e.getKey()) ? "Installing…" : null);
+            }
+        }, 4000);
         Store.listeners.add(changed);
         Store.MAIN.removeCallbacks(poll);
         Store.MAIN.post(poll);
