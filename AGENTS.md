@@ -55,11 +55,26 @@ Each one adds Android permissions and its own part of `window.genie`. Ask for as
 | `internet`   | network access (without it the app is fully offline)                            | `apps/time`      |
 | `microphone` | `getUserMedia({audio: true})`; Android asks the owner once                       | `apps/scratchpad`|
 | `alarms`     | a clock app: alarms that ring with the app closed, `genie.alarms`                | `apps/time`      |
-| `widget`     | resizable home-screen clocks (digital and analog), `genie.widget`; optional `widget_font: widget/font.ttf` and `widget_date_font:` (static TTF/OTF, no woff2) | `apps/time` |
 | `launcher`   | can be the Home app and may list and open every app, `genie.launcher`            | `apps/fishtank`  |
 
 They are defined in `CAPABILITIES` in `scripts/build.py` (permissions and manifest parts), with a
 `*Api.java` class in `template/` and an area in `template/app/src/main/assets/genie.js`.
+Shell files only one capability uses are listed in `CAP_FILES` there: a change to them updates only
+the apps that have it. Any other change to `template/` updates every app.
+
+## An app's own native code (e.g. home-screen widgets)
+
+Something only one app needs (Time's home-screen clocks) belongs to that app, not the shell, so
+changing it updates only that app. Put it in `apps/<slug>/android/`:
+- `java/`: Java compiled with the shell (package `store.shell`, so it can use the shell's classes).
+  `store.shell.AppNative` with `public static void attach(Activity, WebView)`, if present, is called
+  when the page is set up: add the app's own JavaScript interface there (Time: `window.__timeWidget`).
+- `res/`: Android resources joined with the shell's (layouts, `xml/` widget info, `font/` TTFs).
+  Look them up by name (`getResources().getIdentifier`).
+- `manifest.xml`: elements for inside `<application>` (receivers, services).
+The page checks for its interface (`if (window.__timeWidget)`), as it does for `window.genie`.
+See `apps/time/android/`: `ClockWidget` and `AnalogWidget` draw the clocks into a picture (widgets
+can't use an app's fonts) and redraw each minute.
 
 ## window.genie
 
@@ -100,17 +115,8 @@ own scripts run. Areas marked with a capability exist only when the app has it (
   reboots; hand over enough future moments (Time sends 60 days). `ringing()` (`{id, at}` or null), `done()`,
   `access()` (`{notifications, fullScreen, exact}`), `fix(key)`, and `request()` (another app's
   SET_ALARM/SET_TIMER/SHOW_ALARMS request, announced by `intent`, or null).
-- `genie.widget` (`widget`): `set({light: {fg}, dark: {fg}, theme: 'system'|'light'|'dark'|'schedule',
-  schedule: {dark: '23:00', light: '07:00'}, h24, date, color, shadow, align, next, open})` on start and
-  whenever those settings change. `color` "#rrggbb" overrides the theme's text colour (and `shadowColor` the shadow's); `invert` uses
-  the theme's background colour for the text and its text colour for the shadow; `shadow` 0..1 (a drop
-  shadow, dark under light text unless `shadowColor`); `align` 'left'|'center'|'right'; `next` `[{at (epoch ms), text}]`: a line
-  under the date showing the first still to come (e.g. the next alarms); `open` a hash like '#alarm' the app
-  opens at when the widget is tapped. The widget is drawn natively, keeps time by itself and sizes its text
-  to the widget. `analog: {color, shadowColor, shadow, size, vpos, align, marks: 'dots'|'numerals'|'none',
-  ring, date, open}` sets up the analog clock (`AnalogWidget.java`), the second widget the capability adds.
-  `placed()` / `placed('analog')`: the placed widget's size in dp, or null.
-- Opening at a screen: a widget tap with `open` loads the page at that hash, or sets `location.hash` if the
+- Opening at a screen: an intent with the extra `MainActivity.EXTRA_HASH` (e.g. from an app's own
+  widget, with a hash like '#alarm') loads the page at that hash, or sets `location.hash` if the
   app is already open (listen for `hashchange`). Keep `location.hash` in step with the screen shown
   (`history.replaceState`) so a tap always changes it.
 - `genie.store` (`store`, Genie only): see `genie/web/app.js` and `StoreApi.java`.

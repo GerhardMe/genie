@@ -81,14 +81,6 @@
     request: function () { return parse(al.request()); },
   };
 
-  var w = N('widget');
-  if (w) genie.widget = {
-    /** {light:{fg}, dark:{fg}, theme: 'system'|'light'|'dark'|'schedule', schedule:{dark:'23:00', light:'07:00'}, h24, date, color} */
-    set: function (config) { w.set(JSON.stringify(config || {})); },
-    /** The placed widget's size in dp, {w, h}, or null if none is on the home screen yet; kind 'analog' for the analog clock. */
-    placed: function (kind) { return parse(kind === 'analog' ? w.placedAnalog() : w.placed()); },
-  };
-
   var l = N('launcher');
   if (l) genie.launcher = {
     apps: function () { return parse(l.apps()) || []; },

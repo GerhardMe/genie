@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
 
     private static final Set<String> CAPS = new HashSet<>(Arrays.asList(BuildConfig.CAPABILITIES.split(",")));
 
-    /** Whether app.yml lists this capability (internet, microphone, alarms, launcher, widget; store for Genie). */
+    /** Whether app.yml lists this capability (internet, microphone, alarms, launcher; store for Genie). */
     static boolean can(String capability) {
         return CAPS.contains(capability);
     }
@@ -109,7 +109,6 @@ public class MainActivity extends Activity {
             alarms = new AlarmsApi(this);
             web.addJavascriptInterface(alarms, "__genie_alarms");
         }
-        if (can("widget")) web.addJavascriptInterface(new ClockWidget.Api(this), "__genie_widget");
         if (can("launcher")) {
             launcher = new LauncherApi(this);
             web.addJavascriptInterface(launcher, "__genie_launcher");
@@ -117,6 +116,15 @@ public class MainActivity extends Activity {
         if (can("store")) {
             store = new StoreApi(this);
             web.addJavascriptInterface(store, "__genie_store");
+        }
+
+        // The app's own native part (apps/<slug>/android/), if it has one: store.shell.AppNative.attach(activity, web),
+        // e.g. Time's home-screen clocks. Looked up by name, as most apps have none.
+        try {
+            Class.forName("store.shell.AppNative").getMethod("attach", Activity.class, WebView.class).invoke(null, this, web);
+        } catch (ClassNotFoundException ignored) {
+        } catch (ReflectiveOperationException e) {
+            android.util.Log.e("shell", "AppNative.attach", e);
         }
 
         // Needed for alert()/confirm()/prompt() to show dialogs at all, and for <input type="file">.
