@@ -326,3 +326,8 @@ input[type=time]::-webkit-calendar-picker-indicator { display: none; }
 
 #t-pad { display: flex; flex-direction: column; align-items: center; max-width: none; }
 .hint { font-size: 15px; font-style: italic; color: var(--soft); margin: 4px 0 10px; line-height: 1.35; }
+
+/* the widgets page: a card per clock, its preview on the wallpaper and its name */
+.wcard { width: 100%; display: block; text-align: left; padding: 6px 0 12px; border-bottom: 1px solid var(--line); margin-top: 8px; }
+.wcard .wp { margin: 0 0 8px; padding: 12px; pointer-events: none; }
+.wcard-name { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 21px; }

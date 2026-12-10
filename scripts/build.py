@@ -334,11 +334,18 @@ CAPABILITIES = {
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>""",
     },
-    # A resizable home-screen clock (ClockWidget.java, genie.widget); optional app.yml
-    # `widget_font` / `widget_date_font`: TTFs in the app folder.
+    # Resizable home-screen clocks, digital (ClockWidget.java) and analog (AnalogWidget.java), set up
+    # through genie.widget; optional app.yml `widget_font` / `widget_date_font`: TTFs in the app folder.
+    # ClockWidget also hears the time changes and keeps the minute tick for both.
     "widget": {
         "application": """
-        <receiver android:name="store.shell.ClockWidget" android:exported="false">
+        <receiver android:name="store.shell.AnalogWidget" android:exported="false" android:label="Analog clock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_analog_info" />
+        </receiver>
+        <receiver android:name="store.shell.ClockWidget" android:exported="false" android:label="Clock">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -445,6 +452,22 @@ def write_widget(meta: dict, res: Path) -> None:
                 android:layout_height="match_parent"
                 android:scaleType="fitCenter" />
         </FrameLayout>
+        """))
+    (res / "layout" / "widget_analog.xml").write_text((res / "layout" / "widget_clock.xml").read_text())
+    (res / "xml" / "widget_analog_info.xml").write_text(textwrap.dedent("""\
+        <?xml version="1.0" encoding="utf-8"?>
+        <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+            android:minWidth="110dp"
+            android:minHeight="110dp"
+            android:minResizeWidth="40dp"
+            android:minResizeHeight="40dp"
+            android:targetCellWidth="2"
+            android:targetCellHeight="2"
+            android:resizeMode="horizontal|vertical"
+            android:widgetCategory="home_screen"
+            android:updatePeriodMillis="0"
+            android:initialLayout="@layout/widget_analog"
+            android:previewLayout="@layout/widget_analog" />
         """))
     (res / "xml" / "widget_clock_info.xml").write_text(textwrap.dedent("""\
         <?xml version="1.0" encoding="utf-8"?>

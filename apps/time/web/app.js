@@ -32,6 +32,7 @@ const DEFAULTS = {
     sleep: { bed: '23:00', wake: '07:00', remind: false, before: 0 },   // the Sleep tab
     timerVolume: .7,
     widget: { pair: null, date: true, next: true, shadow: .5, lineShadow: .7, align: 'center', size: 1, vpos: 0 },   // pair: its own {bg: text, fg: shadow}, or null: the Day theme's
+    analog: { pair: null, marks: 'dots', ring: false, date: false, shadow: .5, align: 'center', size: .9, vpos: .5 },   // the analog widget; pair as above
   },
   alarms: [],
   snoozes: [],                  // [{alarm, at}]
@@ -48,6 +49,7 @@ function load() {
     return Object.assign(d, s, { settings: Object.assign(d.settings, s.settings || {}, {
       sleep: Object.assign(d.settings.sleep, (s.settings || {}).sleep || {}),
       widget: Object.assign(d.settings.widget, (s.settings || {}).widget || {}),
+      analog: Object.assign(d.settings.analog, (s.settings || {}).analog || {}),
       light: Object.assign(d.settings.light, (s.settings || {}).light || {}),
       dark: Object.assign(d.settings.dark, (s.settings || {}).dark || {}),
     }) });
@@ -85,6 +87,9 @@ function pushWidget() {
     date: w.date, size: w.size, vpos: w.vpos || 0, lineShadow: w.lineShadow, color: (w.pair || s.light).bg, shadowColor: (w.pair || s.light).fg, shadow: w.shadow, align: w.align, open: '#alarm',
     // the widget shows the first of these still to come (it redraws itself each minute)
     next: w.next ? upcoming(14).slice(0, 40).map(u => ({ at: u.wake, text: alarmLine(u.wake) })) : [] };
+  const an = s.analog, ap = an.pair || w.pair || s.light;   // the analog clock: its own colours, else the digital one's
+  cfg.analog = { color: ap.bg, shadowColor: ap.fg, shadow: an.shadow, size: an.size, vpos: an.vpos, align: an.align,
+    marks: an.marks, ring: an.ring, date: an.date, open: '#alarm' };
   const json = JSON.stringify(cfg);
   if (json !== widgetSent) { widgetSent = json; G.widget.set(cfg); }
 }
@@ -1431,19 +1436,20 @@ function pairPicker(c, parts, presets, onchange) {
 // Colours, a page of its own: Day and Night (the theme; the page shows the one being edited) and the
 // widget's (like the Day theme the other way round, or its own). back: the page it came from.
 function openColours(tab, back) {
-  const w = S.settings.widget;
   sheet(inner => {
     const box = el('div');
     const draw = () => {
-      previewMode = tab === 'widget' ? null : tab; applyTheme();
-      const parts = [seg([['light', 'Day'], ['dark', 'Night'], ['widget', 'Widget']], tab, k => { tab = k; draw(); }), el('div', { class: 'gap' })];
-      if (tab !== 'widget') parts.push(pairPicker(S.settings[tab], [['bg', 'Background'], ['fg', 'Text']], PRESETS[tab], () => { save(); applyTheme(); }));
+      const widget = tab === 'widget' || tab === 'analog';
+      previewMode = widget ? null : tab; applyTheme();
+      const parts = [seg([['light', 'Day'], ['dark', 'Night'], ['widget', 'Clock'], ['analog', 'Analog']], tab, k => { tab = k; draw(); }), el('div', { class: 'gap' })];
+      if (!widget) parts.push(pairPicker(S.settings[tab], [['bg', 'Background'], ['fg', 'Text']], PRESETS[tab], () => { save(); applyTheme(); }));
       else {
-        const preview = widgetPreview();
-        if (!w.pair) w.pair = { ...S.settings.light };   // starts as the Day colours the other way round
+        const w = S.settings[tab], preview = widgetPreview(tab);
+        // starts as the Day colours the other way round (the analog clock: as the digital one)
+        if (!w.pair) w.pair = { ...(tab === 'analog' && S.settings.widget.pair || S.settings.light) };
         parts.push(preview,
-          pairPicker(w.pair, [['bg', 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); preview.redraw(); }),
-          el('p', { class: 'note' }, 'The time in the text colour, its shadow in the shadow colour. The widget stays the same at night.'));
+          pairPicker(w.pair, [['bg', tab === 'analog' ? 'Hands' : 'Text'], ['fg', 'Shadow']], PRESETS.light, () => { save(); preview.redraw(); }),
+          el('p', { class: 'note' }, (tab === 'analog' ? 'The hands and marks' : 'The time') + ' in the first colour, the shadow in the second. The widget stays the same at night.'));
       }
       box.replaceChildren(...parts);
     };
@@ -1458,19 +1464,20 @@ const BACKDROPS = [['photo', 'linear-gradient(160deg, #c48b5e, #3e5f80)'], ['lig
 // A preview of the widget over a wallpaper of your choice, in the shape of the widget on the home
 // screen (its outline dashed) and drawn the way the widget draws itself (ClockWidget.render): the same
 // font, the time and its lines fitted to the box, the same shadows. redraw() after a change.
-function widgetPreview() {
-  const w = S.settings.widget, preview = el('div');
+function widgetPreview(kind = 'widget', bare) {
+  const w = S.settings[kind], preview = el('div');
   let backdrop = localStorage.getItem('time.wp') || 'photo';
-  const placed = (G && G.widget.placed()) || { w: 290, h: 180 };   // 3 × 2 cells when none is placed yet
+  // the placed widget's size, or its usual size when none is placed yet (3 × 2 cells, or 2 × 2 for the analog)
+  const placed = (G && G.widget.placed(kind === 'analog' ? 'analog' : undefined)) || (kind === 'analog' ? { w: 180, h: 180 } : { w: 290, h: 180 });
   function drawPreview() {
     const cv = el('canvas', { class: 'wp-canvas' });
     preview.replaceChildren(
-      el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
+      bare ? '' : el('div', { class: 'wp-bg' }, ...BACKDROPS.map(([k, bg]) => el('button', { class: k === backdrop ? 'on' : '', style: 'background:' + bg,
         'aria-label': k + ' wallpaper', onclick: () => { backdrop = k; localStorage.setItem('time.wp', k); drawPreview(); } }))),
       el('div', { class: 'wp ' + backdrop }, cv));
     requestAnimationFrame(() => document.fonts.load('300 40px Newsreader').then(() => document.fonts.load('italic 400 20px Newsreader')).then(() => {
       const avail = Math.max(120, cv.parentElement.clientWidth - 36);
-      paintWidget(cv, w, placed.w, placed.h, Math.min(1, avail / placed.w));
+      (kind === 'analog' ? paintAnalog : paintWidget)(cv, w, placed.w, placed.h, Math.min(1, avail / placed.w, bare ? 130 / placed.h : 1));
     }));
   }
   drawPreview();
@@ -1528,6 +1535,93 @@ function paintWidget(cv, w, dpW, dpH, k) {
   }
   c.globalAlpha = 1;
 }
+// The analog clock as AnalogWidget.java draws it (keep them in step): a round face marked by dots or
+// 12 3 6 9, two fine round-ended hands, the date small above six.
+function paintAnalog(cv, a, dpW, dpH, k) {
+  const dpr = devicePixelRatio || 1, W = dpW * k, H = dpH * k;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const c = cv.getContext('2d');
+  c.scale(dpr, dpr);
+  const pair = a.pair || S.settings.widget.pair || S.settings.light, fg = pair.bg, sh = parseInt(pair.fg.slice(1), 16);
+  const pad = Math.min(12, Math.min(dpW, dpH) * .06) * k, innerW = W - 2 * pad, innerH = H - 2 * pad;
+  const side = Math.min(innerW, innerH) * (a.size || 1), R = side / 2;
+  const cx = a.align === 'left' ? pad + R : a.align === 'right' ? W - pad - R : W / 2;
+  const cy = pad + (innerH - side) * (a.vpos ?? .5) + R;
+  const shadow = (blur = R * (.02 + .07 * a.shadow)) => {
+    c.shadowColor = a.shadow > 0 ? `rgba(${sh >> 16},${sh >> 8 & 255},${sh & 255},${.25 + .6 * a.shadow})` : 'transparent';
+    c.shadowBlur = a.shadow > 0 ? blur * 2 : 0; c.shadowOffsetY = a.shadow > 0 ? R * .015 : 0;
+  };
+  shadow();
+  c.fillStyle = c.strokeStyle = fg;
+  if (a.ring) {
+    c.globalAlpha = 170 / 255; c.lineWidth = Math.max(1, R * .014);
+    c.beginPath(); c.arc(cx, cy, R * .97, 0, 2 * Math.PI); c.stroke(); c.globalAlpha = 1;
+  }
+  const dot = (x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill(); };
+  const numerals = a.marks === 'numerals';
+  if (a.marks !== 'none') for (let h = 0; h < 12; h++) {
+    const sx = Math.sin(Math.PI * 2 * h / 12), sy = -Math.cos(Math.PI * 2 * h / 12);
+    if (numerals && h % 3 === 0) {
+      const t = String(h || 12);
+      c.font = `300 ${R * .3}px Newsreader`; c.textAlign = 'center';
+      const m = c.measureText(t), bh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+      c.fillText(t, cx + sx * R * .76, cy + sy * R * .76 + bh / 2 - m.actualBoundingBoxDescent);
+    } else dot(cx + sx * R * .84, cy + sy * R * .84, R * (h === 0 ? .055 : h % 3 === 0 ? .04 : .027));
+  }
+  const now = new Date();
+  if (a.date) {
+    shadow(Math.max(2, R * (.03 + .08 * a.shadow)));
+    c.globalAlpha = 210 / 255; c.font = `italic 400 ${R * .16}px Newsreader`; c.textAlign = 'center';
+    c.fillText(now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' }), cx, cy + R * (numerals ? .42 : .46));
+    c.globalAlpha = 1; shadow();
+  }
+  const hand = (turn, len, width) => {
+    c.lineWidth = width; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.sin(turn * 2 * Math.PI) * len, cy - Math.cos(turn * 2 * Math.PI) * len); c.stroke();
+  };
+  const m = now.getMinutes();
+  hand((now.getHours() % 12 + m / 60) / 12, R * .5, R * .055);
+  hand(m / 60, R * .78, R * .035);
+  dot(cx, cy, R * .065);
+}
+
+// The widgets: a page listing both clocks, each with a small live preview, opening its own page.
+function openWidgets() {
+  sheet(inner => {
+    const card = (kind, name, summary, open) => el('button', { class: 'wcard', onclick: open },
+      widgetPreview(kind, true), el('span', { class: 'wcard-name' }, el('span', {}, name), el('span', { class: 'fold-sum' }, summary)));
+    inner.append(
+      el('button', { class: 'back', onclick: openSettings }, '‹ Widgets'),
+      card('widget', 'Clock', 'the time in words and numbers →', openWidget),
+      card('analog', 'Analog clock', 'hands and dots →', openAnalog),
+      el('p', { class: 'note' }, 'To add one, hold the home screen and choose Widgets, then Time. Tapping either opens your alarms.'),
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')));
+  });
+}
+function openAnalog() {
+  const a = S.settings.analog;
+  const preview = widgetPreview('analog'), box = el('div');
+  const redraw = () => { save(); preview.redraw(); };
+  function draw() {
+    preview.redraw();
+    box.replaceChildren(
+      el('h3', {}, 'Marks'),
+      seg([['dots', 'Dots'], ['numerals', '12 3 6 9'], ['none', 'None']], a.marks, k => { a.marks = k; redraw(); }),
+      field('Ring', toggleBtn(a.ring, v => { a.ring = v; redraw(); })),
+      field('Date', toggleBtn(a.date, v => { a.date = v; redraw(); })),
+      slider('Size', 40, 100, 5, Math.round((a.size || 1) * 100), v => v === 100 ? 'fills the widget' : v + '%', v => { a.size = v / 100; redraw(); }),
+      slider('Up / down', 0, 100, 5, Math.round((a.vpos ?? .5) * 100), v => !v ? 'at the top' : v === 100 ? 'at the bottom' : v === 50 ? 'in the middle' : v + '% down',
+        v => { a.vpos = v / 100; redraw(); }),
+      slider('Shadow', 0, 100, 5, Math.round(a.shadow * 100), v => v ? v + '%' : 'none', v => { a.shadow = v / 100; redraw(); }),
+      el('h3', {}, 'Position'),
+      seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], a.align, k => { a.align = k; redraw(); }),
+      el('button', { class: 'settings-row small', onclick: () => openColours('analog', openAnalog) },
+        el('span', {}, 'Colours'), el('span', { class: 'fold-sum' }, 'hands and shadow →')),
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openWidgets }, 'Done')),
+    );
+  }
+  sheet(inner => { inner.append(el('button', { class: 'back', onclick: openWidgets }, '‹ Analog clock'), preview, box); draw(); });
+}
 function openWidget() {
   const w = S.settings.widget;
   const change = () => { save(); draw(); };
@@ -1547,23 +1641,22 @@ function openWidget() {
       seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], w.align, k => { w.align = k; change(); }),
       el('button', { class: 'settings-row small', onclick: () => openColours('widget', openWidget) },
         el('span', {}, 'Colours'), el('span', { class: 'fold-sum' }, 'text and shadow →')),
-      el('p', { class: 'note' }, 'Tap the clock on the home screen to open your alarms. To add it, hold the home screen and choose Widgets, then Time.'),
-      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openSettings }, 'Done')),
+      el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: openWidgets }, 'Done')),
     );
   }
-  sheet(inner => { inner.append(el('button', { class: 'back', onclick: openSettings }, '‹ Widget'), preview, box); draw(); });
+  sheet(inner => { inner.append(el('button', { class: 'back', onclick: openWidgets }, '‹ Clock'), preview, box); draw(); });
 }
 function openSettings() {
   const s = S.settings;
   sheet(box => {
     box.append(
       el('button', { class: 'settings-row', onclick: () => openColours('light', openSettings) }, el('span', {}, 'Colours'),
-        el('span', { class: 'fold-sum' }, 'day, night, widget →')),
+        el('span', { class: 'fold-sum' }, 'day, night, widgets →')),
       fold('Clock', () => (s.h24 ? '24-hour' : '12-hour'), body => body.append(
         field('24-hour', toggleBtn(s.h24, v => { s.h24 = v; save(); })),
         slider('Timer volume', 10, 100, 5, Math.round(s.timerVolume * 100), v => v + '%', v => { s.timerVolume = v / 100; save(); }))),
-      el('button', { class: 'settings-row', onclick: openWidget }, el('span', {}, 'Widget'),
-        el('span', { class: 'fold-sum' }, 'lines, shadow, place →')),
+      el('button', { class: 'settings-row', onclick: openWidgets }, el('span', {}, 'Widgets'),
+        el('span', { class: 'fold-sum' }, 'clock, analog →')),
       el('div', { class: 'btns' }, el('button', { class: 'pill main', onclick: closeSheet }, 'Done')),
       G ? el('p', { class: 'note', style: 'text-align:center' }, 'Time ' + G.app.version.name) : '',
     );
