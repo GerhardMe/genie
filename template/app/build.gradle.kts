@@ -18,7 +18,7 @@ android {
         versionName = prop("versionName", "1.0")
         buildConfigField("String", "STORE_ID", "\"" + prop("storeId", "") + "\"")
         buildConfigField("String", "SITE_URL", "\"" + prop("siteUrl", "http://localhost:8000/") + "\"")   // Genie: where store.json is
-        // app.yml capabilities, comma-separated (internet,microphone,alarms,launcher,widget)
+        // app.yml capabilities, comma-separated (internet,microphone,alarms,launcher)
         buildConfigField("String", "CAPABILITIES", "\"" + prop("capabilities", "") + "\"")
     }
 
@@ -27,6 +27,7 @@ android {
     sourceSets["main"].apply {
         manifest.srcFile("$input/AndroidManifest.xml")
         res.srcDirs("src/main/res", "$input/res")
+        java.srcDirs("src/main/java", "$input/java")   // the app's own native code, if any (apps/<slug>/android/java)
         assets.srcDirs("src/main/assets", "$input/assets")   // genie.js + the app (www/)
     }
 

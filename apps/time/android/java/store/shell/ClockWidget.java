@@ -25,23 +25,22 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * A resizable home-screen clock: the time, with the date under it when there is room
- * (capability: widget), in the app's own font.
+ * Time's resizable home-screen clock: the time, with the date under it when there is room, in the
+ * app's own font (res/font/widget_font.ttf and widget_date_font.ttf in apps/time/android/).
  *
  * Android does not let a widget's text use an app's font files (the home screen draws widgets
  * with system fonts only), so the clock is drawn here into a picture and redrawn at each new
  * minute. The minute alarm does not wake the phone: while the screen is off it waits, and fires
  * the moment the screen comes on. Colours, theme and 12/24-hour format come from the page
- * through genie.widget.set(config); the text size follows the widget's size.
+ * through window.__timeWidget.set(config) (AppNative); the text size follows the widget's size.
  *
- * The layout, its info and the fonts are written by scripts/build.py only for apps that ask for
- * the widget, so they are looked up by name here.
+ * Its layout, info and fonts are Time's own resources (apps/time/android/res), looked up by name here.
  */
 public class ClockWidget extends AppWidgetProvider {
     static final String PREFS = "widget";
     static final String TICK = "store.shell.WIDGET_TICK";
 
-    /** genie.widget: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
+    /** __timeWidget.set: {light:{fg}, dark:{fg}, theme: light|dark|system|schedule, schedule:{dark, light}, h24, date,
      *  size (0.3..1 of the widget), vpos (0 top..1 bottom), color, shadowColor, invert (text in the theme's bg, shadow in its fg), shadow and lineShadow (0..1), align (left|center|right),
      *  next: [{at, text}], open (e.g. "#alarm")}. */
     static final class Api {

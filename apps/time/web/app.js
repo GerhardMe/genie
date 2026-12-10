@@ -75,10 +75,16 @@ for (const a of S.alarms) if (a.lightRamp == null) {
   a.lightRamp = a.lightLead ?? a.ramp ?? 0; a.soundRamp = a.soundLead ?? a.ramp ?? 0; a.offset = 0;
   delete a.ramp; delete a.lightLead; delete a.soundLead;
 }
-// The home-screen clock widget draws itself natively: hand it the colours, theme and format.
+// The home-screen clocks are Time's own native code (apps/time/android: ClockWidget, AnalogWidget), reached
+// as window.__timeWidget in the installed app. They draw themselves: hand them the colours, theme and format.
+const TW = window.__timeWidget ? {
+  set: cfg => window.__timeWidget.set(JSON.stringify(cfg)),
+  /** The placed clock's size in dp, {w, h}, or null if none is on the home screen. */
+  placed: kind => { try { return JSON.parse((kind === 'analog' ? window.__timeWidget.placedAnalog() : window.__timeWidget.placed()) || 'null'); } catch (e) { return null; } },
+} : null;
 let widgetSent = '';
 function pushWidget() {
-  if (!G) return;
+  if (!TW) return;
   const s = S.settings;
   const w = s.widget;
   const cfg = { light: s.light, dark: s.dark, theme: s.theme === 'sleep' ? 'schedule' : s.theme,
@@ -91,7 +97,7 @@ function pushWidget() {
   cfg.analog = { color: ap.bg, shadowColor: ap.fg, shadow: an.shadow, size: an.size, vpos: an.vpos, align: an.align,
     marks: an.marks, ring: an.ring, date: an.date, open: '#alarm' };
   const json = JSON.stringify(cfg);
-  if (json !== widgetSent) { widgetSent = json; G.widget.set(cfg); }
+  if (json !== widgetSent) { widgetSent = json; TW.set(cfg); }
 }
 // The first colours were too dim: move anyone still on them to the brighter ones.
 if (S.settings.light.bg + S.settings.light.fg === '#ffffff#8a8a8a') S.settings.light = { bg: '#ffffff', fg: '#5c5c5c' };
@@ -1468,7 +1474,7 @@ function widgetPreview(kind = 'widget', bare) {
   const w = S.settings[kind], preview = el('div');
   let backdrop = localStorage.getItem('time.wp') || 'photo';
   // the placed widget's size, or its usual size when none is placed yet (3 × 2 cells, or 2 × 2 for the analog)
-  const placed = (G && G.widget.placed(kind === 'analog' ? 'analog' : undefined)) || (kind === 'analog' ? { w: 180, h: 180 } : { w: 290, h: 180 });
+  const placed = (TW && TW.placed(kind)) || (kind === 'analog' ? { w: 180, h: 180 } : { w: 290, h: 180 });
   function drawPreview() {
     const cv = el('canvas', { class: 'wp-canvas' });
     preview.replaceChildren(

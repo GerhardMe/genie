@@ -80,7 +80,7 @@ def load_store() -> dict:
     store.setdefault("icon", store["name"][:1].upper())
     store["folder"] = ROOT
     store["apk_name"] = re.sub(r"[^a-z0-9]+", "-", store["name"].lower()).strip("-") + ".apk"
-    store["versionCode"], store["versionName"] = version_for(GENIE, ["store.yml", "template"])
+    store["versionCode"], store["versionName"] = version_for(GENIE, ["store.yml", *shell_paths(["store"])])
     return store
 
 
@@ -119,9 +119,30 @@ def load_apps() -> list[dict]:
         seen.add(app_id)
         if not (folder / "web" / "index.html").is_file():
             raise SystemExit(f"{folder}: missing web/index.html")
-        meta["versionCode"], meta["versionName"] = version_for(folder)
+        meta["versionCode"], meta["versionName"] = version_for(folder, shell_paths(meta["capabilities"]))
         apps.append(meta)
     return apps
+
+
+# Parts of the shell that only apps with a capability use: a change to one updates only those apps
+# (and only they show its note). Everything else in template/ is every app's.
+SHELL = "template/app/src/main/java/store/shell/"
+CAP_FILES = {
+    "alarms": ["Alarms.java", "AlarmsApi.java"],
+    "launcher": ["LauncherApi.java"],
+    "store": ["StoreApi.java", "Store.java", "Installer.java", "InstallReceiver.java", "VersionProvider.java", "Net.java"],
+}
+
+
+def shell_paths(caps: list[str]) -> list[str]:
+    """The shell as git pathspecs for an app with these capabilities: template/ without the others' parts."""
+    return ["template", *[f":(exclude){SHELL}{f}" for c, fs in CAP_FILES.items() if c not in caps for f in fs]]
+
+
+def in_shell(path: str, caps: list[str]) -> bool:
+    """Whether a changed file is part of the shell an app with these capabilities uses."""
+    return path.startswith("template/") and not any(
+        path == SHELL + f for c, fs in CAP_FILES.items() if c not in caps for f in fs)
 
 
 def version_for(folder: Path, shared: list[str] | None = None) -> tuple[int, str]:
@@ -171,13 +192,15 @@ def release_notes() -> list[tuple[int, str, set[str]]]:
     return notes
 
 
-def notes_for(notes: list, folder: str, shared: list[str]) -> list[dict]:
-    """The notes that speak for one app (folder like "apps/time") as [{versionCode, versionName, text}]."""
+def notes_for(notes: list, folder: str, caps: list[str], extra: list[str] = ()) -> list[dict]:
+    """The notes that speak for one app (folder like "apps/time") as [{versionCode, versionName, text}]:
+    its own, and the shell's (only the parts its capabilities use; `extra`: more shared folders)."""
     out = []
+    in_dir = lambda f, d: f == d or f.startswith(d + "/")
     for ts, text, files in notes:
-        in_app = lambda f, d: f == d or f.startswith(d + "/")
-        mine = any(in_app(f, folder) for f in files)
-        general = any(in_app(f, d) for f in files for d in shared) and not any(f.startswith("apps/") for f in files)
+        mine = any(in_dir(f, folder) for f in files)
+        general = (any(in_shell(f, caps) or any(in_dir(f, d) for d in extra) for f in files)
+                   and not any(f.startswith("apps/") for f in files))
         if mine or general:
             when = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
             out.append({"versionCode": ts // 60, "versionName": when.strftime("%Y.%m.%d-%H%M"), "text": text})
@@ -334,30 +357,6 @@ CAPABILITIES = {
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>""",
     },
-    # Resizable home-screen clocks, digital (ClockWidget.java) and analog (AnalogWidget.java), set up
-    # through genie.widget; optional app.yml `widget_font` / `widget_date_font`: TTFs in the app folder.
-    # ClockWidget also hears the time changes and keeps the minute tick for both.
-    "widget": {
-        "application": """
-        <receiver android:name="store.shell.AnalogWidget" android:exported="false" android:label="Analog clock">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_analog_info" />
-        </receiver>
-        <receiver android:name="store.shell.ClockWidget" android:exported="false" android:label="Clock">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.LOCALE_CHANGED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
-        </receiver>""",
-        "setup": lambda meta, res: write_widget(meta, res),
-    },
     # Genie itself (not for apps): downloads, verifies and installs the store's apps (StoreApi, Installer),
     # and answers apps' "is there a newer me?" (VersionProvider). Its launcher entry is the alias
     # store.genie.MainActivity, the name the first, native Genie had: home-screen icons and apps'
@@ -391,6 +390,8 @@ def manifest(meta: dict, store: dict) -> str:
     perms = dict.fromkeys(BASE_PERMISSIONS + [p for c in caps for p in c.get("permissions", [])])
     attrs = {k: v for c in caps for k, v in c.get("activity_attrs", {}).items()}
     part = lambda key: "".join(c.get(key, "") for c in caps)
+    own = meta["folder"] / "android" / "manifest.xml"   # the app's own receivers etc., if any
+    own_xml = textwrap.indent("\n" + own.read_text().strip(), " " * 8) if own.is_file() else ""
     launcher_entry = """
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -425,65 +426,10 @@ def manifest(meta: dict, store: dict) -> str:
 {"".join(f'            android:{k}="{v}"{chr(10)}' for k, v in attrs.items())}\
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
             android:windowSoftInputMode="adjustResize">{launcher_entry}{part("activity")}
-        </activity>{alias_xml if alias else ""}{part("application")}
+        </activity>{alias_xml if alias else ""}{part("application")}{own_xml}
     </application>
 </manifest>
 """
-
-
-def write_widget(meta: dict, res: Path) -> None:
-    (res / "layout").mkdir(parents=True, exist_ok=True)
-    (res / "xml").mkdir(parents=True, exist_ok=True)
-    for key in ("widget_font", "widget_date_font"):
-        if meta.get(key):
-            (res / "font").mkdir(parents=True, exist_ok=True)
-            shutil.copy(meta["folder"] / meta[key], res / "font" / f"{key}.ttf")
-    # Android draws widgets with system fonts only, so ClockWidget draws the clock into a picture.
-    (res / "layout" / "widget_clock.xml").write_text(textwrap.dedent("""\
-        <?xml version="1.0" encoding="utf-8"?>
-        <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-            android:id="@android:id/background"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@android:color/transparent">
-            <ImageView
-                android:id="@+id/w_img"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="fitCenter" />
-        </FrameLayout>
-        """))
-    (res / "layout" / "widget_analog.xml").write_text((res / "layout" / "widget_clock.xml").read_text())
-    (res / "xml" / "widget_analog_info.xml").write_text(textwrap.dedent("""\
-        <?xml version="1.0" encoding="utf-8"?>
-        <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-            android:minWidth="110dp"
-            android:minHeight="110dp"
-            android:minResizeWidth="40dp"
-            android:minResizeHeight="40dp"
-            android:targetCellWidth="2"
-            android:targetCellHeight="2"
-            android:resizeMode="horizontal|vertical"
-            android:widgetCategory="home_screen"
-            android:updatePeriodMillis="0"
-            android:initialLayout="@layout/widget_analog"
-            android:previewLayout="@layout/widget_analog" />
-        """))
-    (res / "xml" / "widget_clock_info.xml").write_text(textwrap.dedent("""\
-        <?xml version="1.0" encoding="utf-8"?>
-        <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-            android:minWidth="110dp"
-            android:minHeight="40dp"
-            android:minResizeWidth="40dp"
-            android:minResizeHeight="40dp"
-            android:targetCellWidth="3"
-            android:targetCellHeight="2"
-            android:resizeMode="horizontal|vertical"
-            android:widgetCategory="home_screen"
-            android:updatePeriodMillis="0"
-            android:initialLayout="@layout/widget_clock"
-            android:previewLayout="@layout/widget_clock" />
-        """))
 
 
 def prepare_input(meta: dict, store: dict) -> Image.Image:
@@ -512,6 +458,13 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
         if "setup" in CAPABILITIES[cap]:
             CAPABILITIES[cap]["setup"](meta, res)
     shutil.copytree(meta.get("web", meta["folder"] / "web"), inp / "assets" / "www")
+    # The app's own native part, if any (apps/<slug>/android/): java/ is compiled with the shell,
+    # res/ joins its resources; manifest.xml (inside <application>) is added by manifest().
+    native = meta["folder"] / "android"
+    if (native / "java").is_dir():
+        shutil.copytree(native / "java", inp / "java")
+    if (native / "res").is_dir():
+        shutil.copytree(native / "res", res, dirs_exist_ok=True)
     return store_icon
 
 
@@ -632,7 +585,7 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "description": a["description"].strip(), "versionCode": a["versionCode"],
             "versionName": a["versionName"], "icon": f"icons/{a['id']}.png",
             "internet": a["internet"], "capabilities": a["capabilities"], "kind": "app",
-            "notes": notes_for(notes, f"apps/{a['slug']}", ["template"]),
+            "notes": notes_for(notes, f"apps/{a['slug']}", a["capabilities"]),
         }
         if "apk" in a:
             entry.update(apk=a["apk"], sha256=a["sha256"], size=a["size"])
@@ -642,7 +595,7 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "id": store["id"], "name": store["name"], "summary": store["description"],
             "versionCode": store["versionCode"], "versionName": store["versionName"],
             "icon": "icon.png", "kind": "store", **store_apk,
-            "notes": notes_for(notes, "genie", ["store.yml", "template"]),
+            "notes": notes_for(notes, "genie", ["store"], ["store.yml"]),
         })
     (SITE / "store.json").write_text(json.dumps({
         "name": store["name"], "description": store["description"],

@@ -103,6 +103,18 @@ function computeHidden() {
     pos = end + 1;
   }
   hidden = pos;
+  // Blank lines at the top of the view go: the view starts with the first line that says something.
+  let blank = hidden;
+  while (blank < text.length) {
+    let end = text.indexOf('\n', blank);
+    if (end < 0 || text.slice(blank, end).trim()) break;
+    blank = end + 1;
+  }
+  if (blank > hidden) {
+    text = text.slice(0, hidden) + text.slice(blank);
+    times.splice(hidden, blank - hidden);
+    saveSoon();
+  }
   ta.value = text.slice(hidden);
   for (const b of document.querySelectorAll('#periods button')) b.setAttribute('aria-pressed', b.dataset.p === period);
   if (hidden > 0) {

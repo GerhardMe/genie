@@ -1,0 +1,19 @@
+<!-- Time's home-screen clocks, inside <application>. ClockWidget also hears the time changes and
+     keeps the minute tick for both (it redraws the analog clock too). -->
+<receiver android:name="store.shell.AnalogWidget" android:exported="false" android:label="Analog clock">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_analog_info" />
+</receiver>
+<receiver android:name="store.shell.ClockWidget" android:exported="false" android:label="Clock">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        <action android:name="android.intent.action.LOCALE_CHANGED" />
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+    </intent-filter>
+    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
+</receiver>

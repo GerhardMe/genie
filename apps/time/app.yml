@@ -10,7 +10,6 @@ icon: "Ti"
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
 icon_monochrome: icon/monochrome.png
-widget_font: widget/newsreader_light.ttf         # the time: Newsreader Light, display size
-widget_date_font: widget/newsreader_date.ttf    # the date: Newsreader Regular, text size (shown in italics)
-capabilities: [internet, alarms, widget]
+# The home-screen clocks are Time's own native code: android/ (fonts: Newsreader Light and Regular, OFL)
+capabilities: [internet, alarms]
 background: "#ffffff"

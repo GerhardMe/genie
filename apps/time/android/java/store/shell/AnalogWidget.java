@@ -21,13 +21,13 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * The analog home-screen clock (capability: widget), a sibling of ClockWidget, in the style of Time's
+ * Time's analog home-screen clock, a sibling of ClockWidget, in the style of Time's
  * sleep dial: small dots (a star at twelve) or numerals, a hairline rim if asked for, two fine hands
  * ending in pointed blades, the date small inside the face if asked for.
  * Drawn into a picture like the digital clock, and redrawn by ClockWidget's minute tick, which
  * updates both kinds (ClockWidget.updateAll).
  *
- * Its settings are the `analog` part of genie.widget.set(config): {size (0.3..1 of the widget),
+ * Its settings are the `analog` part of __timeWidget.set(config): {size (0.3..1 of the widget),
  * vpos (0 top..1 bottom), align (left|center|right), color, shadowColor, shadow (0..1),
  * marks (dots|numerals|none), ring, date, open}. Without its own color it takes the theme's text colour.
  * The page (apps/time/web/app.js, paintAnalog) draws the same clock as a preview: keep them in step.
