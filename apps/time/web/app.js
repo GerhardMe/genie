@@ -1001,7 +1001,7 @@ function setLevel(v) {
 
 // ------------------------------------------------------------------ ringing
 
-const K_LOW = 1000, K_HIGH = 3000;
+const K_LOW = 1000, K_HIGH = 5000;   // from a deep red ember to a bright warm white
 function kelvinRGB(k) {   // Tanner Helland's fit of the black-body curve (as the Toolbox lamp)
   const t = k / 100;
   const r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -.1332);
@@ -1009,9 +1009,9 @@ function kelvinRGB(k) {   // Tanner Helland's fit of the black-body curve (as th
   const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
   return [r, g, b].map(v => clamp(v, 0, 255));
 }
-// p 0..1: from a dim deep red ember to full warm white.
+// p 0..1: from a dim deep red ember to full, bright warm white.
 function sunrise(p) {
-  const c = kelvinRGB(K_LOW + (K_HIGH - K_LOW) * Math.pow(p, .8));
+  const c = kelvinRGB(K_LOW + (K_HIGH - K_LOW) * Math.pow(p, 2))   // warm reds and oranges most of the way, white at the end;
   const m = .08 + .92 * Math.pow(p, .7);
   return 'rgb(' + c.map(v => Math.round(v * m)).join(',') + ')';
 }
@@ -1085,15 +1085,18 @@ function stepRing() {
     ringEl.style.background = sunrise(p);
     bars(sunrise(p));
     ringEl.style.color = p > .45 ? 'rgba(60,30,10,.55)' : 'rgba(255,190,140,.45)';
+    ringEl.style.setProperty('--ctl', p > .45 ? 'rgba(50,25,5,.85)' : 'rgba(255,215,180,.85)');
     if (G) G.screen.brightness(Math.max(.03, Math.pow(p, 1.5)));   // visibly on, from a faint ember
   } else if (r.kind === 't' || (!a.light && now >= r.wake)) {   // a timer, or past the wake time without a light: the app's colours
     ringEl.style.background = 'var(--bg)';
     ringEl.style.color = 'var(--fg)';
+    ringEl.style.setProperty('--ctl', 'var(--fg)');
     bars(S.settings[isDark() ? 'dark' : 'light'].bg);
   } else {   // night: black, the time faint
     ringEl.style.background = '#000';
     bars('#000000');
     ringEl.style.color = 'rgba(255,255,255,.28)';
+    ringEl.style.setProperty('--ctl', 'rgba(255,255,255,.7)');   // the time faint, stop and snooze plain to see
     if (G) G.screen.brightness(.03);
   }
   if (r.kind !== 't' && now < r.wake) $('#r-label').textContent = (a.label || 'Wake up') + ' · ' + fmtTime(new Date(r.wake));
