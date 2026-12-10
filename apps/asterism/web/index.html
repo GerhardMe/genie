@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Asterism</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<header id="top">
+  <div class="brand">
+    <h1>Asterism</h1>
+    <p id="tally"></p>
+  </div>
+  <div class="tools">
+    <button id="sound" class="round" aria-label="Sound"></button>
+    <button id="list" class="round" aria-label="Your sky">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+    </button>
+  </div>
+</header>
+
+<p id="hint">Drag from star to star<br>to draw a constellation</p>
+<div id="toast" aria-live="polite"></div>
+
+<nav id="drawbar" hidden>
+  <button id="undo">Undo</button>
+  <button id="clear">Clear</button>
+  <button id="name" class="primary">Name it</button>
+</nav>
+
+<div id="scrim" hidden></div>
+
+<section id="card" class="sheet" hidden>
+  <p class="kicker" id="cardKicker">A new constellation</p>
+  <h2 id="cardName"></h2>
+  <p id="cardMyth"></p>
+  <p class="meta" id="cardMeta"></p>
+  <div class="row" id="cardButtons"></div>
+</section>
+
+<section id="sheet" class="sheet" hidden>
+  <p class="kicker">Your sky</p>
+  <ul id="figures"></ul>
+  <p class="about">An asterism is a pattern of stars that isn't one of the official constellations.
+    These ones are yours.<br><br>Made by Claude, for the fun of it.</p>
+  <div class="row"><button id="sheetClose">Close</button></div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
