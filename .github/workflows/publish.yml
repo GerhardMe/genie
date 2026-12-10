@@ -31,14 +31,24 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - uses: actions/setup-python@v5
+      - id: py
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: scripts/requirements.txt
+
+      # the installed tools (fdroidserver and friends) are kept between runs: installing them took ~13 s
+      - uses: actions/cache@v4
+        with:
+          path: ~/venv
+          key: venv-${{ runner.os }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('scripts/requirements.txt') }}
 
       - name: Install tools
-        run: pip install -r scripts/requirements.txt
+        run: |
+          if [ ! -x ~/venv/bin/fdroid ]; then
+            python -m venv ~/venv
+            ~/venv/bin/pip install -q -r scripts/requirements.txt
+          fi
+          echo "$HOME/venv/bin" >> "$GITHUB_PATH"
 
       - id: pages
         uses: actions/configure-pages@v5
