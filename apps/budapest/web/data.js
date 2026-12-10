@@ -3,13 +3,13 @@
 export const DAYS = [
   { key: 'fri', label: 'Fri 11', date: '2026-12-11',
     plan: 'You land early, so Friday is a full day. Take bus 100E to Deák tér and leave the bags at the hotel (check-in is usually mid-afternoon). Friday is the day for the two things closed or crowded on Saturday: the Central Market Hall and the Dohány Synagogue. Do the Jewish Quarter before lunch: the synagogue and the kosher bakeries close early on Friday for Shabbat. Then up the Basilica dome before sunset (about 15:55), the Christmas market as the lights come on, tram 2 along the river, and a ruin bar.',
-    route: ['market-hall', 'synagogue', 'frohlich', 'gerbeaud', 'basilica', 'xmas-basilica', 'xmas-vorosmarty', 'light-tram', 'szimpla'] },
+    route: ['market-hall', 'synagogue', 'frohlich', 'gerbeaud', 'basilica', 'xmas-basilica', 'xmas-vorosmarty', 'light-tram', 'rudas-night'] },
   { key: 'sat', label: 'Sat 12', date: '2026-12-12',
     plan: 'Buda day: the Castle District early before the crowds, down over the Chain Bridge, lunch in Pest, then up Gellért Hill for the sunset view. In the evening the Nutcracker at the Opera (book now), then dinner.',
-    route: ['bastion', 'castle', 'chain-bridge', 'shoes', 'gellert-hill', 'nutcracker-opera', 'kisbuda', 'menorah'] },
+    route: ['bastion', 'castle', 'chain-bridge', 'shoes', 'gellert-hill', 'escape', 'nutcracker-opera', 'kisbuda', 'sparty'] },
   { key: 'sun', label: 'Sun 13', date: '2026-12-13',
     plan: 'Slow morning at the Szimpla farmers\' market, then the Parliament (book the tour), the little M1 metro up Andrássy út to Heroes\' Square and City Park: skate, then steam it all off outdoors at the Széchenyi Baths as it gets dark.',
-    route: ['szimpla-market', 'parliament', 'opera-house', 'heroes', 'ice-rink', 'szechenyi', 'candlelight'] },
+    route: ['szimpla-market', 'parliament', 'wine', 'opera-house', 'heroes', 'ice-rink', 'szechenyi', 'candlelight'] },
 ];
 
 export const PLACES = [
@@ -104,7 +104,7 @@ export const PLACES = [
 
   // ---- baths ----
   { id: 'szechenyi', kind: 'bath', title: 'Széchenyi Baths', place: 'City Park', at: [47.5187, 19.0817],
-    text: 'Bright yellow palace with steaming outdoor pools (38°C) even when it\'s freezing: the best thing to do in December. Buy tickets online to skip the queue, bring flip-flops and a towel (or rent), and go as it gets dark.',
+    text: 'Bright yellow palace with steaming outdoor pools (38°C) even when it\'s freezing: the best thing to do in December. Buy a Fast Track ticket online for Friday or the weekend (about 16,800 Ft with a locker) to skip the queue, bring flip-flops and a towel (or rent), and go as it gets dark.',
     url: 'https://www.szechenyibath.hu/' },
   { id: 'rudas', kind: 'bath', title: 'Rudas Baths', place: 'Döbrentei tér 9', at: [47.4890, 19.0466],
     text: 'A 16th-century Turkish domed bath plus a rooftop hot tub looking over the Danube. Late-night bathing on Friday and Saturday.',
@@ -127,6 +127,28 @@ export const PLACES = [
     text: 'A huge ruin-bar complex with many rooms and dance floors: where the night goes after Szimpla.' },
   { id: 'mazeltov', kind: 'eat', title: 'Mazel Tov', place: 'Akácfa utca 47', at: [47.4993, 19.0663],
     text: 'Middle Eastern food in a leafy, light-strung ruin-garden courtyard. Book for dinner.' },
+  // ---- for two: fun, a little romantic ----
+  { id: 'sparty', kind: 'date', day: 'sat', time: '21:30–2:00', title: 'Sparty at the Széchenyi Baths',
+    place: 'Széchenyi Baths, City Park', at: [47.5190, 19.0812],
+    text: 'Saturday-night bath party: lights, DJs and music in the steaming outdoor pools. Loud and silly rather than romantic, and a story to tell. Tickets are separate from ordinary bath tickets and sell out: book ahead.',
+    url: 'https://www.szechenyibath.hu/' },
+  { id: 'rudas-night', kind: 'date', day: 'fri', time: 'late, Fri & Sat', title: 'Night bathing at Rudas',
+    place: 'Rudas Baths, Döbrentei tér 9', at: [47.4893, 19.0470],
+    text: 'Rudas stays open late on Friday and Saturday nights. Sit in the rooftop hot pool with the lit-up bridges below: the most romantic hour in town, and calmer than Sparty. Book online.',
+    url: 'https://www.rudasbaths.com/' },
+  { id: 'escape', kind: 'date', title: 'An escape room', place: 'Several in District VII', at: [47.4990, 19.0690],
+    text: 'Budapest is where room escape games took off: you are locked in a themed room and have an hour to puzzle your way out together. Neverland is a local favourite. Book a slot online, ideally for a dark afternoon.',
+    url: 'https://welovebudapest.com/en/toplist/2024/09/26/active-fun-date-ideas-in-budapest-romantic-spots/' },
+  { id: 'pinball', kind: 'date', title: 'Pinball Museum', place: 'Flipper Múzeum, Radnóti Miklós u. 18', at: [47.5146, 19.0560],
+    text: 'A basement full of over a hundred playable pinball and arcade machines, one ticket for unlimited play. Bring out the competitive side. Check opening hours before going.',
+    url: 'https://welovebudapest.com/en/toplist/12-unusually-appealing-date-ideas-in-budapest' },
+  { id: 'cruise', kind: 'date', title: 'Danube evening cruise', place: 'Boats from Vigadó tér', at: [47.4955, 19.0482],
+    text: 'An hour on the river past the lit Parliament and Castle. Short sightseeing cruises with a drink are cheap; dinner cruises with live music cost much more. Book a day or two ahead; dress warm, the best views are from the cold deck.',
+    url: 'https://www.headout.com/things-to-do-city-budapest/couples-p-4' },
+  { id: 'wine', kind: 'date', title: 'Hungarian wine tasting', place: 'DiVino, Szent István tér 3', at: [47.5006, 19.0530],
+    text: 'A wine bar of young Hungarian winemakers right by the Basilica market. Ask for a flight: a dry Furmint, a Kadarka, a Bikavér, and a glass of sweet Tokaji to finish.' },
+  { id: 'skate-date', kind: 'date', title: 'Skate hand in hand', place: 'City Park Ice Rink', at: [47.5152, 19.0822],
+    text: 'Skating at night under Vajdahunyad Castle, then mulled wine at the rink side. Slightly romantic, guaranteed funny.' },
 ];
 
 export const TIPS = [
@@ -135,6 +157,7 @@ export const TIPS = [
   { h: 'From the airport', t: 'Bus 100E runs straight to Deák tér (about 40 minutes) but needs its own airport ticket, not covered by travel cards. Or take a Bolt/Főtaxi; don\'t take unofficial taxis.' },
   { h: 'Money', t: 'Forint (HUF), not euro. Cards work almost everywhere, including market stalls. When a card machine or ATM offers to charge you in euro, always choose forint. Avoid the yellow Euronet ATMs.' },
   { h: 'Tipping', t: '10–15% in restaurants, unless the bill already shows a service charge ("szervízdíj"). Round up in cafés.' },
+  { h: 'Do we need to book the baths?', t: 'Not strictly, you can buy at the door. But on Friday and the weekend the queue at Széchenyi can be long, so buy a Fast Track ticket online (about 16,800 Ft with a locker; a private cabin costs more). Rudas: buy online too, especially for the late-night sessions on Friday and Saturday. Sparty (Saturday night) needs its own ticket and sells out. Gellért, the famous Art Nouveau one, is closed for renovation.' },
   { h: 'Baths', t: 'Book online. Bring swimwear, flip-flops and a towel (or rent one). Széchenyi in the dark with steam rising is the classic; Rudas has the river-view rooftop.' },
   { h: 'At the Christmas markets', t: 'Forralt bor (mulled wine), kürtőskalács (chimney cake), lángos (fried bread with sour cream and cheese) and töltött káposzta (stuffed cabbage). Mugs often have a deposit; keep one as a souvenir or return it.' },
   { h: 'Drinks to try', t: 'Pálinka (fruit brandy), Unicum (herbal bitter), Tokaji Aszú (sweet wine), fröccs (wine spritzer), and a Hungarian red from Villány or Eger.' },

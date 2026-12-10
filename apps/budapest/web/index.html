@@ -10,14 +10,14 @@
     --paper: #f6f1e7; --card: #fffdf8; --ink: #1c2230; --muted: #6b6f78; --line: #e3dccd; --tint: #efe6d3;
     --navy: #17304f; --on-navy: #f6f1e7; --gold: #b8862b; --red: #b3391f;
     --land: #f1ebdd; --water: #a8c7de; --water-line: #8db3cf; --park: #d3e2c0; --street: #ffffff; --street-edge: #ddd3bf; --bridge: #6b6f78;
-    --k-event: #c2410c; --k-see: #17304f; --k-bath: #0e7490; --k-eat: #a16207; --k-drink: #7c3aed;
+    --k-event: #c2410c; --k-see: #17304f; --k-bath: #0e7490; --k-eat: #a16207; --k-drink: #7c3aed; --k-date: #db2777;
   }
   @media (prefers-color-scheme: dark) {
     :root { color-scheme: dark;
       --paper: #12161d; --card: #1b212b; --ink: #ece6da; --muted: #9aa0aa; --line: #2b3240; --tint: #232b37;
       --navy: #9cc0ea; --on-navy: #10151c; --gold: #e0b45c; --red: #f07b5c;
       --land: #161b23; --water: #26506f; --water-line: #5d86a8; --park: #1f3327; --street: #2a313d; --street-edge: #2a313d; --bridge: #8b93a0;
-      --k-event: #f97b4a; --k-see: #8fb8ea; --k-bath: #3cc1d6; --k-eat: #e2b04a; --k-drink: #b89af5;
+      --k-event: #f97b4a; --k-see: #8fb8ea; --k-bath: #3cc1d6; --k-eat: #e2b04a; --k-drink: #b89af5; --k-date: #f472b6;
     }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -130,7 +130,7 @@
 <section class="view" id="map">
   <svg id="mapsvg" xmlns="http://www.w3.org/2000/svg"></svg>
   <div class="maptools" id="layers"></div>
-  <div class="legend"><span><i style="background:var(--k-event)"></i>Event</span><span><i style="background:var(--k-see)"></i>Sight</span><span><i style="background:var(--k-bath)"></i>Bath</span><span><i style="background:var(--k-eat)"></i>Eat</span><span><i style="background:var(--k-drink)"></i>Drink</span></div>
+  <div class="legend"><span><i style="background:var(--k-event)"></i>Event</span><span><i style="background:var(--k-see)"></i>Sight</span><span><i style="background:var(--k-bath)"></i>Bath</span><span><i style="background:var(--k-eat)"></i>Eat</span><span><i style="background:var(--k-drink)"></i>Drink</span><span><i style="background:var(--k-date)"></i>For two</span></div>
   <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
 </section>
 
