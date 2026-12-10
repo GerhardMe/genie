@@ -171,10 +171,14 @@ const alarmId = (a, wake) => 'a:' + a.id + ':' + wake;
 // light is full that many minutes before the sound (which is full at the alarm time); negative,
 // the sound first. With one track, it is full at the alarm time.
 function plan(a) {
-  const both = a.light && a.sound !== 'none', o = both ? clamp(a.offset || 0, -5, 5) : 0;   // minutes, to the second
+  const both = a.light && a.sound !== 'none', o = both ? a.offset || 0 : 0;
   const lEnd = Math.max(0, o), sEnd = Math.max(0, -o);
-  return { light: { from: lEnd + (a.lightRamp || 0), to: lEnd }, sound: { from: sEnd + (a.soundRamp || 0), to: sEnd } };
+  const fade = v => clamp(v || 0, 0, FADE_MAX);
+  return { light: { from: lEnd + fade(a.lightRamp), to: lEnd }, sound: { from: sEnd + fade(a.soundRamp), to: sEnd } };
 }
+const FADE_MAX = 5;   // minutes: the longest fade of the light or the sound (set to the second)
+/** A length in minutes as m:ss. */
+const mmss = m => { const s = Math.round(m * 60); return Math.floor(s / 60) + ':' + pad2(s % 60); };
 /** How many minutes before the alarm time a wake-up begins: whichever track starts first. */
 const lead = a => { const p = plan(a); return Math.max(a.light ? p.light.from : 0, a.sound !== 'none' ? p.sound.from : 0); };
 function schedule(now = Date.now()) {
@@ -344,7 +348,7 @@ $('#add-alarm').onclick = () => {
 
 function newAlarm(base) {
   return Object.assign({ id: Date.now().toString(36), time: S.settings.sleep.wake, days: [1, 2, 3, 4, 5], on: true, label: '',
-    lightRamp: 20, soundRamp: 10, offset: 0, sound: netOk() ? 'nrk' : 'birds', channel: 'p1', url: '', file: '', light: true, volume: .6, snooze: 9 },
+    lightRamp: 5, soundRamp: 3, offset: 0, sound: netOk() ? 'nrk' : 'birds', channel: 'p1', url: '', file: '', light: true, volume: .6, snooze: 9 },
     base || {}, { id: Date.now().toString(36), on: true });
 }
 
@@ -513,14 +517,14 @@ function editAlarm(orig, base, draft) {
   const a = draft || (orig ? structuredClone(orig) : newAlarm(base));
   if (a.sound !== 'none') a.melody = a.sound;
   // the clock time some minutes before the alarm: read from a.time each time, so the graphs follow a new alarm time
-  const at = mins => { const [wh, wm] = hm(a.time), d = new Date(); d.setHours(wh, wm - mins, 0, 0); return fmtTime(d); };
+  const at = mins => { const [wh, wm] = hm(a.time), d = new Date(); d.setHours(wh, wm, 0, 0); d.setTime(d - Math.round(mins * 60) * 1000); return fmtTime(d, d.getSeconds()); };
   let drawSound = () => {};   // the melody and volume, shown while the sound is on
 
   // The wake-up as two straight-line graphs on one time axis, light over sound: each rises from its
   // start node to full and stays full; the alarm time is the right edge. Drag a start node (or tap the
   // row) to set that soft start. The offset (both on) moves which is full first.
   const wakeBox = el('div');
-  let axisSpan = 60;   // minutes shown, left edge to the alarm time; only changes with the offset, never mid-drag
+  let axisSpan = FADE_MAX;   // minutes shown, left edge to the alarm time; only changes with the offset, never mid-drag
   const x = mins => (1 - mins / axisSpan) * 100;
   const isOn = kind => kind === 'light' ? a.light : a.sound !== 'none';
   function graph(kind, name) {
@@ -529,7 +533,7 @@ function editAlarm(orig, base, draft) {
     const update = () => {
       const on = isOn(kind), t = plan(a)[kind], ramp = t.from - t.to;
       row.classList.toggle('off', !on);
-      val.textContent = on ? (ramp ? ramp + ' min soft start · from ' + at(t.from) : 'straight on at ' + at(t.to)) : 'off';
+      val.textContent = on ? (ramp ? mmss(ramp) + ' fade · from ' + at(t.from) : 'straight on at ' + at(t.to)) : 'off';
       plot.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
         <line x1="0" y1="36" x2="100" y2="36" class="base"/>${on ? `
         <polygon points="${x(t.from)},36 ${x(t.to)},4 100,4 100,36" class="area"/>
@@ -540,11 +544,11 @@ function editAlarm(orig, base, draft) {
       if (kind === 'light') a.light = v; else a.sound = v ? a.melody || 'birds' : 'none';
       drawWake(); drawSound();
     }));
-    // drag (or tap) anywhere on the plot: the start node follows, in whole minutes
+    // drag (or tap) anywhere on the plot: the start node follows, in whole seconds, up to FADE_MAX
     const set = e => {
       if (!isOn(kind)) return;
       const b = plot.getBoundingClientRect(), f = clamp((e.clientX - b.left) / b.width, 0, 1);
-      const v = clamp(Math.round((1 - f) * axisSpan - plan(a)[kind].to), 0, 60);
+      const v = clamp(Math.round(((1 - f) * axisSpan - plan(a)[kind].to) * 60), 0, FADE_MAX * 60) / 60;
       if (kind === 'light') a.lightRamp = v; else a.soundRamp = v;
       drawGraphs();   // both, and the Try button's length
     };
@@ -555,12 +559,10 @@ function editAlarm(orig, base, draft) {
   }
   const graphs = [graph('light', 'Light'), graph('sound', 'Sound')];
   const axis = el('div', { class: 'gr-axis' }), offsetBox = el('div');
-  // the offset: up to 5 minutes either way, in seconds (kept in minutes, like the rest of the plan)
-  const mmss = s => Math.floor(s / 60) + ':' + pad2(s % 60);
-  const offsetSlider = slider('Offset', -300, 300, 1, Math.round(clamp(a.offset || 0, -5, 5) * 60),
-    s => !s ? 'together' : s > 0 ? 'light full ' + mmss(s) + ' before sound' : 'sound full ' + mmss(-s) + ' before light', v => {
-    a.offset = v / 60;
-    axisSpan = 60 + Math.abs(v / 60);
+  const offsetSlider = stepper('Offset', a.offset || 0, -30, 30, 1,
+    o => [!o ? '0 min' : (o > 0 ? '+' : '−') + Math.abs(o) + ' min', !o ? 'together' : o > 0 ? 'light first' : 'sound first'], v => {
+    a.offset = v;
+    axisSpan = FADE_MAX + Math.abs(v);
     drawGraphs();
   });
   // Try: the wake-up as it will be, in real time; the button says how long, from the first light or sound to full
@@ -573,7 +575,7 @@ function editAlarm(orig, base, draft) {
     axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
   }
   function drawWake() {   // after a switch: which parts show
-    axisSpan = 60 + Math.abs(clamp(a.offset || 0, -5, 5));
+    axisSpan = FADE_MAX + Math.abs(a.offset || 0);
     drawGraphs();
     offsetBox.replaceChildren(a.light && a.sound !== 'none' ? offsetSlider : '');
   }
@@ -615,8 +617,8 @@ function editAlarm(orig, base, draft) {
     box.append(
       when, timeBox, days, label,
       el('div', { class: 'sec-title' }, 'Wake-up'),
-      wakeBox, offsetBox,
-      el('div', { class: 'steppers' },
+      wakeBox,
+      el('div', { class: 'steppers' }, offsetBox,
         stepper('Snooze', a.snooze, 0, 30, 1, v => [v ? v + ' min' : 'off', v ? 'each time' : 'no snooze'], v => a.snooze = v)),
       soundBox,
       tryBtn,
@@ -1046,7 +1048,10 @@ function ring(info) {
   const span = (t, on) => {
     if (!on) return { start: r.wake, end: r.wake };
     let start = r.wake - t.from * scale, end = r.wake - t.to * scale;
-    if (end - Math.max(start, now) < 30e3 && r.kind !== 't') { start = Math.max(start, now); end = Math.max(end, start + 30e3); }
+    // straight on, or a fade that began before the alarm could ring (set a minute ahead): at least 30 s to full.
+    // A short fade set to the second, starting on time, runs as set.
+    const late = end - start < 1000 || start < now - 2000;
+    if (late && end - Math.max(start, now) < 30e3 && r.kind !== 't') { start = Math.max(start, now); end = Math.max(end, start + 30e3); }
     return { start, end };
   };
   r.light = span(pl.light, a.light);
