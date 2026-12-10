@@ -144,11 +144,8 @@ function applyTheme() {
   r.classList.toggle('dark', dark);
   r.style.setProperty('--bg', c.bg);
   r.style.setProperty('--fg', c.fg);
-  if (!R) bars(c.bg);
 }
-// The status and navigation bars take the colour Time shows: the theme's, or the sunrise while ringing.
-let barsNow = '';
-function bars(css) { if (G && css && css !== barsNow) { barsNow = css; G.screen.barColor(css); } }
+// The status and navigation bars follow the page by themselves (the shell reads its edges as they fade).
 
 // ------------------------------------------------------------------ alarms → Android
 
@@ -1106,7 +1103,6 @@ function stepRing() {
   if (a.light && now >= r.light.start) {
     const p = along(r.light);
     ringEl.style.background = sunrise(p);
-    bars(sunrise(p));
     ringEl.style.color = p > .45 ? 'rgba(60,30,10,.55)' : 'rgba(255,190,140,.45)';
     ringEl.style.setProperty('--ctl', p > .45 ? 'rgba(50,25,5,.85)' : 'rgba(255,215,180,.85)');
     if (G) G.screen.brightness(Math.max(.03, Math.pow(p, 1.5)));   // visibly on, from a faint ember
@@ -1114,10 +1110,8 @@ function stepRing() {
     ringEl.style.background = 'var(--bg)';
     ringEl.style.color = 'var(--fg)';
     ringEl.style.setProperty('--ctl', 'var(--fg)');
-    bars(S.settings[isDark() ? 'dark' : 'light'].bg);
   } else {   // night: black, the time faint
     ringEl.style.background = '#000';
-    bars('#000000');
     ringEl.style.color = 'rgba(255,255,255,.28)';
     ringEl.style.setProperty('--ctl', 'rgba(255,255,255,.7)');   // the time faint, stop and snooze plain to see
     if (G) G.screen.brightness(.03);

@@ -49,7 +49,8 @@
     statusBar: function (visible) { s.statusBar(!!visible); },
     underStatusBar: function (on) { s.underStatusBar(!!on); },
     insetTop: function () { return s.insetTop(); },
-    barColor: function (css) { s.barColor(String(css)); },
+    /** Only for colours the shell can't see (the bars normally follow the page); '' gives them back to the page. */
+    barColor: function (css) { s.barColor(css ? String(css) : ''); if (!css) { sent = ''; changed(); } },
   };
 
   var d = N('device');
@@ -162,30 +163,17 @@
   addEventListener('genie:resume', showBanner);
   addEventListener('genie:insets', function () { if (host && !host.hidden) showBanner(); });
 
-  // The system bars take the colours at the page's top and bottom edges (a theme-color meta wins
-  // for the top), so they look like part of the app. genie.screen.barColor() overrides this.
-  // a colour that shows: not 'transparent' and not rgba(…, 0) (but rgb(0, 0, 0), black, does show)
-  function shows(v) { return !!v && v !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(v); }
-  // An element's background colour, or where it is heading: while a CSS transition runs, the computed value
-  // is somewhere in between, and the bars should fade to the end colour in step with the page, not chase it.
-  function colorOf(el) {
-    var v = getComputedStyle(el).backgroundColor;
-    try {
-      var an = el.getAnimations ? el.getAnimations() : [];
-      for (var i = 0; i < an.length; i++) {
-        if (an[i].transitionProperty !== 'background-color' || an[i].playState !== 'running') continue;
-        var k = an[i].effect.getKeyframes(), end = k[k.length - 1];
-        if (end && end.backgroundColor) v = end.backgroundColor;
-      }
-    } catch (e) {}
-    return v;
-  }
+  // The system bars take the colours at the page's top and bottom edges (a theme-color meta wins for the
+  // top), so they look like part of the app, and they simply follow the page: when anything on it changes,
+  // the edges are read again, and on every frame while a colour on the page fades, so the bars fade with it
+  // exactly (same speed, same curve). genie.screen.barColor(css) overrides this; barColor('') gives it back.
+  function shows(v) { return !!v && v !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(v); }   // rgb(0, 0, 0) shows
   function bg(el) {
     for (; el && el.nodeType === 1; el = el.parentElement) {
-      var v = colorOf(el);
+      var v = getComputedStyle(el).backgroundColor;
       if (shows(v)) return v;
     }
-    var b = colorOf(document.body || document.documentElement);
+    var b = getComputedStyle(document.body || document.documentElement).backgroundColor;
     return shows(b) ? b : '';
   }
   function at(y) {
@@ -196,25 +184,33 @@
     }
     return document.body ? bg(document.body) : '';
   }
+  var sent = '';
   function pick() {
     var top = '', ms = document.querySelectorAll('meta[name=theme-color]');
     for (var i = 0; i < ms.length; i++) if (!ms[i].media || matchMedia(ms[i].media).matches) { top = ms[i].content; break; }
     if (!top) top = at(1);
     var bot = at(innerHeight - 2) || top;
-    if (top) s.autoBarColor(String(top), String(bot));
+    if (top && top + bot !== sent) { sent = top + bot; s.autoBarColor(String(top), String(bot)); }
   }
-  var later = function (ms) { return function () { setTimeout(pick, ms); }; };
-  addEventListener('load', function () { pick(); setTimeout(pick, 300); setTimeout(pick, 1500); });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later(60));
-  // A page that recolours itself (a class or style on <html> or <body>, e.g. its own night theme)
-  // gets its bars recoloured too: just after the change, and again when a colour transition is done.
-  var soon = 0;
-  var changed = function () { clearTimeout(soon); soon = setTimeout(pick, 30); };   // once the transition has begun
-  new MutationObserver(changed).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
-  addEventListener('DOMContentLoaded', function () {
-    new MutationObserver(changed).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
-  });
-  addEventListener('transitionend', function (e) { if (e.target === document.body || e.target === document.documentElement) changed(); });
-  addEventListener('hashchange', later(120));
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(pick, 60); });
+  // Is a colour fading anywhere on the page (a background or an opacity transition)?
+  function fading() {
+    try {
+      var an = document.getAnimations();
+      for (var i = 0; i < an.length; i++) {
+        var p = an[i].transitionProperty;
+        if ((p === 'background-color' || p === 'opacity') && an[i].playState === 'running') return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  var ticking = false;
+  function tick() { pick(); if (fading()) requestAnimationFrame(tick); else ticking = false; }
+  function changed() { if (!ticking && document.body) { ticking = true; requestAnimationFrame(tick); } }
+  new MutationObserver(changed).observe(document.documentElement,
+    { attributes: true, attributeFilter: ['class', 'style', 'hidden'], childList: true, subtree: true });
+  addEventListener('transitionrun', changed);
+  addEventListener('load', changed);
+  addEventListener('hashchange', changed);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', changed);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { sent = ''; changed(); } });
 })();
