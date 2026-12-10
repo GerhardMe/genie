@@ -2,7 +2,7 @@ id: io.github.gerhardme.toolbox
 name: Toolbox
 summary: Offline tools and games for two on one phone. No internet needed.
 description: |
-  Small offline tools (lamp, dice, chess clock, QR codes, score counter) and games for two on one phone:
+  Small offline tools (dice, chess clock, QR codes, score counter) and games for two on one phone:
   chess, checkers, four in a row, reversi and more. Chess pieces by Colin M.L. Burnett (CC BY-SA 3.0).
 categories: [Other]
 color: "#1f2a37"

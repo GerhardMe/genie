@@ -1,0 +1,53 @@
+@font-face { font-family: 'Literata'; src: url('fonts/literata.woff2') format('woff2'); font-weight: 200 900; font-display: block; }
+/* The screen is the light. Everything on it is written in --ink: the light itself, a shade darker
+   (or on a dim light a shade brighter), so it never looks like a panel laid over the lamp. */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { font: 600 16px/1.3 'Literata', Georgia, serif; user-select: none; -webkit-user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+[hidden] { display: none !important; }
+
+#lamp { position: fixed; inset: 0; touch-action: none; color: var(--ink, rgba(255,255,255,.4)); }
+#light, #flame { position: absolute; inset: 0; width: 100%; height: 100%; }
+#flame { filter: blur(6px); transform: scale(1.06); }
+
+/* Hidden until a tap (.show); while swiping only the rail and strip come up (.adjust). */
+#ui { position: absolute; inset: 0; pointer-events: none; }
+#ui > :not(#panel):not(#say), #panel > * { opacity: 0; transition: opacity .7s; pointer-events: none; }
+#ui.show > :not(#panel):not(#say), #ui.show #panel > * { opacity: 1; transition: opacity .2s; pointer-events: auto; }
+#ui.adjust #rail, #ui.adjust #strip { opacity: 1; transition: opacity .1s; }
+#ui #stat { pointer-events: none; }
+#say { pointer-events: none; }
+
+#stat { position: absolute; left: 0; right: 0; top: max(40px, calc(14px + env(safe-area-inset-top))); text-align: center;
+        font-size: 17px; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+#say { position: absolute; left: 0; right: 0; top: 44%; text-align: center; font-size: 30px; letter-spacing: .03em;
+       font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .5s; line-height: 1.5; padding: 0 30px; }
+#say.show { opacity: 1; transition: opacity .1s; }
+
+/* brightness: a hairline down the right edge with a ring on it; drag it, or swipe anywhere */
+#rail { position: absolute; right: 0; width: 56px; top: 22%; bottom: 34%; touch-action: none; }
+#rail .track { position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: currentColor; opacity: .55; }
+#rail i { position: absolute; left: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 1.5px solid currentColor; background: var(--light); }
+
+/* the bottom: the colour strip, then lines of words */
+#panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 22px max(22px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#strip { position: relative; width: 100%; height: 44px; touch-action: none; margin-bottom: 8px; }
+#strip .track { position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: var(--strip);
+                box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent); }
+#strip i { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--dot);
+           box-shadow: 0 0 0 2px currentColor; }
+.words { display: flex; justify-content: center; gap: 2px; flex-wrap: wrap; }
+.words:empty { display: none; }
+.words button { min-height: 48px; padding: 0 12px; font-size: 21px; letter-spacing: .03em; opacity: .7; }
+.words button.on { opacity: 1; text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1.5px; }
+.words .lead { font-size: 16px; opacity: .7; align-self: center; padding: 0 4px; font-style: italic; font-weight: 500; }
+#sleep button { font-size: 17px; min-width: 44px; padding: 0 8px; }
+
+/* the flashlight: one round button in the middle */
+#torch { position: absolute; left: 50%; top: 42%; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%;
+         border: 1.5px solid currentColor; display: grid; place-items: center; }
+#torch span { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid currentColor; transition: background .2s, transform .2s; }
+#torch.on span { background: currentColor; transform: scale(1.5); }
+#torch[hidden] { display: none !important; }
+#lamp[data-mode=torch] #say { top: calc(42% + 92px); font-size: 20px; }

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Lamp</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="lamp">
+  <div id="light"></div>
+  <canvas id="flame" hidden></canvas>
+
+  <!-- the controls: shown by a tap, gone again by themselves; all in the light's own ink -->
+  <div id="ui">
+    <div id="stat"></div>
+    <div id="rail" role="slider" aria-label="Brightness" aria-valuemin="0" aria-valuemax="100"><span class="track"></span><i></i></div>
+    <button id="torch" aria-label="Flashlight on or off"><span></span></button>
+    <div id="say"></div>
+    <div id="panel">
+      <div id="strip" role="slider" aria-label="Colour"><span class="track"></span><i></i></div>
+      <div class="words" id="modes"></div>
+      <div class="words" id="patterns"></div>
+      <div class="words" id="sleep"></div>
+    </div>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

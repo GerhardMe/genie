@@ -1,0 +1,16 @@
+id: io.github.gerhardme.lamp
+name: Lamp
+summary: The screen as a soft light, a flickering flame, or the flashlight.
+description: |
+  A tent lantern in your pocket. The whole screen glows in any shade from candle to daylight, or
+  any colour, and dims far below the screen's lowest setting. Flame draws a slowly moving fire;
+  Flashlight drives the phone's torch, steady, strobe or SOS. A sleep timer fades it out.
+  Swipe up and down for brightness, sideways for colour, tap for the controls. Set in Literata (SIL OFL).
+categories: [Other]
+color: "#b45309"
+icon: "Lp"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+capabilities: []   # offline; the screen brightness and the flashlight need no permission
+background: "#000000"
