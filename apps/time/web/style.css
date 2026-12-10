@@ -126,6 +126,10 @@ nav button.on { color: var(--fg); font-weight: 600; }
 /* ringing: the sunrise */
 #ring { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #000; color: rgba(255,255,255,.55); transition: background 1s linear; }
 #ring[hidden] { display: none; }
+/* Try: a time slider to move anywhere in the wake-up */
+.ring-scrub { display: flex; flex-direction: column; gap: 4px; padding: 0 20px; color: var(--ctl, currentColor); font-size: 14px; font-variant-numeric: tabular-nums; text-align: center; }
+.ring-scrub[hidden] { display: none; }
+.ring-scrub input { width: 100%; min-height: 44px; accent-color: currentColor; background: none; padding: 0; }
 .ring-face { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
 #ring .sub { color: inherit; opacity: .8; font-size: 18px; }
 .ring-ctl { display: flex; gap: 14px; padding: 20px 20px max(36px, env(safe-area-inset-bottom)); }
@@ -185,6 +189,11 @@ input[type=range]:active::-webkit-slider-thumb { background: var(--fg); }
 .sec-title { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin: 24px 0 8px; }
 /* the wake-up: light over sound, each a straight line from its start node up to full, the alarm time at the right */
 .gr { padding-top: 6px; }
+/* the simple wake-up: light and sound as plain on/off rows; the graphs and fades show under Timing */
+.wake.simple .gr-plot, .wake.simple .gr-axis, .wake.simple .gr-val { display: none; }
+.wake.simple .gr-head { min-height: 52px; border-bottom: 1px solid var(--line); justify-content: space-between; }
+.wake.simple .gr { padding-top: 0; }
+.row-btn.timing { font-size: 16px; color: var(--soft); }
 .gr-head { display: flex; align-items: center; gap: 10px; }
 .gr-name { font-size: 19px; }
 .gr-val { flex: 1; font-size: 14px; font-style: italic; color: var(--soft); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

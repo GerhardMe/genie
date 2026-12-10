@@ -575,11 +575,17 @@ function editAlarm(orig, base, draft) {
     axis.replaceChildren(el('span', {}, at(axisSpan)), el('span', { class: 'gr-alarm' }, at(0)));
   }
   function drawWake() {   // after a switch: which parts show
+    const detail = !!S.settings.wakeDetail;
+    wakeBox.className = 'wake' + (detail ? '' : ' simple');
     axisSpan = FADE_MAX + Math.abs(a.offset || 0);
     drawGraphs();
-    offsetBox.replaceChildren(a.light && a.sound !== 'none' ? offsetSlider : '');
+    offsetBox.replaceChildren(detail && a.light && a.sound !== 'none' ? offsetSlider : '');
+    const fades = [a.light && 'light ' + mmss(plan(a).light.from - plan(a).light.to), a.sound !== 'none' && 'sound ' + mmss(plan(a).sound.from - plan(a).sound.to)].filter(Boolean);
+    detailBtn.replaceChildren(el('span', {}, 'Timing'), el('span', { class: 'row-val' }, detail ? 'hide ‹' : (fades.length ? 'fades: ' + fades.join(', ') : 'fades') + ' ›'));
   }
   wakeBox.append(...graphs.map(g => g.row), axis);
+  // Simple by default: just light and sound on or off. The fades, the graphs and the offset are under "Timing".
+  const detailBtn = el('button', { class: 'row-btn timing', onclick: () => { S.settings.wakeDetail = !S.settings.wakeDetail; save(); drawWake(); } });
   sheet(box => {
     const time = el('input', { type: 'time', class: 'time-in', value: a.time });
     time.oninput = time.onchange = () => { if (time.value) { a.time = time.value; drawGraphs(); } };
@@ -617,7 +623,7 @@ function editAlarm(orig, base, draft) {
     box.append(
       when, timeBox, days, label,
       el('div', { class: 'sec-title' }, 'Wake-up'),
-      wakeBox,
+      wakeBox, detailBtn,
       el('div', { class: 'steppers' }, offsetBox,
         stepper('Snooze', a.snooze, 0, 30, 1, v => [v ? v + ' min' : 'off', v ? 'each time' : 'no snooze'], v => a.snooze = v)),
       soundBox,
@@ -1001,7 +1007,7 @@ function setLevel(v) {
 
 // ------------------------------------------------------------------ ringing
 
-const K_LOW = 1000, K_HIGH = 5000;   // from a deep red ember to a bright warm white
+const K_LOW = 1000, K_HIGH = 6500;   // from a deep red ember to daylight
 function kelvinRGB(k) {   // Tanner Helland's fit of the black-body curve (as the Toolbox lamp)
   const t = k / 100;
   const r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -.1332);
@@ -1009,11 +1015,11 @@ function kelvinRGB(k) {   // Tanner Helland's fit of the black-body curve (as th
   const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
   return [r, g, b].map(v => clamp(v, 0, 255));
 }
-// p 0..1: from a dim deep red ember to full, bright warm white.
+// p 0..1: from a dim deep red ember to full white (with the screen at full brightness).
 function sunrise(p) {
-  const c = kelvinRGB(K_LOW + (K_HIGH - K_LOW) * Math.pow(p, 2))   // warm reds and oranges most of the way, white at the end;
-  const m = .08 + .92 * Math.pow(p, .7);
-  return 'rgb(' + c.map(v => Math.round(v * m)).join(',') + ')';
+  const c = kelvinRGB(K_LOW + (K_HIGH - K_LOW) * Math.pow(p, 2));   // warm reds and oranges most of the way
+  const m = .08 + .92 * Math.pow(p, .7), w = Math.pow(p, 6);         // and over the last stretch, to pure white
+  return 'rgb(' + c.map(v => Math.round(v * m + (255 - v * m) * w)).join(',') + ')';
 }
 
 let R = null;   // the alarm ringing now
@@ -1061,6 +1067,7 @@ function ring(info) {
   $('#ring').hidden = false;
   $('#r-label').textContent = a.label || (r.kind === 't' ? 'Timer' : r.kind === 's' ? 'Snoozed alarm' : 'Alarm');
   $('#r-snooze').hidden = !a.snooze;
+  $('#r-scrub').hidden = !r.preview;
   if (G) {
     r.volBefore = G.media.volume();
     G.screen.keepOn(true);
@@ -1071,14 +1078,17 @@ function ring(info) {
   r.timer = setInterval(stepRing, 250);
   stepRing();
 }
-const along = span => { const now = Date.now(); return span.end <= span.start ? (now >= span.start ? 1 : 0) : clamp((now - span.start) / (span.end - span.start), 0, 1); };
+// The ringing's clock: the real time, or in a Try, wherever the time slider has moved it to.
+const ringNow = () => Date.now() + (R && R.shift || 0);
+const along = span => { const now = ringNow(); return span.end <= span.start ? (now >= span.start ? 1 : 0) : clamp((now - span.start) / (span.end - span.start), 0, 1); };
 function progress() { return R ? along(R.light) : 0; }
 function stepRing() {
   const r = R;
   if (!r) return;
-  const now = Date.now(), a = r.a;
-  if (G && now - (r.keptAt || 0) > 5000) { r.keptAt = now; G.screen.keepOn(true); }   // the screen stays on all through
-  $('#r-time').textContent = fmtTime(new Date());
+  const now = ringNow(), a = r.a;
+  if (r.preview) drawScrub(now);
+  if (G && Date.now() - (r.keptAt || 0) > 5000) { r.keptAt = Date.now(); G.screen.keepOn(true); }   // the screen stays on all through
+  $('#r-time').textContent = fmtTime(new Date(now));
   const ringEl = $('#ring');
   if (a.light && now >= r.light.start) {
     const p = along(r.light);
@@ -1167,6 +1177,22 @@ function preview(a) {
   ring({ id: 'p:' + now, preview: { id: 'p:' + now, kind: 'p', preview: true, a: { ...a, label: 'Preview' }, wake } });
 }
 function stopPreview() { if (R && R.preview) stopRing(); }
+// Try's time slider: from the start of the wake-up to a minute after it is fully on; drag to jump anywhere in it.
+const scrub = $('#r-scrub'), scrubIn = scrub.querySelector('input'), scrubAt = scrub.querySelector('.at');
+let scrubbing = false;
+function drawScrub(now) {
+  const r = R, total = Math.max(1, Math.round((r.end + MIN - r.began) / 1000)), t = clamp(Math.round((now - r.began) / 1000), 0, total);
+  scrubIn.max = total;
+  if (!scrubbing) scrubIn.value = t;
+  scrubAt.textContent = mmss(t / 60) + ' / ' + mmss(total / 60);
+}
+scrubIn.addEventListener('pointerdown', () => scrubbing = true);
+for (const ev of ['pointerup', 'pointercancel', 'change']) scrubIn.addEventListener(ev, () => scrubbing = false);
+scrubIn.addEventListener('input', () => {
+  if (!R || !R.preview) return;
+  R.shift = R.began + scrubIn.value * 1000 - Date.now();
+  stepRing();
+});
 
 // Catch alarms that are due while the page is open (Android may show only a heads-up then).
 function checkDue() {
