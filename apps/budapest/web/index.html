@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Budapest</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f6f1e7; --card: #fffdf8; --ink: #1c2230; --muted: #6b6f78; --line: #e3dccd; --tint: #efe6d3;
+    --navy: #17304f; --on-navy: #f6f1e7; --gold: #b8862b; --red: #b3391f;
+    --land: #f1ebdd; --water: #a8c7de; --water-line: #8db3cf; --park: #d3e2c0; --street: #ffffff; --street-edge: #ddd3bf; --bridge: #6b6f78;
+    --k-event: #c2410c; --k-see: #17304f; --k-bath: #0e7490; --k-eat: #a16207; --k-drink: #7c3aed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark;
+      --paper: #12161d; --card: #1b212b; --ink: #ece6da; --muted: #9aa0aa; --line: #2b3240; --tint: #232b37;
+      --navy: #9cc0ea; --on-navy: #10151c; --gold: #e0b45c; --red: #f07b5c;
+      --land: #161b23; --water: #26506f; --water-line: #5d86a8; --park: #1f3327; --street: #2a313d; --street-edge: #2a313d; --bridge: #8b93a0;
+      --k-event: #f97b4a; --k-see: #8fb8ea; --k-bath: #3cc1d6; --k-eat: #e2b04a; --k-drink: #b89af5;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--paper); color: var(--ink); font: 400 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  a { color: inherit; }
+
+  .view { display: none; padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 84px); min-height: 100%; }
+  .view.on { display: block; }
+  .wrap { max-width: 600px; margin: 0 auto; padding: 0 18px; }
+  header.top { padding: 26px 0 8px; }
+  header.top .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+  header.top h1 { margin: 2px 0 0; font: 700 34px/1.1 Georgia, "Times New Roman", serif; letter-spacing: -.01em; }
+  header.top p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 14px 0 4px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); font-size: 15px; font-weight: 600; color: var(--muted); }
+  .chips button.on { background: var(--navy); border-color: var(--navy); color: var(--on-navy); }
+  .plan { margin: 12px 0 4px; padding: 14px 16px; border-left: 3px solid var(--gold); background: var(--tint); border-radius: 0 10px 10px 0; font-size: 15px; }
+  .plan b { display: block; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); margin-bottom: 2px; }
+  h2.sec { margin: 22px 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+
+  .list { display: grid; gap: 10px; }
+  .card { display: flex; gap: 12px; width: 100%; text-align: left; padding: 14px 12px 14px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; align-items: flex-start; }
+  .card:active { background: var(--tint); }
+  .card .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 8px; }
+  .card .body { flex: 1; min-width: 0; }
+  .card .time { font-size: 13px; font-weight: 700; color: var(--gold); }
+  .card h3 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 650; }
+  .card .where { margin-top: 2px; font-size: 14px; color: var(--muted); }
+  .heart { flex: none; width: 44px; height: 44px; margin: -8px -4px -8px 0; display: grid; place-items: center; color: var(--muted); }
+  .heart svg { width: 22px; height: 22px; }
+  .heart.on { color: var(--red); }
+  .heart.on svg path { fill: currentColor; }
+  .empty { padding: 40px 10px; text-align: center; color: var(--muted); }
+
+  .tip { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .tip h3 { margin: 0 0 4px; font-size: 17px; }
+  .tip p { margin: 0; color: var(--ink); opacity: .85; font-size: 15px; }
+  .small { font-size: 13px; color: var(--muted); margin: 18px 0; }
+
+  /* bottom nav */
+  nav.bar { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around;
+            background: var(--card); border-top: 1px solid var(--line); padding: 6px 4px calc(env(safe-area-inset-bottom) + 6px); }
+  nav.bar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; justify-content: center; font-size: 12px; font-weight: 600; color: var(--muted); position: relative; }
+  nav.bar button svg { width: 24px; height: 24px; }
+  nav.bar button.on { color: var(--navy); }
+  nav.bar .count { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; }
+
+  /* map */
+  #map.on { position: fixed; inset: 0; padding: 0; }
+  #mapsvg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--land); cursor: grab; }
+  .maptools { position: absolute; z-index: 5; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px 12px 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+  .maptools button { pointer-events: auto; flex: none; min-height: 38px; padding: 0 14px; border-radius: 19px; font-size: 14px; font-weight: 600; background: var(--card); color: var(--muted); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  .maptools button.on { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
+  .legend { position: absolute; z-index: 5; left: 10px; bottom: calc(env(safe-area-inset-bottom) + 76px); display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: calc(100% - 80px); padding: 6px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+  .zoom { position: absolute; z-index: 5; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 96px); display: grid; gap: 8px; }
+  .zoom button { width: 46px; height: 46px; border-radius: 23px; background: var(--card); border: 1px solid var(--line); font-size: 24px; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  svg text { font-family: system-ui, -apple-system, Roboto, sans-serif; }
+  .lbl { fill: var(--ink); paint-order: stroke; stroke: var(--land); stroke-width: 3.5px; stroke-linejoin: round; font-weight: 600; }
+  .stl { fill: var(--muted); paint-order: stroke; stroke: var(--land); stroke-width: 3px; font-size: 10.5px; }
+  .big { fill: var(--muted); opacity: .55; font-weight: 800; letter-spacing: .3em; }
+  .rlb { fill: var(--water-line); font-style: italic; font-weight: 600; }
+
+  /* sheet */
+  .scrim { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.3); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .scrim.on { opacity: 1; pointer-events: auto; }
+  .sheet { position: fixed; z-index: 31; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto; background: var(--card);
+           border-radius: 18px 18px 0 0; padding: 10px 20px calc(env(safe-area-inset-bottom) + 20px); transform: translateY(105%); transition: transform .22s ease; box-shadow: 0 -6px 24px rgba(0,0,0,.18); }
+  .sheet.on { transform: none; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 12px; }
+  .sheet .kind { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .sheet h2 { margin: 4px 0 2px; font: 700 24px/1.2 Georgia, serif; }
+  .sheet .where { color: var(--muted); font-size: 15px; }
+  .sheet .when { margin-top: 6px; font-weight: 700; color: var(--gold); font-size: 15px; }
+  .sheet p { margin: 12px 0 0; font-size: 16px; }
+  .sheet .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .sheet .acts a, .sheet .acts button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); font-size: 15px; font-weight: 600; text-decoration: none; }
+  .sheet .acts .primary { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
+  .sheet .acts .saved { color: var(--red); border-color: var(--red); }
+  .sheet .x { position: absolute; top: 8px; right: 10px; width: 44px; height: 44px; font-size: 26px; color: var(--muted); }
+  .linebadge { display: inline-block; min-width: 30px; padding: 2px 7px; border-radius: 5px; font-size: 13px; font-weight: 800; text-align: center; margin-right: 6px; }
+  .stops { margin: 12px 0 0; padding: 0; list-style: none; }
+  .stops li { padding: 5px 0 5px 14px; border-left: 3px solid var(--line); font-size: 15px; }
+</style>
+</head>
+<body>
+
+<section class="view" id="weekend">
+  <div class="wrap">
+    <header class="top">
+      <div class="eyebrow">Budapest · 11–13 December</div>
+      <h1>This weekend</h1>
+      <p>Christmas markets, ballet, baths and ruin bars. Tap anything for details, ♥ to keep it.</p>
+    </header>
+    <div class="chips" id="days"></div>
+    <div class="plan" id="plan"></div>
+    <div id="dayList"></div>
+  </div>
+</section>
+
+<section class="view" id="map">
+  <svg id="mapsvg" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="maptools" id="layers"></div>
+  <div class="legend"><span><i style="background:var(--k-event)"></i>Event</span><span><i style="background:var(--k-see)"></i>Sight</span><span><i style="background:var(--k-bath)"></i>Bath</span><span><i style="background:var(--k-eat)"></i>Eat</span><span><i style="background:var(--k-drink)"></i>Drink</span></div>
+  <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+</section>
+
+<section class="view" id="explore">
+  <div class="wrap">
+    <header class="top">
+      <div class="eyebrow">Any day</div>
+      <h1>What to see</h1>
+      <p>The sights, the baths, and where to eat and drink.</p>
+    </header>
+    <div class="chips" id="kinds"></div>
+    <div class="list" id="exploreList" style="margin-top:10px"></div>
+  </div>
+</section>
+
+<section class="view" id="tips">
+  <div class="wrap">
+    <header class="top">
+      <div class="eyebrow">Good to know</div>
+      <h1>Tips</h1>
+    </header>
+    <div id="tipList"></div>
+    <p class="small">Event times were gathered on 10 December 2026; check the event's own page (the "More info" button) before you go. Map positions are approximate.</p>
+  </div>
+</section>
+
+<section class="view" id="saved">
+  <div class="wrap">
+    <header class="top">
+      <div class="eyebrow">Ours</div>
+      <h1>Our plan</h1>
+      <p>Everything you ♥, in order.</p>
+    </header>
+    <div id="savedList"></div>
+  </div>
+</section>
+
+<nav class="bar" id="nav">
+  <button data-v="weekend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Weekend</button>
+  <button data-v="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Map</button>
+  <button data-v="explore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z" stroke-linejoin="round"/></svg>Explore</button>
+  <button data-v="tips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" stroke-linejoin="round"/></svg>Tips</button>
+  <button data-v="saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>Saved<span class="count" id="count" hidden></span></button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
