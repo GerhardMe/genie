@@ -4,7 +4,7 @@ import { RIVER, ISLAND, PARKS, BRIDGES, STREETS, LINES, LABELS } from './geo.js'
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const byId = Object.fromEntries(PLACES.map(p => [p.id, p]));
-const KIND = { event: 'Event', see: 'Sight', bath: 'Bath', eat: 'Eat', drink: 'Drink' };
+const KIND = { event: 'Event', see: 'Sight', bath: 'Bath', eat: 'Eat', drink: 'Drink', date: 'For two' };
 const kcolor = k => `var(--k-${k})`;
 const HEART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>';
 
@@ -43,7 +43,7 @@ function renderWeekend() {
 }
 
 // ---------- explore ----------
-const KINDS = [['all', 'All'], ['see', 'Sights'], ['bath', 'Baths'], ['eat', 'Eat'], ['drink', 'Drink']];
+const KINDS = [['all', 'All'], ['see', 'Sights'], ['bath', 'Baths'], ['eat', 'Eat'], ['drink', 'Drink'], ['date', 'For two']];
 let kind = 'all';
 function renderExplore() {
   $('#kinds').innerHTML = KINDS.map(([k, l]) => `<button data-kind="${k}" class="${k === kind ? 'on' : ''}">${l}</button>`).join('');
