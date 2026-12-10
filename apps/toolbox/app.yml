@@ -2,13 +2,8 @@ id: io.github.gerhardme.toolbox
 name: Toolbox
 summary: Offline tools and games for two on one phone. No internet needed.
 description: |
-  A pocket knife of small tools and games that work without internet.
-  Tools: a lamp (the screen as a dimmable warm, coloured or flickering-flame light, plus the flashlight), dice and coins (shake to roll), chess clock, QR codes for text, Wi-Fi and contacts,
-  "Who starts?" (everyone puts a finger down, one is picked) and a score counter.
-  Games for two on one screen, face to face or passing the phone: chess (full rules),
-  checkers (English or continental), four in a row, tic-tac-toe, reversi, dots and boxes,
-  memory and paddle duel.
-  Chess pieces by Colin M.L. Burnett (CC BY-SA 3.0).
+  Small offline tools (lamp, dice, chess clock, QR codes, score counter) and games for two on one phone:
+  chess, checkers, four in a row, reversi and more. Chess pieces by Colin M.L. Burnett (CC BY-SA 3.0).
 categories: [Other]
 color: "#1f2a37"
 icon: "Tb"

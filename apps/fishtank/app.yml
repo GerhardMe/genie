@@ -2,16 +2,8 @@ id: io.github.gerhardme.fishtank
 name: Fishtank
 summary: A home screen where your apps float as bubbles in an aquarium
 description: |
-  A launcher (home screen) where your favourite apps live as bubbles in a fish tank.
-  Other apps swim by now and then, and searching makes any app swim in.
-  Tap a bubble to open it, drag and fling bubbles around, long-press for options.
-  Watch out for the shark: it eats a bubble now and then (the app comes back; shake the phone to bring it back at once).
-  Mark apps as Protected to keep them always in the tank, safe from the shark and the crab.
-  A crab scuttles along the sand and plays with your apps. Tilt and shake the phone to slosh the water.
-  Pick a wallpaper to see it through the water.
-  Bubble size, the shark and which apps live in the tank are in settings.
-  To use it as your home screen: open settings and choose "Make Fishtank my home screen".
-  Fishtank was Isak's idea (isak.me).
+  Your home screen as an aquarium: favourite apps float as bubbles, others swim by, and search brings any app in.
+  Mind the shark and the crab. Set it as your home screen in its settings. Fishtank was Isak's idea (isak.me).
 categories: [Theming]
 color: "#0369a1"
 icon: "Fi"

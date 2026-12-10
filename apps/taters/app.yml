@@ -2,12 +2,8 @@ id: io.github.gerhardme.taters
 name: Taters
 summary: Every way to cook a potato. Boil 'em, mash 'em, stick 'em in a stew.
 description: |
-  A potato cookbook that looks like a potato. Over 40 recipes from around the world:
-  hash browns, roasties, rösti, gratin, gnocchi, patatas bravas, Spanish tortilla, pierogi,
-  aloo gobi, aligot, tartiflette, poutine and more, each with simple steps, built-in timers,
-  an at-a-glance chart and a serving-size scaler. A guide tells you which potato to use for what.
-  Difficulty runs from Shire to Mordor, and second breakfast is always an option.
-  Works fully offline.
+  A potato cookbook that looks like a potato: over 40 recipes from around the world, with timers,
+  a serving scaler and a guide to which potato to use. Works offline.
 categories: [Other]
 color: "#d08a1e"
 icon: "Ta"
