@@ -171,7 +171,7 @@ function render() {
   }
   const out = [];
   const updates = S.apps.filter(hasUpdate);
-  if (updates.length > 1) out.push(el('div', { class: 'head-act' }, el('button', { class: 'pill', onclick: updateAll }, 'Update all')));
+  if (updates.length > 1) out.push(el('div', { class: 'head-act' }, el('button', { class: 'pill primary', onclick: updateAll }, 'Update all')));
   if (S.self && S.self.installed < S.self.versionCode)
     out.push(el('div', { class: 'banner' }, el('span', {}, `A new ${S.name || 'Genie'}`,
         newNotes(S.self).map(n => el('small', { class: 'note-line' }, n.text))),
