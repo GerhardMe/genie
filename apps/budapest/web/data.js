@@ -1,9 +1,15 @@
 // Guide content for the weekend of Fri 11 - Sun 13 December 2026.
 // at: [lat, lon]. day: 'fri' | 'sat' | 'sun' | 'all' (on every day). kind: event | see | eat | drink | bath
 export const DAYS = [
-  { key: 'fri', label: 'Fri 11', date: '2026-12-11', plan: 'Arrive, drop the bags, and ease in: Christmas markets at dusk, a ride on tram 2 along the Danube, mulled wine, then a ruin bar.' },
-  { key: 'sat', label: 'Sat 12', date: '2026-12-12', plan: 'The big day: the Castle District in the morning, Central Market Hall for lunch (it closes at 15:00 and is shut on Sunday), the Danube at sunset, then the Nutcracker or a concert.' },
-  { key: 'sun', label: 'Sun 13', date: '2026-12-13', plan: 'Slow morning at the Szimpla farmers\' market, the Parliament or the Basilica dome, then steam it all off outdoors at the Széchenyi Baths as it gets dark.' },
+  { key: 'fri', label: 'Fri 11', date: '2026-12-11',
+    plan: 'You land early, so Friday is a full day. Take bus 100E to Deák tér and leave the bags at the hotel (check-in is usually mid-afternoon). Friday is the day for the two things closed or crowded on Saturday: the Central Market Hall and the Dohány Synagogue. Do the Jewish Quarter before lunch: the synagogue and the kosher bakeries close early on Friday for Shabbat. Then up the Basilica dome before sunset (about 15:55), the Christmas market as the lights come on, tram 2 along the river, and a ruin bar.',
+    route: ['market-hall', 'synagogue', 'frohlich', 'gerbeaud', 'basilica', 'xmas-basilica', 'xmas-vorosmarty', 'light-tram', 'szimpla'] },
+  { key: 'sat', label: 'Sat 12', date: '2026-12-12',
+    plan: 'Buda day: the Castle District early before the crowds, down over the Chain Bridge, lunch in Pest, then up Gellért Hill for the sunset view. In the evening the Nutcracker at the Opera (book now), then dinner.',
+    route: ['bastion', 'castle', 'chain-bridge', 'shoes', 'gellert-hill', 'nutcracker-opera', 'kisbuda', 'menorah'] },
+  { key: 'sun', label: 'Sun 13', date: '2026-12-13',
+    plan: 'Slow morning at the Szimpla farmers\' market, then the Parliament (book the tour), the little M1 metro up Andrássy út to Heroes\' Square and City Park: skate, then steam it all off outdoors at the Széchenyi Baths as it gets dark.',
+    route: ['szimpla-market', 'parliament', 'opera-house', 'heroes', 'ice-rink', 'szechenyi', 'candlelight'] },
 ];
 
 export const PLACES = [
@@ -90,7 +96,7 @@ export const PLACES = [
   { id: 'gellert-hill', kind: 'see', title: 'Gellért Hill & Liberty Statue', place: 'Gellért-hegy', at: [47.4867, 19.0470],
     text: 'A 20-minute climb from the Elisabeth Bridge for the best view in town. Go for sunset (about 15:55 this weekend) and bring a hot drink.' },
   { id: 'market-hall', kind: 'eat', title: 'Central Market Hall', place: 'Fővám tér', at: [47.4870, 19.0583],
-    text: 'Paprika, salami, pickles and Tokaji downstairs; lángos and stuffed cabbage at the stalls upstairs. Saturday it closes at 15:00 and it is closed on Sunday: go Saturday morning.' },
+    text: 'Paprika, salami, pickles and Tokaji downstairs; lángos and stuffed cabbage at the stalls upstairs. Open Friday 6:00–18:00, Saturday only until 15:00 (and packed), closed Sunday: go Friday morning, straight from the airport.' },
   { id: 'margaret-island', kind: 'see', title: 'Margaret Island', place: 'Margit-sziget', at: [47.5265, 19.0480],
     text: 'Car-free park island in the middle of the Danube. A crisp morning walk or run, with a musical fountain by the Margaret Bridge end.' },
   { id: 'terror', kind: 'see', title: 'House of Terror', place: 'Andrássy út 60', at: [47.5068, 19.0650],

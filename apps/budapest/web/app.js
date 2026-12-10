@@ -35,7 +35,7 @@ try { day = localStorage.getItem('bp.day.' + iso) || day; } catch (e) {}
 function renderWeekend() {
   $('#days').innerHTML = DAYS.map(d => `<button data-day="${d.key}" class="${d.key === day ? 'on' : ''}">${d.label}${d.date === iso ? ' · today' : ''}</button>`).join('');
   const d = DAYS.find(x => x.key === day);
-  $('#plan').innerHTML = `<b>The idea</b>${esc(d.plan)}`;
+  $('#plan').innerHTML = `<b>The idea</b>${esc(d.plan)}` + (d.route ? `<ol class="route">${d.route.map(id => byId[id]).map(p => `<li><button data-open="${p.id}"><span class="dot" style="background:${kcolor(p.kind)}"></span>${esc(p.title)}${p.time && p.day !== 'all' ? ` <small>${esc(p.time)}</small>` : ''}</button></li>`).join('')}</ol>` : '');
   const only = PLACES.filter(p => p.day === day).sort((a, b) => timeKey(a.time) - timeKey(b.time));
   const every = PLACES.filter(p => p.day === 'all');
   $('#dayList').innerHTML = `<h2 class="sec">Only on ${esc(d.label)}</h2><div class="list">${only.map(p => card(p)).join('')}</div>
