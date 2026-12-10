@@ -317,6 +317,10 @@ CAPABILITIES = {
     "microphone": {
         "permissions": ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
     },
+    # navigator.geolocation (e.g. a "you are here" dot); Android asks the owner once, only while in use.
+    "location": {
+        "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
+    },
     # A clock app: alarms that ring with the app closed (Alarms.java, genie.alarms), and the
     # answer to other apps' "set an alarm / timer" requests, so it can be the phone's clock app.
     "alarms": {

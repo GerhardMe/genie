@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
 
     private static final Set<String> CAPS = new HashSet<>(Arrays.asList(BuildConfig.CAPABILITIES.split(",")));
 
-    /** Whether app.yml lists this capability (internet, microphone, alarms, launcher; store for Genie). */
+    /** Whether app.yml lists this capability (internet, microphone, location, alarms, launcher; store for Genie). */
     static boolean can(String capability) {
         return CAPS.contains(capability);
     }
@@ -97,6 +97,7 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
+        s.setGeolocationEnabled(can("location"));
 
         app = new AppApi(this);
         screen = new ScreenApi(this, root);
@@ -166,6 +167,30 @@ public class MainActivity extends Activity {
             @Override
             public void onPermissionRequestCanceled(android.webkit.PermissionRequest request) {
                 if (micRequest == request) micRequest = null;
+            }
+
+            // navigator.geolocation for apps with the location capability (ACCESS_*_LOCATION in the
+            // manifest): Android asks the owner once, while the app is in use; never retained by WebView.
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                runOnUiThread(() -> {
+                    if (!can("location")) { callback.invoke(origin, false, false); return; }
+                    if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED
+                            || checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_GRANTED) {
+                        callback.invoke(origin, true, false);
+                        return;
+                    }
+                    if (geoCallback != null) geoCallback.invoke(geoOrigin, false, false);
+                    geoCallback = callback;
+                    geoOrigin = origin;
+                    requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION",
+                            "android.permission.ACCESS_COARSE_LOCATION"}, GEO);
+                });
+            }
+
+            @Override
+            public void onGeolocationPermissionsHidePrompt() {
+                geoCallback = null;
             }
         });
 
@@ -349,6 +374,9 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 41;
     static final int NOTIFICATIONS = 42;
     private static final int MIC = 43;
+    private static final int GEO = 44;
+    private android.webkit.GeolocationPermissions.Callback geoCallback;
+    private String geoOrigin;
     private android.webkit.PermissionRequest micRequest;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
 
@@ -359,6 +387,13 @@ public class MainActivity extends Activity {
                 micRequest.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
             else micRequest.deny();
             micRequest = null;
+            return;
+        }
+        if (requestCode == GEO && geoCallback != null) {
+            boolean any = false;
+            for (int r : results) any |= r == PackageManager.PERMISSION_GRANTED;
+            geoCallback.invoke(geoOrigin, any, false);
+            geoCallback = null;
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, results);

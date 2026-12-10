@@ -54,6 +54,7 @@ Each one adds Android permissions and its own part of `window.genie`. Ask for as
 |--------------|---------------------------------------------------------------------------------|------------------|
 | `internet`   | network access (without it the app is fully offline)                            | `apps/time`      |
 | `microphone` | `getUserMedia({audio: true})`; Android asks the owner once                       | `apps/scratchpad`|
+| `location`   | `navigator.geolocation` (e.g. a you-are-here dot); Android asks the owner once   | `apps/budapest`  |
 | `alarms`     | a clock app: alarms that ring with the app closed, `genie.alarms`                | `apps/time`      |
 | `launcher`   | can be the Home app and may list and open every app, `genie.launcher`            | `apps/fishtank`  |
 
