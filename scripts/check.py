@@ -94,6 +94,12 @@ def check(page_factory, app: Path, out: Path) -> list[str]:
     else:
         meta = yaml.safe_load((app / "app.yml").read_text()) or {}
         caps, web, extra = list(meta.get("capabilities") or []), app / "web", {}
+        if meta.get("source"):   # web/ from another repo: fetched as the build does
+            import build
+            web, _ = build.fetch_source({**meta, "slug": app.name})
+    # `threads`: served cross-origin isolated, as MainActivity.serve does
+    isolated = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"} \
+        if "threads" in caps else {}
     problems = []
     for scheme in ("light", "dark"):
         page = page_factory(scheme)
@@ -102,7 +108,7 @@ def check(page_factory, app: Path, out: Path) -> list[str]:
         def serve(route, _request):
             path = route.request.url.split(HOST, 1)[1].split("?")[0].split("#")[0] or "/"
             if path == "/__genie.js":
-                return route.fulfill(body=GENIE_JS.read_bytes(), content_type="text/javascript")
+                return route.fulfill(body=GENIE_JS.read_bytes(), content_type="text/javascript", headers=isolated)
             if path.startswith("/__icon/") and "launcher" in caps or path.startswith("/__store/icon/") and "store" in caps:
                 return route.fulfill(body=ICON, content_type="image/png")   # LauncherApi / StoreApi.serveIcon
             if path in extra:
@@ -116,7 +122,7 @@ def check(page_factory, app: Path, out: Path) -> list[str]:
             ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
             if ctype == "text/html":
                 body = with_genie(body)
-            return route.fulfill(body=body, content_type=ctype)
+            return route.fulfill(body=body, content_type=ctype, headers=isolated)
 
         page.route(HOST + "/**", serve)
         page.route(lambda url: not url.startswith(HOST), lambda route: route.abort())   # offline, like the phone

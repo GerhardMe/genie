@@ -1,0 +1,18 @@
+id: io.github.gerhardme.displaced
+name: Displaced
+summary: A 2D creature seeing its world through 1D stereo eyes
+description: |
+  Swim a small creature through caves it can only see as two thin strips of colour, one per eye.
+  Depth comes from comparing the strips; touch comes from the body panel. A ray-traced world with
+  fog, glass, mirrors and bounce light, running on the phone's CPU.
+categories: [Games]
+color: "#14171f"
+icon: "Dp"
+capabilities: [threads]
+orientation: landscape
+background: "#0b0d12"
+# The game is built in a private repo (GerhardMe/displaced-mobile) and fetched from its dist branch:
+# its sources stay private, the built app is public like every app here.
+source:
+  repo: GerhardMe/displaced-mobile
+  ref: dist
