@@ -66,9 +66,11 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -78,7 +80,7 @@ import java.util.concurrent.Executors;
  * Long-press an app or widget to move it (drag) or for its menu; long-press the empty page for
  * widgets, wallpaper and settings. Everything native: no WebView, nothing running when not shown.
  */
-public final class Home extends Activity {
+public final class Home extends Activity implements RingView.Opener, Fan.Listener {
     private static final int HOST_ID = 1024, REQ_BIND = 1, REQ_CONFIG = 2;
 
     /** Something on the home page: an app (cn) or a widget (widget id), at x,y covering w x h cells. */
@@ -88,8 +90,15 @@ public final class Home extends Activity {
         int x, y, w = 1, h = 1;
         View view;
 
+        boolean ring;   // the ring of categories
+
         boolean isWidget() {
             return widget >= 0;
+        }
+
+        /** Covers several cells (a widget or the ring): moved by its corner, resizable. */
+        boolean big() {
+            return widget >= 0 || ring;
         }
     }
 
@@ -133,6 +142,12 @@ public final class Home extends Activity {
     private final int[] rootLoc = new int[2];
     private PopupMenu popup;
 
+    // the ring: which apps are in each category (worked out with the app list), and the open circle of apps
+    private Map<String, List<AppTile.App>> catApps = new HashMap<>();
+    private int catsRev = -1;
+    private Fan fan;
+    private boolean fanTaken;   // the open circle has the current gesture (the views under it were told to let go)
+
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -157,6 +172,15 @@ public final class Home extends Activity {
         host = new WidgetView.Host(getApplicationContext(), HOST_ID);
         buildViews();
         loadItems();
+        if (!prefs().contains("items")) {   // the first start: the ring in the middle of the page
+            Item r = new Item();
+            r.ring = true;
+            r.w = r.h = Math.min(look.cols, look.rows);
+            r.x = (look.cols - r.w) / 2;
+            r.y = (look.rows - r.h) / 2;
+            items.add(r);
+            save();
+        }
         style();
         rebuildHome();
         setContentView(root);
@@ -200,6 +224,10 @@ public final class Home extends Activity {
         super.onResume();
         refreshLook();
         checkUpdate();
+        if (Cats.rev(this) != catsRev) {   // categories changed (Settings, or the drawer's menu)
+            loadCats();
+            rebuildHome();
+        }
     }
 
     @Override
@@ -210,6 +238,7 @@ public final class Home extends Activity {
         } catch (RuntimeException ignored) {
         }
         endPress(false);
+        fan.close();
         if (anim != null) anim.cancel();
         setProgress(0);   // back home: the page, not the drawer
         search.setText("");
@@ -220,13 +249,15 @@ public final class Home extends Activity {
         super.onNewIntent(intent);
         // Home pressed while home: close whatever is open
         if (popup != null) popup.dismiss();
+        fan.close();
         if (progress > 0) animateTo(0);
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (progress > 0) animateTo(0);   // a home screen never closes
+        if (fan.isOpen()) fan.close();
+        else if (progress > 0) animateTo(0);   // a home screen never closes
     }
 
     @Override
@@ -350,6 +381,8 @@ public final class Home extends Activity {
         drawer.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
         drawer.setVisibility(View.INVISIBLE);
+        fan = new Fan(this, this);
+        root.addView(fan, new FrameLayout.LayoutParams(-1, -1));
 
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
@@ -480,9 +513,75 @@ public final class Home extends Activity {
                 byKey.clear();
                 for (AppTile.App a : found) byKey.put(a.cn.flattenToString(), a);
                 filter();
+                loadCats();
                 rebuildHome();
             });
         });
+    }
+
+    /** Which apps are in each category (off the main thread: guessing asks about each app). */
+    private void loadCats() {
+        final List<AppTile.App> list = apps;
+        final int rev = Cats.rev(this);
+        catsRev = rev;
+        final PackageManager pm = getPackageManager();
+        worker.execute(() -> {
+            List<String[]> keys = new ArrayList<>();
+            for (AppTile.App a : list) keys.add(new String[]{a.cn.flattenToString(), a.cn.getPackageName()});
+            Map<String, List<String>> members = Cats.members(this, keys, pm);
+            Map<String, List<AppTile.App>> out = new HashMap<>();
+            for (Map.Entry<String, List<String>> en : members.entrySet()) {
+                List<AppTile.App> l = new ArrayList<>();
+                for (String k : en.getValue()) {
+                    for (AppTile.App a : list) if (a.cn.flattenToString().equals(k)) l.add(a);
+                }
+                out.put(en.getKey(), l);
+            }
+            main.post(() -> {
+                if (list == apps) catApps = out;
+            });
+        });
+    }
+
+    // ------------------------------------------------------------------ the ring
+
+    @Override
+    public void openFan(Cats.Cat cat, float rawX, float rawY, boolean held) {
+        if (pressItem != null || progress > 0) return;
+        List<AppTile.App> in = catApps.get(cat.id);
+        fanTaken = !held;   // a tap: the gesture is over; held: the views under the finger are told to let go
+        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, iconSize, insetTop, insetBottom, look.darkHomeText);
+        fan.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    @Override
+    public void launch(AppTile.App app, View from, int x, int y, int size) {
+        start(app, from, new Rect(x, y, x + size, y + size));
+    }
+
+    @Override
+    public void closed() {
+        fanTaken = false;
+    }
+
+    /** The drawer's (or a home app's) menu: which ring categories the app is in. */
+    private void chooseCats(ComponentName cn) {
+        Set<String> now = Cats.of(this, cn.flattenToString(), cn.getPackageName(), getPackageManager());
+        String[] names = new String[Cats.ALL.length];
+        boolean[] on = new boolean[Cats.ALL.length];
+        for (int i = 0; i < Cats.ALL.length; i++) {
+            names[i] = Cats.ALL[i].name;
+            on[i] = now.contains(Cats.ALL[i].id);
+        }
+        dialog().setTitle("Ring categories")
+                .setMultiChoiceItems(names, on, (d, which, checked) -> on[which] = checked)
+                .setPositiveButton("Done", (d, w) -> {
+                    Set<String> chosen = new LinkedHashSet<>();
+                    for (int i = 0; i < on.length; i++) if (on[i]) chosen.add(Cats.ALL[i].id);
+                    Cats.set(this, cn.flattenToString(), chosen);
+                    loadCats();
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void filter() {
@@ -493,14 +592,19 @@ public final class Home extends Activity {
     }
 
     private void launch(AppTile.App a, View v) {
+        start(a, v, v == null ? null : new Rect(0, 0, v.getWidth(), v.getHeight()));
+    }
+
+    /** Opens an app, growing out of `r` (in `v`'s coordinates). */
+    private void start(AppTile.App a, View v, Rect r) {
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.cn)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         Bundle opts = null;
-        if (v != null && v.getWidth() > 0) {
+        if (v != null && r != null && r.width() > 0) {
             int[] loc = new int[2];
             v.getLocationOnScreen(loc);
-            i.setSourceBounds(new Rect(loc[0], loc[1], loc[0] + v.getWidth(), loc[1] + v.getHeight()));
-            opts = ActivityOptions.makeScaleUpAnimation(v, 0, 0, v.getWidth(), v.getHeight()).toBundle();
+            i.setSourceBounds(new Rect(loc[0] + r.left, loc[1] + r.top, loc[0] + r.right, loc[1] + r.bottom));
+            opts = ActivityOptions.makeScaleUpAnimation(v, r.left, r.top, r.width(), r.height()).toBundle();
         }
         try {
             startActivity(i, opts);
@@ -517,7 +621,7 @@ public final class Home extends Activity {
     private void removePackage(String pkg) {
         boolean changed = false;
         for (Item it : new ArrayList<>(items)) {
-            if (!it.isWidget() && it.cn.getPackageName().equals(pkg)) {
+            if (it.cn != null && it.cn.getPackageName().equals(pkg)) {
                 items.remove(it);
                 changed = true;
             }
@@ -607,7 +711,8 @@ public final class Home extends Activity {
                 it.w = o.optInt("w", 1);
                 it.h = o.optInt("h", 1);
                 it.widget = o.optInt("widget", -1);
-                if (!it.isWidget()) {
+                it.ring = o.optBoolean("ring", false);
+                if (!it.big()) {
                     it.cn = ComponentName.unflattenFromString(o.optString("app"));
                     if (it.cn == null) continue;
                 }
@@ -622,7 +727,8 @@ public final class Home extends Activity {
         try {
             for (Item it : items) {
                 JSONObject o = new JSONObject().put("x", it.x).put("y", it.y).put("w", it.w).put("h", it.h);
-                if (it.isWidget()) o.put("widget", it.widget);
+                if (it.ring) o.put("ring", true);
+                else if (it.isWidget()) o.put("widget", it.widget);
                 else o.put("app", it.cn.flattenToString());
                 arr.put(o);
             }
@@ -637,7 +743,9 @@ public final class Home extends Activity {
         boolean dropped = false;
         for (Item it : new ArrayList<>(items)) {
             it.view = null;
-            if (it.isWidget()) {
+            if (it.ring) {
+                it.view = ringView(it);
+            } else if (it.isWidget()) {
                 AppWidgetProviderInfo info = awm.getAppWidgetInfo(it.widget);
                 if (info == null) {   // its app is gone
                     host.deleteAppWidgetId(it.widget);
@@ -666,6 +774,16 @@ public final class Home extends Activity {
             return true;
         });
         return t;
+    }
+
+    private View ringView(Item it) {
+        RingView v = new RingView(this, this);
+        v.bind(Cats.ring(this), look.darkHomeText);
+        v.setOnLongClickListener(x -> {
+            press(it, x, false);
+            return true;
+        });
+        return v;
     }
 
     private View widgetView(Item it, AppWidgetProviderInfo info) {
@@ -773,16 +891,37 @@ public final class Home extends Activity {
         final int[] cell = cellAt(lastX, lastY);
         PopupMenu m = new PopupMenu(menuContext(), anchor);
         m.getMenu().add(0, 1, 0, "Widgets");
+        boolean hasRing = false;
+        for (Item it : items) hasRing |= it.ring;
+        if (!hasRing) m.getMenu().add(0, 4, 3, "Ring");
         m.getMenu().add(0, 2, 1, "Wallpaper");
         m.getMenu().add(0, 3, 2, "Settings");
         m.setOnMenuItemClickListener(mi -> {
             if (mi.getItemId() == 1) widgetPicker(cell[0], cell[1]);
+            else if (mi.getItemId() == 4) addRing(cell[0], cell[1]);
             else if (mi.getItemId() == 2) wallpaper();
             else startActivity(new Intent(this, HomeSettings.class));
             return true;
         });
         popup = m;
         m.show();
+    }
+
+    private void addRing(int x, int y) {
+        int size = Math.min(look.cols, look.rows);
+        for (; size >= 2; size--) {
+            int[] s = spot(items, size, size, x, y);
+            if (s != null) {
+                Item r = new Item();
+                r.ring = true;
+                r.x = s[0];
+                r.y = s[1];
+                r.w = r.h = size;
+                addItem(r);
+                return;
+            }
+        }
+        Toast.makeText(this, "No room on the home page", Toast.LENGTH_SHORT).show();
     }
 
     private void wallpaper() {
@@ -805,13 +944,15 @@ public final class Home extends Activity {
         cancelSent = false;
         PopupMenu m = new PopupMenu(menuContext(), v);
         Menu menu = m.getMenu();
-        if (it.isWidget()) {
-            menu.add(0, 4, 0, "Resize");
-            menu.add(0, 5, 1, "Remove");
+        if (it.big()) {
+            if (it.ring) menu.add(0, 6, 0, "Categories");
+            menu.add(0, 4, 1, "Resize");
+            menu.add(0, 5, 2, "Remove");
         } else {
             if (fromDrawer) menu.add(0, 1, 0, "Add to home");
-            menu.add(0, 2, 1, "App info");
-            if (!fromDrawer) menu.add(0, 3, 2, "Remove");
+            menu.add(0, 7, 1, "Ring categories");
+            menu.add(0, 2, 2, "App info");
+            if (!fromDrawer) menu.add(0, 3, 3, "Remove");
         }
         m.setOnMenuItemClickListener(mi -> {
             switch (mi.getItemId()) {
@@ -836,6 +977,12 @@ public final class Home extends Activity {
                     break;
                 case 4:
                     resize(it);
+                    break;
+                case 6:
+                    startActivity(new Intent(this, HomeSettings.class).putExtra("ring", true));
+                    break;
+                case 7:
+                    chooseCats(it.cn);
                     break;
                 default:
             }
@@ -874,7 +1021,7 @@ public final class Home extends Activity {
             row.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
             box.addView(row);
         }
-        dialog().setTitle("Resize widget").setView(box)
+        dialog().setTitle(it.ring ? "Resize ring" : "Resize widget").setView(box)
                 .setPositiveButton("Done", (d, w) -> {
                     it.w = size[0];
                     it.h = size[1];
@@ -895,7 +1042,8 @@ public final class Home extends Activity {
 
     private void step(Item it, int[] size, TextView[] labels, int axis, int by) {
         int w = size[0] + (axis == 0 ? by : 0), h = size[1] + (axis == 1 ? by : 0);
-        if (w < 1 || h < 1 || !fits(items, it.x, it.y, w, h, it)) return;
+        int least = it.ring ? 2 : 1;
+        if (w < least || h < least || !fits(items, it.x, it.y, w, h, it)) return;
         size[0] = w;
         size[1] = h;
         labels[axis].setText(String.valueOf(size[axis]));
@@ -1068,6 +1216,17 @@ public final class Home extends Activity {
     public boolean dispatchTouchEvent(MotionEvent e) {
         lastX = e.getRawX();
         lastY = e.getRawY();
+        if (fan.isOpen()) {
+            if (!fanTaken) {   // the views under the finger let go
+                fanTaken = true;
+                MotionEvent c = MotionEvent.obtain(e);
+                c.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(c);
+                c.recycle();
+            }
+            fan.touch(e);
+            return true;
+        }
         if (pressItem == null) return super.dispatchTouchEvent(e);
         if (!cancelSent) {   // from now on the gesture is ours: the views under it let go
             cancelSent = true;
@@ -1123,9 +1282,9 @@ public final class Home extends Activity {
         floater.setX(lastX - offX - rootLoc[0]);
         floater.setY(lastY - offY - rootLoc[1]);
         Item it = pressItem;
-        int w = it.isWidget() ? it.w : 1, h = it.isWidget() ? it.h : 1;
+        int w = it.big() ? it.w : 1, h = it.big() ? it.h : 1;
         int x, y;
-        if (it.isWidget()) {   // where its top-left corner is
+        if (it.big()) {   // where its top-left corner is
             int[] g = new int[2];
             grid.getLocationOnScreen(g);
             x = Math.round((lastX - offX - g[0] - grid.getPaddingLeft()) / grid.cellW());

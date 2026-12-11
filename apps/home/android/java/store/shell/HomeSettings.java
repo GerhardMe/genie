@@ -90,6 +90,29 @@ public final class HomeSettings extends Activity {
         }
         box.addView(preview);
 
+        View ringTitle = section(box, "Ring");
+        TextView onRing = text("On the ring", 15, look.text);
+        onRing.setPadding(0, dp(10), 0, dp(6));
+        box.addView(onRing);
+        List<Cats.Cat> ring = Cats.ring(this);
+        Flow cats = new Flow(this);
+        for (Cats.Cat cat : Cats.ALL) {
+            boolean on = ring.contains(cat);
+            cats.addView(chip(cat.name, on, v -> {
+                List<String> ids = new ArrayList<>();
+                for (Cats.Cat c : Cats.ALL) if (c == cat ? !on : ring.contains(c)) ids.add(c.id);
+                Cats.setRing(this, ids);
+                build();
+            }));
+        }
+        box.addView(cats);
+        TextView which = text("Apps in a category", 15, look.text);
+        which.setPadding(0, dp(14), 0, dp(6));
+        box.addView(which);
+        Flow pick = new Flow(this);
+        for (Cats.Cat cat : ring) pick.addView(chip(cat.name + " …", false, v -> chooseApps(cat)));
+        box.addView(pick);
+
         section(box, "Grid");
         choice(box, "Columns", new String[]{"3", "4", "5", "6"}, null, String.valueOf(look.cols),
                 v -> look.cols = Integer.parseInt(v));
@@ -118,7 +141,12 @@ public final class HomeSettings extends Activity {
         box.addView(help);
 
         scroll.addView(box, new ViewGroup.LayoutParams(-1, -2));
-        scroll.post(() -> scroll.scrollTo(0, y));
+        if (getIntent().getBooleanExtra("ring", false)) {   // from the ring's menu: straight to its part
+            getIntent().removeExtra("ring");
+            scroll.post(() -> scroll.scrollTo(0, ringTitle.getTop()));
+        } else {
+            scroll.post(() -> scroll.scrollTo(0, y));
+        }
     }
 
     private void open(Intent i) {
@@ -137,12 +165,47 @@ public final class HomeSettings extends Activity {
         return t;
     }
 
-    private void section(LinearLayout box, String name) {
+    private View section(LinearLayout box, String name) {
         TextView t = text(name, 13, look.accent);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setAllCaps(true);
         t.setPadding(0, dp(24), 0, dp(4));
         box.addView(t);
+        return t;
+    }
+
+    /** Which apps are in a category: every app, ticked if it is in it. */
+    private void chooseApps(Cats.Cat cat) {
+        PackageManager pm = getPackageManager();
+        List<String[]> apps = new ArrayList<>();   // {component, package, label}
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+            if (getPackageName().equals(ri.activityInfo.packageName)) continue;
+            String pkg = ri.activityInfo.packageName;
+            apps.add(new String[]{pkg + "/" + ri.activityInfo.name, pkg, String.valueOf(ri.loadLabel(pm))});
+        }
+        java.text.Collator col = java.text.Collator.getInstance();
+        apps.sort((a, b) -> col.compare(a[2], b[2]));
+        String[] names = new String[apps.size()];
+        boolean[] on = new boolean[apps.size()], was = new boolean[apps.size()];
+        for (int i = 0; i < apps.size(); i++) {
+            names[i] = apps.get(i)[2];
+            on[i] = was[i] = Cats.of(this, apps.get(i)[0], apps.get(i)[1], pm).contains(cat.id);
+        }
+        new android.app.AlertDialog.Builder(this, look.dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(cat.name)
+                .setMultiChoiceItems(names, on, (d, i, checked) -> on[i] = checked)
+                .setPositiveButton("Done", (d, w) -> {
+                    for (int i = 0; i < apps.size(); i++) {
+                        if (on[i] == was[i]) continue;
+                        java.util.Set<String> ids = Cats.of(this, apps.get(i)[0], apps.get(i)[1], pm);
+                        if (on[i]) ids.add(cat.id);
+                        else ids.remove(cat.id);
+                        Cats.set(this, apps.get(i)[0], ids);
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private interface Pick {

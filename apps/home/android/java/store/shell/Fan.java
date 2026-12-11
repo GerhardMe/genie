@@ -1,0 +1,254 @@
+package store.shell;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A category's apps in a circle around the point it was opened from (a ring icon), over the whole
+ * screen. The app under the finger grows and its name shows in the middle; lifting the finger there
+ * opens it, lifting it anywhere else closes the circle. Touches come from Home.dispatchTouchEvent.
+ */
+final class Fan extends View {
+    interface Listener {
+        void launch(AppTile.App app, View from, int x, int y, int size);
+
+        void closed();
+    }
+
+    private final Listener listener;
+    private final float density;
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), glyph = new Paint(Paint.ANTI_ALIAS_FLAG),
+            dot = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG), small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF dst = new RectF();
+    private Cats.Cat cat;
+    private List<AppTile.App> apps = new ArrayList<>();
+    private float[] px = new float[0], py = new float[0];
+    private final List<Float> radii = new ArrayList<>();
+    private float cx, cy, fromX, fromY, icon, t;
+    private int selected = -1, scrim;
+    private boolean closing;
+    private ValueAnimator anim;
+    private final int[] loc = new int[2];
+
+    Fan(Context c, Listener listener) {
+        super(c);
+        this.listener = listener;
+        density = c.getResources().getDisplayMetrics().density;
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeWidth(Math.max(1f, 1.2f * density));
+        glyph.setStyle(Paint.Style.STROKE);
+        glyph.setStrokeCap(Paint.Cap.ROUND);
+        glyph.setStrokeJoin(Paint.Join.ROUND);
+        glyph.setStrokeWidth(1.4f);
+        label.setTextAlign(Paint.Align.CENTER);
+        label.setTextSize(16 * density);
+        small.setTextAlign(Paint.Align.CENTER);
+        small.setTextSize(13 * density);
+    }
+
+    boolean isOpen() {
+        return cat != null && !closing;
+    }
+
+    /**
+     * Opens around rawX,rawY (the icon's place on the screen); `inset`: the system bars, kept clear.
+     * dark: dark lines on a light veil (a light wallpaper); else light on dark.
+     */
+    void open(Cats.Cat cat, List<AppTile.App> apps, float rawX, float rawY, int iconSize, int insetTop, int insetBottom,
+              boolean dark) {
+        this.cat = cat;
+        this.apps = apps;
+        closing = false;
+        selected = -1;
+        int fg = dark ? 0xFF1F2328 : 0xFFFFFFFF;
+        scrim = dark ? 0xD9F2F3F5 : 0xB3000000;
+        line.setColor(fg);
+        line.setAlpha(110);
+        glyph.setColor(fg);
+        dot.setColor(fg);
+        label.setColor(fg);
+        small.setColor(fg);
+        small.setAlpha(170);
+        getLocationOnScreen(loc);
+        fromX = rawX - loc[0];
+        fromY = rawY - loc[1];
+        icon = iconSize;
+        arrange(insetTop, insetBottom);
+        animateTo(1);
+    }
+
+    /** Puts the apps on one circle, or several inside each other when there are many, and keeps it all on the screen. */
+    private void arrange(int insetTop, int insetBottom) {
+        int n = apps.size();
+        float w = getWidth(), h = getHeight(), margin = 12 * density, spacing = icon * 1.45f;
+        float maxR = Math.min(w, h - insetTop - insetBottom) / 2f - icon * 0.7f - margin;
+        maxR = Math.max(maxR, icon * 1.6f);
+        radii.clear();
+        List<Integer> counts = new ArrayList<>();
+        float single = (float) (n * spacing / (2 * Math.PI));
+        if (n == 0) {
+            radii.add(Math.min(maxR, 90 * density));
+            counts.add(0);
+        } else if (single <= maxR) {
+            radii.add(Math.max(single, Math.min(maxR, 84 * density)));
+            counts.add(n);
+        } else {   // outer circle first, then inwards
+            float r = maxR;
+            int left = n;
+            while (left > 0) {
+                int cap = Math.max(1, (int) Math.floor(2 * Math.PI * r / spacing));
+                if (r < icon * 1.2f) cap = left;   // the innermost takes the rest, however tight
+                int take = Math.min(cap, left);
+                radii.add(r);
+                counts.add(take);
+                left -= take;
+                r -= spacing;
+            }
+        }
+        float outer = radii.get(0) + icon * 0.7f + margin;
+        cx = Math.max(outer, Math.min(w - outer, fromX));
+        cy = Math.max(insetTop + outer, Math.min(h - insetBottom - outer, fromY));
+        if (w < 2 * outer) cx = w / 2;
+        if (h - insetTop - insetBottom < 2 * outer) cy = (insetTop + h - insetBottom) / 2f;
+        px = new float[n];
+        py = new float[n];
+        int k = 0;
+        for (int ring = 0; ring < radii.size(); ring++) {
+            int count = counts.get(ring);
+            for (int j = 0; j < count; j++, k++) {
+                double a = -Math.PI / 2 + j * 2 * Math.PI / count + (ring % 2) * Math.PI / Math.max(1, count);
+                px[k] = cx + (float) Math.cos(a) * radii.get(ring);
+                py[k] = cy + (float) Math.sin(a) * radii.get(ring);
+            }
+        }
+    }
+
+    private void animateTo(float target) {
+        if (anim != null) anim.cancel();
+        anim = ValueAnimator.ofFloat(t, target);
+        anim.setDuration(target > 0 ? 200 : 140);
+        anim.setInterpolator(new DecelerateInterpolator(1.5f));
+        anim.addUpdateListener(a -> {
+            t = (float) a.getAnimatedValue();
+            invalidate();
+            if (closing && t <= 0.001f) finish();
+        });
+        anim.start();
+    }
+
+    void close() {
+        if (cat == null || closing) return;
+        closing = true;
+        selected = -1;
+        animateTo(0);
+    }
+
+    private void finish() {
+        if (anim != null) anim.cancel();
+        cat = null;
+        closing = false;
+        t = 0;
+        invalidate();
+        listener.closed();
+    }
+
+    /** A touch while open. */
+    void touch(MotionEvent e) {
+        if (!isOpen()) return;
+        float x = e.getRawX() - loc[0], y = e.getRawY() - loc[1];
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_MOVE:
+                select(x, y);
+                break;
+            case MotionEvent.ACTION_UP:
+                select(x, y);
+                if (selected >= 0) {
+                    int s = Math.round(icon);
+                    listener.launch(apps.get(selected), this, Math.round(px[selected] - s / 2f),
+                            Math.round(py[selected] - s / 2f), s);
+                    finish();
+                } else {
+                    close();
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                close();
+                break;
+            default:
+        }
+    }
+
+    private void select(float x, float y) {
+        int best = -1;
+        float bestD = icon * 0.9f;
+        for (int i = 0; i < px.length; i++) {
+            float d = (float) Math.hypot(x - px[i], y - py[i]);
+            if (d < bestD) {
+                bestD = d;
+                best = i;
+            }
+        }
+        if (best != selected) {
+            selected = best;
+            if (best >= 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            invalidate();
+        }
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (cat == null) return;
+        int a = Math.round(Color.alpha(scrim) * t);
+        c.drawColor((scrim & 0x00FFFFFF) | (a << 24));
+        float ox = fromX + (cx - fromX) * t, oy = fromY + (cy - fromY) * t;   // grows out of the ring icon
+        int lineAlpha = line.getAlpha();
+        line.setAlpha(Math.round(lineAlpha * t));
+        for (float r : radii) c.drawCircle(ox, oy, r * (0.6f + 0.4f * t), line);
+        line.setAlpha(lineAlpha);
+
+        int glyphAlpha = Math.round(255 * t);
+        glyph.setAlpha(glyphAlpha);
+        dot.setAlpha(glyphAlpha);
+        float g = 34 * density;
+        cat.draw(c, ox, oy - g * 0.35f, g, glyph, dot);
+        String text = selected >= 0 ? apps.get(selected).label : apps.isEmpty() ? "No apps here yet" : cat.name;
+        label.setAlpha(glyphAlpha);
+        CharSequence fit = TextUtils.ellipsize(text, label, Math.max(radii.get(radii.size() - 1) * 1.6f - icon, 60 * density),
+                TextUtils.TruncateAt.END);
+        c.drawText(fit, 0, fit.length(), ox, oy + g * 0.5f + label.getTextSize(), label);
+        if (apps.isEmpty()) {
+            small.setAlpha(Math.round(170 * t));
+            c.drawText("Long-press an app in the list", ox, oy + g * 0.5f + label.getTextSize() * 2.3f, small);
+            c.drawText("and choose Ring categories", ox, oy + g * 0.5f + label.getTextSize() * 3.3f, small);
+        }
+
+        bmp.setAlpha(Math.round(255 * t));
+        for (int i = 0; i < px.length; i++) {
+            AppTile.App app = apps.get(i);
+            float x = ox + (px[i] - cx) * (0.6f + 0.4f * t), y = oy + (py[i] - cy) * (0.6f + 0.4f * t);
+            float s = icon * (i == selected ? 1.3f : 1f) / 2f;
+            dst.set(x - s, y - s, x + s, y + s);
+            if (app.icon != null) c.drawBitmap(app.icon, null, dst, bmp);
+        }
+    }
+
+    private static final class Color {
+        static int alpha(int c) {
+            return c >>> 24;
+        }
+    }
+}
