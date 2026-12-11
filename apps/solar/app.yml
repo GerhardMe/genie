@@ -1,0 +1,16 @@
+id: io.github.gerhardme.solar
+name: Solar
+summary: A home screen of the Solar System, to scale. Your apps live on the planets and moons.
+description: |
+  A quiet home screen in the style of Time: the Solar System drawn in fine lines, with every size and
+  distance true to scale and the planets where they are today. Your apps live on the planets and their
+  moons. Tap a planet to come closer and see its moons, tap a name to open its app, drag sideways to run
+  time, pinch to zoom, swipe up for all apps. Set in Newsreader (SIL OFL).
+categories: [Theming]
+color: "#ffffff"
+icon: "So"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+capabilities: [launcher]
+background: "#ffffff"

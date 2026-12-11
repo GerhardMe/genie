@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Solar</title>
+<style>
+@font-face { font-family: "Newsreader"; src: url(fonts/newsreader.woff2) format("woff2"); font-weight: 200 800; font-style: normal; }
+@font-face { font-family: "Newsreader"; src: url(fonts/newsreader-italic.woff2) format("woff2"); font-weight: 200 800; font-style: italic; }
+/* Time's two colours do everything: --bg and --fg. */
+:root {
+  --bg: #ffffff; --fg: #5c5c5c;
+  --soft: color-mix(in srgb, var(--fg) 78%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 28%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 11%, var(--bg));
+  --sat: 0px;
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
+  --soft: color-mix(in srgb, var(--fg) 82%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 40%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 17%, var(--bg));
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; }
+body { font-family: "Newsreader", Georgia, "Times New Roman", serif; font-optical-sizing: auto; font-weight: 400;
+       user-select: none; -webkit-user-select: none; transition: background .6s, color .6s; overscroll-behavior: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input { font: inherit; color: var(--fg); background: var(--fill); border: 0; border-radius: 3px; padding: 10px 12px; min-height: 44px; outline: none; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+.head { position: fixed; left: 0; right: 64px; top: var(--sat); padding: 22px 24px 0; pointer-events: none; }
+.h-label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); margin-bottom: 6px; }
+.h-when { font-size: 18px; font-style: italic; color: var(--soft); min-height: 1.3em; transition: color .3s; }
+.h-when.scrub { color: var(--fg); }
+.corner { position: fixed; top: calc(var(--sat) + 10px); right: 8px; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; }
+.corner svg { width: 22px; height: 22px; fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* sheets: settings, the chooser, the bodies list, the app list */
+.sheet { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; transform: translateY(100%);
+         transition: transform .32s cubic-bezier(.3, .7, .3, 1); z-index: 10; padding-top: var(--sat); }
+.sheet.open { transform: none; }
+.sheet.dragging { transition: none; }
+.bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px 24px; border-bottom: 1px solid var(--line); }
+.bar .t { flex: 1; min-width: 0; }
+.bar .t b { display: block; font-size: 12px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+.bar .t span { font-size: 18px; font-style: italic; color: var(--soft); }
+.done { min-height: 44px; padding: 0 14px; font-size: 16px; font-style: italic; color: var(--soft); }
+.scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.filter { margin: 12px 16px 4px; width: calc(100% - 32px); }
+
+.grid { list-style: none; margin: 0; padding: 8px 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 2px; }
+.grid li { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px 8px; border-radius: 3px; min-height: 92px; }
+.grid li:active { background: var(--fill); }
+.grid img { width: 46px; height: 46px; border-radius: 50%; }
+.grid span { font-size: 13px; line-height: 1.15; text-align: center; color: var(--fg); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.grid .where { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--soft); margin-top: -4px; }
+.grey .grid img, .grey .rows img { filter: grayscale(1); }
+
+.rows { list-style: none; margin: 0; padding: 0 0 0 24px; }
+.rows li { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); }
+.rows li:active { background: var(--fill); }
+.rows img, .rows .nil { width: 32px; height: 32px; border-radius: 50%; flex: none; }
+.rows .nil { border: 1px solid var(--line); }
+.rows .name { flex: 1; min-width: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rows .name small { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+.rows .side { font-size: 14px; font-style: italic; color: var(--soft); white-space: nowrap; }
+.rows li.on .name { font-weight: 600; }
+.rows li.moon { padding-left: 18px; }
+.rows li.head2 { min-height: 40px; border-bottom: 0; padding-top: 18px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+.rows li.head2:active { background: none; }
+
+.set { padding: 0 24px; }
+.field { display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid var(--line); }
+.field .lab { flex: 1; font-size: 17px; }
+.field .lab small { display: block; font-size: 13px; font-style: italic; color: var(--soft); }
+.sec { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); padding: 26px 0 8px; border-bottom: 1px solid var(--line); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chips button { min-height: 40px; min-width: 52px; padding: 0 12px; border-radius: 3px; background: var(--fill); font-size: 15px; }
+.chips button.on { background: var(--fg); color: var(--bg); }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.swatches button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); position: relative; }
+.swatches button i { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; }
+.swatches button.on { outline: 1.5px solid var(--fg); outline-offset: 3px; }
+.link { width: 100%; text-align: left; }
+.note { font-size: 14px; font-style: italic; color: var(--soft); line-height: 1.45; padding: 18px 0; margin: 0; }
+/* on/off: Time's switch, a line with a ring on it */
+.switch { position: relative; width: 52px; min-height: 44px; flex: none; }
+.switch::before { content: ''; position: absolute; left: 3px; right: 3px; top: 50%; height: 1px; margin-top: -.5px; background: var(--line); transition: background .25s, height .25s, margin-top .25s; }
+.switch i { position: absolute; top: 50%; left: 9px; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: var(--bg); border: 1px solid var(--line);
+            transition: left .25s cubic-bezier(.3, .7, .3, 1), border-color .25s, border-width .25s; }
+.switch.on::before { background: var(--fg); height: 1.5px; margin-top: -.75px; }
+.switch.on i { left: 27px; border: 1.5px solid var(--fg); }
+.switch i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--fg); transform: scale(0); transition: transform .25s cubic-bezier(.3, .7, .3, 1); }
+.switch.on i::after { transform: scale(1); }
+
+/* the long-press menu */
+.menu { position: fixed; z-index: 20; min-width: 210px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 4px 0;
+        opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity .15s, transform .15s; }
+.menu.open { opacity: 1; pointer-events: auto; transform: none; }
+.menu .mt { padding: 10px 16px 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+.menu .ms { padding: 0 16px 8px; font-size: 15px; font-style: italic; color: var(--soft); border-bottom: 1px solid var(--line); }
+.menu button { display: block; width: 100%; text-align: left; min-height: 46px; padding: 0 16px; font-size: 16px; }
+.menu button:active { background: var(--fill); }
+.menu button[hidden] { display: none; }
+.scrim { position: fixed; inset: 0; z-index: 19; display: none; }
+.scrim.open { display: block; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="head"><div class="h-label" id="title">The inner planets</div><div class="h-when" id="when"></div></div>
+<button class="corner" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+
+<section class="sheet" id="drawer">
+  <div class="bar"><div class="t"><b>All apps</b><span id="drawerCount"></span></div><button class="done" id="drawerDone">Close</button></div>
+  <input class="filter" id="drawerFilter" placeholder="Find an app" autocomplete="off" spellcheck="false">
+  <div class="scroll" id="drawerScroll"><ul class="grid" id="drawerGrid"></ul></div>
+</section>
+
+<section class="sheet" id="chooser">
+  <div class="bar"><div class="t"><b id="chooseFor"></b><span>Choose an app</span></div><button class="done" id="chooseDone">Cancel</button></div>
+  <input class="filter" id="chooseFilter" placeholder="Find an app" autocomplete="off" spellcheck="false">
+  <div class="scroll"><ul class="rows" id="chooseList"></ul></div>
+</section>
+
+<section class="sheet" id="bodies">
+  <div class="bar"><div class="t"><b id="bodiesTitle">Planets and moons</b><span id="bodiesSub">Which app lives where</span></div><button class="done" id="bodiesDone">Done</button></div>
+  <div class="scroll"><ul class="rows" id="bodyList"></ul></div>
+</section>
+
+<section class="sheet" id="settings">
+  <div class="bar"><div class="t"><b>Settings</b><span>Solar</span></div><button class="done" id="setDone">Done</button></div>
+  <div class="scroll"><div class="set" id="setBody"></div></div>
+</section>
+
+<div class="scrim" id="scrim"></div>
+<div class="menu" id="menu">
+  <div class="mt" id="menuTitle"></div><div class="ms" id="menuSub"></div>
+  <button id="mOpen">Open</button>
+  <button id="mChoose">Choose app…</button>
+  <button id="mPlace">Put on a planet or moon…</button>
+  <button id="mEmpty">Leave empty</button>
+  <button id="mGo">Go there</button>
+  <button id="mInfo">App info</button>
+</div>
+
+<script>
+'use strict';
+// ------------------------------------------------------------------ the Solar System, to scale
+// Sizes and distances are real. The planets follow JPL's Keplerian elements (Standish, valid 1800–2050), the
+// Moon a short lunar theory, the other moons circular orbits at their true distances and periods.
+const AU = 149597870.7, DAY = 864e5, J2000 = Date.UTC(2000, 0, 1, 12), D2R = Math.PI / 180, LIGHT = 299792.458;
+// id, name, radius km, [a AU, e, I°, L°, ϖ°, Ω°] at J2000 and their change per century
+const PLANETS = [
+  ['mercury', 'Mercury', 2439.7, [0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593], [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081]],
+  ['venus', 'Venus', 6051.8, [0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255], [0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418]],
+  ['earth', 'Earth', 6371.0, [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0], [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0]],
+  ['mars', 'Mars', 3389.5, [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891], [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343]],
+  ['jupiter', 'Jupiter', 69911, [5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106]],
+  ['saturn', 'Saturn', 58232, [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], [-0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794]],
+  ['uranus', 'Uranus', 25362, [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503], [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589]],
+  ['neptune', 'Neptune', 24622, [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574], [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664]],
+];
+// id, name, parent, orbit radius km, radius km, period days (negative: retrograde)
+const MOONS = [
+  ['moon', 'Moon', 'earth', 384400, 1737.4, 27.321661],
+  ['phobos', 'Phobos', 'mars', 9376, 11.27, 0.31891], ['deimos', 'Deimos', 'mars', 23463, 6.2, 1.26244],
+  ['amalthea', 'Amalthea', 'jupiter', 181366, 83.5, 0.498179], ['io', 'Io', 'jupiter', 421700, 1821.6, 1.769138],
+  ['europa', 'Europa', 'jupiter', 671034, 1560.8, 3.551181], ['ganymede', 'Ganymede', 'jupiter', 1070412, 2634.1, 7.154553],
+  ['callisto', 'Callisto', 'jupiter', 1882709, 2410.3, 16.689017],
+  ['mimas', 'Mimas', 'saturn', 185539, 198.2, 0.942422], ['enceladus', 'Enceladus', 'saturn', 237948, 252.1, 1.370218],
+  ['tethys', 'Tethys', 'saturn', 294619, 531.1, 1.887802], ['dione', 'Dione', 'saturn', 377396, 561.4, 2.736915],
+  ['rhea', 'Rhea', 'saturn', 527108, 763.8, 4.518212], ['titan', 'Titan', 'saturn', 1221870, 2574.7, 15.945421],
+  ['hyperion', 'Hyperion', 'saturn', 1481010, 135, 21.276609], ['iapetus', 'Iapetus', 'saturn', 3560820, 734.5, 79.3215],
+  ['miranda', 'Miranda', 'uranus', 129390, 235.8, 1.413479], ['ariel', 'Ariel', 'uranus', 190900, 578.9, 2.520379],
+  ['umbriel', 'Umbriel', 'uranus', 266000, 584.7, 4.144177], ['titania', 'Titania', 'uranus', 435910, 788.4, 8.705872],
+  ['oberon', 'Oberon', 'uranus', 583520, 761.4, 13.463239],
+  ['proteus', 'Proteus', 'neptune', 117647, 210, 1.122315], ['triton', 'Triton', 'neptune', 354759, 1353.4, -5.876854],
+];
+const SUN = { id: 'sun', name: 'Sun', kind: 'sun', r: 695700, prio: 0 };
+const bodies = [SUN], byId = { sun: SUN };
+PLANETS.forEach(([id, name, r, el, rate], i) => { const b = { id, name, kind: 'planet', r, el, rate, prio: 1, order: i, moons: [] }; bodies.push(b); byId[id] = b; });
+MOONS.forEach(([id, name, parent, a, r, period]) => {
+  const b = { id, name, kind: 'moon', parent, a, r, period, prio: 2, phase: hash(id) * Math.PI * 2 };
+  bodies.push(b); byId[id] = b; byId[parent].moons.push(b);
+});
+// Each planet's own view fits this far out (its main moons); Mercury and Venus have none and are shown large.
+const FIT = { mercury: 2439.7 * 7, venus: 6051.8 * 7, earth: 384400 * 1.12, mars: 23463 * 1.15, jupiter: 1882709 * 1.08,
+              saturn: 1221870 * 1.12, uranus: 583520 * 1.1, neptune: 354759 * 1.15 };
+const RINGS = [74658, 92000, 117580, 122170, 136775];   // Saturn's C, B and A rings (km), seen from above
+
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
+
+function solve(el, rate, T, E0) {             // heliocentric ecliptic x, y in km; E0 given: a point on the orbit
+  const a = el[0] + rate[0] * T, e = el[1] + rate[1] * T, I = (el[2] + rate[2] * T) * D2R;
+  const L = el[3] + rate[3] * T, w = el[4] + rate[4] * T, O = el[5] + rate[5] * T;
+  let E = E0;
+  if (E == null) {
+    const M = ((((L - w) % 360) + 540) % 360 - 180) * D2R;
+    E = M + e * Math.sin(M);
+    for (let k = 0; k < 8; k++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  }
+  const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const om = (w - O) * D2R, Om = O * D2R, co = Math.cos(om), so = Math.sin(om), cO = Math.cos(Om), sO = Math.sin(Om), cI = Math.cos(I);
+  return [((co * cO - so * sO * cI) * xp + (-so * cO - co * sO * cI) * yp) * AU, ((co * sO + so * cO * cI) * xp + (-so * sO + co * cO * cI) * yp) * AU];
+}
+let posT = NaN; const posCache = {};
+/** Where a body is at time ms (km from the Sun, ecliptic, x towards the vernal equinox). */
+function pos(b, ms) {
+  if (typeof b === 'string') b = byId[b];
+  if (ms !== posT) { posT = ms; for (const k in posCache) delete posCache[k]; }
+  const c = posCache[b.id]; if (c) return c;
+  let p;
+  if (b.kind === 'sun') p = [0, 0];
+  else if (b.kind === 'planet') p = solve(b.el, b.rate, (ms - J2000) / (DAY * 36525));
+  else {
+    const P = pos(byId[b.parent], ms), d = (ms - J2000) / DAY;
+    let ang;
+    if (b.id === 'moon') {                       // the Moon's true longitude, to within about a degree
+      const L = 218.316 + 13.176396 * d, M = (134.963 + 13.064993 * d) * D2R, F = (93.272 + 13.229350 * d) * D2R, D = (297.850 + 12.190749 * d) * D2R;
+      ang = (L + 6.289 * Math.sin(M) - 1.274 * Math.sin(M - 2 * D) + 0.658 * Math.sin(2 * D) - 0.214 * Math.sin(2 * M) - 0.11 * Math.sin(D)) * D2R;
+      void F;
+    } else ang = b.phase + 2 * Math.PI * d / b.period;
+    p = [P[0] + b.a * Math.cos(ang), P[1] + b.a * Math.sin(ang)];
+  }
+  posCache[b.id] = p;
+  return p;
+}
+const orbitCache = {};
+function orbitPts(b, ms) {                     // 360 points round a planet's orbit, refreshed every few years
+  const T = Math.round((ms - J2000) / (DAY * 36525) * 20) / 20, k = b.id + T;
+  if (!orbitCache[k]) { const pts = []; for (let i = 0; i < 360; i++) pts.push(solve(b.el, b.rate, T, i / 360 * Math.PI * 2)); orbitCache[k] = pts; }
+  return orbitCache[k];
+}
+const BELT = Array.from({ length: 700 }, (_, i) => { const u = hash('belt' + i), v = hash('ang' + i), w = hash('w' + i);
+  return { r: (2.15 + 1.15 * (u * 0.6 + w * 0.4)) * AU, a: v * Math.PI * 2 }; });
+
+// ------------------------------------------------------------------ storage, theme
+const G = window.genie && window.genie.launcher || null;
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('so-' + k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem('so-' + k, JSON.stringify(v)); },
+};
+const PRESETS = {
+  day: [['#ffffff', '#5c5c5c'], ['#f4f1ea', '#5e5446'], ['#eef1ee', '#465448'], ['#eef1f5', '#46526a'], ['#fbefe9', '#7a4a38'], ['#ffffff', '#111111']],
+  night: [['#000000', '#8e8e8e'], ['#000000', '#6e6e6e'], ['#000000', '#b0b0b0'], ['#000000', '#a0583a'], ['#0d1118', '#8f9cb3'], ['#000000', '#d0d0d0']],
+};
+const S = Object.assign({ theme: 'auto', day: PRESETS.day[0], night: PRESETS.night[0], icons: 'grey', names: true, orbits: true, belt: true, status: true }, store.get('settings', {}));
+const save = () => store.set('settings', S);
+let usage = store.get('usage', {});
+let assign = store.get('assign', null);          // body id -> app key
+const C = {};                                    // the colours the canvas draws with
+function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, p) { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(v * p + B[i] * (1 - p))).join(',')})`; }
+const isNight = () => S.theme === 'night' || (S.theme === 'auto' && (h => h >= 21 || h < 7)(new Date().getHours()));
+let night = null;
+function applyTheme() {
+  night = isNight();
+  const [bg, fg] = night ? S.night : S.day, r = document.documentElement;
+  r.classList.toggle('dark', night);
+  r.style.setProperty('--bg', bg); r.style.setProperty('--fg', fg);
+  Object.assign(C, { bg, fg, soft: mix(fg, bg, night ? .82 : .78), line: mix(fg, bg, night ? .40 : .28), faint: mix(fg, bg, night ? .22 : .14),
+                     fill: mix(fg, bg, night ? .17 : .11), dark: mix(fg, bg, night ? .30 : .22) });
+  document.body.classList.toggle('grey', S.icons === 'grey');
+  sprites.clear();
+  if (window.genie) window.genie.screen.barColor(bg);
+  need();
+}
+
+// ------------------------------------------------------------------ apps
+let allApps = [];
+const keyOf = a => a.pkg + '/' + a.activity;
+const appByKey = new Map();
+const appOn = b => { const k = assign && assign[b.id]; return k ? appByKey.get(k) || null : null; };
+const bodyOf = key => { for (const id in assign) if (assign[id] === key) return byId[id]; return null; };
+function mockApps() {
+  const names = ['Camera', 'Phone', 'Messages', 'Vanadium', 'Gallery', 'Time', 'Calculator', 'Contacts', 'Files', 'Settings',
+    'Genie', 'Dice', 'Tally', 'Maps', 'Music', 'Notes', 'Weather', 'Calendar', 'Signal', 'Auditor', 'Keep', 'Podcasts'];
+  return names.map(n => ({ pkg: 'app.' + n.toLowerCase(), activity: 'Main', label: n }));
+}
+const icons = new Map();
+function mockIcon(label) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = `hsl(${Math.round(hash(label) * 360)} 55% 52%)`; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#fff'; x.font = '64px Georgia'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label[0], 64, 70);
+  return c;
+}
+function iconImg(a) {
+  const key = keyOf(a);
+  if (icons.has(key)) return icons.get(key);
+  let img;
+  if (G) {
+    img = new Image();
+    img.onload = () => { sprites.clear(); need(); };
+    img.onerror = () => { icons.set(key, mockIcon(a.label)); sprites.clear(); need(); };
+    img.src = G.iconUrl(a.pkg) + '?v=' + iconsAt;
+  } else img = mockIcon(a.label);
+  icons.set(key, img);
+  return img;
+}
+function iconSrc(a) { const i = iconImg(a); return i instanceof HTMLCanvasElement ? i.toDataURL() : i.src; }
+const sprites = new Map();                       // round icons for the canvas, per size
+function sprite(a, d) {
+  const k = keyOf(a) + '@' + d;
+  if (sprites.has(k)) return sprites.get(k);
+  const img = iconImg(a);
+  if (img instanceof HTMLImageElement && !img.complete) return null;
+  const px = Math.round(d * DPR), c = document.createElement('canvas'); c.width = c.height = px;
+  const x = c.getContext('2d');
+  x.beginPath(); x.arc(px / 2, px / 2, px / 2, 0, 7); x.clip();
+  if (S.icons === 'grey') x.filter = 'grayscale(1)';
+  try { x.drawImage(img, 0, 0, px, px); } catch { }
+  sprites.set(k, c);
+  return c;
+}
+// The first start puts the apps one reaches for most on the bodies one sees first.
+const FILL = ['earth', 'mars', 'venus', 'jupiter', 'saturn', 'mercury', 'uranus', 'neptune', 'moon', 'io', 'europa', 'ganymede', 'callisto', 'titan',
+  'phobos', 'deimos', 'rhea', 'titania', 'oberon', 'triton', 'enceladus', 'dione', 'tethys', 'iapetus', 'ariel', 'umbriel', 'miranda', 'mimas', 'amalthea', 'hyperion', 'proteus'];
+const LIKELY = [/phone|dialer/i, /messag|signal|sms/i, /camera/i, /vanadium|browser|chrom|firefox/i, /gallery|photos/i, /maps|organic/i,
+  /^time$|clock/i, /contacts/i, /music|spotify/i, /calendar/i, /settings/i, /files/i];
+function rankApps(list) {
+  const like = a => { const i = LIKELY.findIndex(r => r.test(a.label)); return i < 0 ? 99 : i; };
+  return [...list].sort((a, b) => (usage[b.pkg] || 0) - (usage[a.pkg] || 0) || like(a) - like(b) || a.label.localeCompare(b.label));
+}
+function fillFromUse(n) {
+  assign = {};
+  rankApps(allApps).slice(0, Math.min(n, FILL.length)).forEach((a, i) => assign[FILL[i]] = keyOf(a));
+  store.set('assign', assign);
+}
+let appsSig = '', iconsAt = 0, loadedAt = 0;
+function loadApps() {
+  const now = Date.now();
+  if (now - loadedAt < 1500) return;
+  loadedAt = now;
+  let list;
+  try { list = G ? G.apps() : mockApps(); } catch { list = []; }
+  list = list.filter(a => !(G && a.pkg === 'io.github.gerhardme.solar'));
+  list.sort((a, b) => a.label.localeCompare(b.label));
+  const sig = list.map(a => keyOf(a) + '|' + a.label).join('\n');
+  if (sig === appsSig && now - iconsAt < 3600e3) return;
+  if (now - iconsAt >= 3600e3) { icons.clear(); sprites.clear(); iconsAt = now; }
+  appsSig = sig; allApps = list;
+  appByKey.clear(); for (const a of list) appByKey.set(keyOf(a), a);
+  if (!assign) fillFromUse(12);
+  let changed = false;
+  for (const id in assign) if (!appByKey.has(assign[id]) || !byId[id]) { delete assign[id]; changed = true; }
+  if (changed) store.set('assign', assign);
+  if (drawer.classList.contains('open')) renderDrawer();
+  need();
+}
+function setBody(id, key) {
+  if (key) for (const k in assign) if (assign[k] === key) delete assign[k];
+  if (key) assign[id] = key; else delete assign[id];
+  store.set('assign', assign); need();
+}
+function launchApp(a) {
+  usage[a.pkg] = (usage[a.pkg] || 0) + 1; store.set('usage', usage);
+  navigator.vibrate && navigator.vibrate(10);
+  if (G) G.launch(a.pkg, a.activity);
+  setTimeout(() => { closeSheet(drawer); }, 350);
+}
+
+// ------------------------------------------------------------------ the camera
+// A view is what a tap or Back leads to: the inner planets (home), the whole system, a planet with its moons,
+// a moon, or a group of bodies too close together to tell apart. The camera follows a body (f) at a scale (px/km).
+const cv = document.getElementById('sky'), ctx = cv.getContext('2d', { alpha: false });
+let W = 0, H = 0, DPR = 1, TOP = 0;
+const HOME = { kind: 'inner' };
+let views = [HOME], cam = null, anim = null, offset = 0, spring = null;   // offset: ms the shown time is ahead of now
+const now = () => Date.now() + offset;
+const CX = () => W / 2, CY = () => TOP + 70 + (H - TOP - 70 - 64) / 2;
+const span = () => Math.min(W, H - TOP - 150) / 2;
+function camFor(v) {
+  const k = span();
+  if (v.kind === 'inner') return { f: 'sun', x: 0, y: 0, s: k * 0.94 / (1.70 * AU) };
+  if (v.kind === 'system') return { f: 'sun', x: 0, y: 0, s: k * 0.86 / (30.4 * AU) };
+  if (v.kind === 'fit') return { f: v.id, x: 0, y: 0, s: k * 0.9 / v.R };
+  const b = byId[v.id];
+  if (b.kind === 'planet' && v.kind !== 'close') return { f: b.id, x: 0, y: 0, s: k * 0.92 / FIT[b.id] };
+  return { f: b.id, x: 0, y: 0, s: k * 0.4 / b.r };   // a moon, or a planet up close: large enough to see its app
+}
+/** The world point at the screen's centre, and the scale, this frame. */
+function view(ms) {
+  if (!anim) { const p = pos(cam.f, ms); return { x: p[0] + cam.x, y: p[1] + cam.y, s: cam.s }; }
+  const k = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  const A = anim.from, B = anim.to, s = Math.exp(Math.log(A.s) + (Math.log(B.s) - Math.log(A.s)) * e);
+  // the centre moves so that zooming in keeps the target growing from where it is on screen
+  const w = Math.abs(A.s - B.s) < 1e-18 ? e : (1 / A.s - 1 / s) / (1 / A.s - 1 / B.s);
+  const pa = pos(A.f, ms), pb = pos(B.f, ms);
+  return { x: (pa[0] + A.x) * (1 - w) + (pb[0] + B.x) * w, y: (pa[1] + A.y) * (1 - w) + (pb[1] + B.y) * w, s };
+}
+function go(v, push = true) {
+  const ms = now(), cur = view(ms);
+  const fp = pos(cam ? cam.f : 'sun', ms);
+  const from = { f: cam ? cam.f : 'sun', x: cur.x - fp[0], y: cur.y - fp[1], s: cur.s };
+  if (push) views.push(v); else views[views.length - 1] = v;
+  cam = camFor(v);
+  const steps = Math.abs(Math.log(from.s / cam.s));
+  anim = { from, to: cam, t0: performance.now(), dur: Math.min(1500, 520 + steps * 110) };
+  updateHead(); kick();
+}
+function back() {
+  const top = views[views.length - 1];
+  if (top.free) { delete top.free; go(top, false); return true; }
+  if (views.length > 1) { views.pop(); go(views[views.length - 1], false); return true; }
+  if (top.kind === 'inner') return false;
+  views = [HOME]; go(HOME, false); return true;
+}
+function home() { views = [HOME]; go(HOME, false); }
+
+// ------------------------------------------------------------------ drawing
+let targets = [];                // what a tap can hit this frame
+const MERGE = 15;                // markers closer than this (px) are one group
+const NEAR = 12;                 // a body this large on screen (radius, px) shows its app: its icon is the body, at its true size
+function drawFrame() {
+  const ms = now(), V = view(ms), cx = CX(), cy = CY(), s = V.s;
+  const X = p => cx + (p[0] - V.x) * s, Y = p => cy - (p[1] - V.y) * s;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  ctx.lineWidth = 1; ctx.lineCap = 'round';
+  const focus = byId[cam.f], fp = focus.kind === 'moon' ? byId[focus.parent] : focus;   // the planet whose moons are shown
+  const onScreen = (x, y, m = 0) => x > -m && x < W + m && y > -m && y < H + m;
+
+  // the asteroid belt: a faint scatter, turning at its own pace
+  if (S.belt && 2.2 * AU * s > 50 && 2.2 * AU * s < 40000) {
+    ctx.fillStyle = C.faint;
+    const d = (ms - J2000) / DAY;
+    for (const a of BELT) {
+      const ang = a.a + 2 * Math.PI * d / (365.25 * Math.pow(a.r / AU, 1.5));
+      const x = cx + (Math.cos(ang) * a.r - V.x) * s, y = cy - (Math.sin(ang) * a.r - V.y) * s;
+      if (onScreen(x, y)) ctx.fillRect(x - .6, y - .6, 1.2, 1.2);
+    }
+  }
+  // orbits: hairlines; so large they're straight at this scale, a line along the way the body is going
+  if (S.orbits) {
+    ctx.strokeStyle = C.line;
+    for (const b of bodies) {
+      if (b.kind === 'sun') continue;
+      const R = b.kind === 'planet' ? b.el[0] * AU * s : b.a * s;
+      if (R < 7) continue;
+      const centre = b.kind === 'planet' ? [0, 0] : pos(byId[b.parent], ms), ox = X(centre), oy = Y(centre);
+      if (R < 30000) {
+        if (ox + R * 1.7 < 0 || ox - R * 1.7 > W || oy + R * 1.7 < 0 || oy - R * 1.7 > H) continue;
+        ctx.beginPath();
+        if (b.kind === 'planet') { const pts = orbitPts(b, ms); pts.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))); ctx.closePath(); }
+        else ctx.arc(ox, oy, R, 0, 7);
+        ctx.stroke();
+      } else {
+        const p = pos(b, ms), q = pos(b, ms + DAY / 50), px = X(p), py = Y(p);
+        if (!onScreen(px, py, Math.max(W, H))) continue;
+        let dx = q[0] - p[0], dy = -(q[1] - p[1]); const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+        ctx.beginPath(); ctx.moveTo(px - dx * 3000, py - dy * 3000); ctx.lineTo(px + dx * 3000, py + dy * 3000); ctx.stroke();
+      }
+    }
+  }
+  // bodies at their true size, lit on the side facing the Sun
+  const marks = [], discs = [];
+  for (const b of bodies) {
+    if (b.kind === 'moon' && byId[b.parent] !== fp && b.a * s < MERGE) { marks.push({ b, x: null }); continue; }
+    const p = pos(b, ms), x = X(p), y = Y(p), r = b.r * s;
+    if (b.id === 'saturn' && RINGS[4] * s > 3 && onScreen(x, y, RINGS[4] * s)) drawRings(x, y, s);
+    if (onScreen(x, y, r + 2)) { drawBody(b, x, y, r, p); if (r >= NEAR && b.kind !== 'sun') discs.push({ kind: 'disc', g: { b, x, y, r, members: [b] }, x, y, r }); }
+    marks.push({ b, x, y, r, p });
+  }
+  // the header stays clear: the sky fades out under it
+  const fade = ctx.createLinearGradient(0, TOP + 60, 0, TOP + 120);
+  fade.addColorStop(0, C.bg); fade.addColorStop(1, C.bg + '00');
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, TOP + 60);
+  ctx.fillStyle = fade; ctx.fillRect(0, TOP + 60, W, 60);
+  // markers: one per group of bodies too close to tell apart; off-screen planets (or the shown planet's moons) wait at the edge
+  const groups = [];
+  const top = TOP + 86, bottom = H - 70, pad = 26;
+  const ordered = marks.filter(m => m.x != null).sort((a, b) => a.b.prio - b.b.prio || b.b.r - a.b.r);
+  for (const m of ordered) {
+    let { x, y } = m, edge = false;
+    if (!(x > pad && x < W - pad && y > top && y < bottom)) {
+      const wants = (cam.f === 'sun' && m.b.kind === 'planet') || (m.b.kind === 'moon' && byId[m.b.parent] === fp && fp.kind === 'planet') || (m.b.kind === 'planet' && m.b === fp);
+      if (!wants || (m.b.kind === 'moon' && m.b.a * s < MERGE)) {
+        if (!onScreen(x, y)) continue;
+      } else {
+        const ccx = cx, ccy = cy, dx = x - ccx, dy = y - ccy;
+        const k = Math.min(dx > 0 ? (W - pad - ccx) / dx : dx < 0 ? (pad - ccx) / dx : Infinity, dy > 0 ? (bottom - ccy) / dy : dy < 0 ? (top - ccy) / dy : Infinity);
+        if (k < 1) { x = ccx + dx * k; y = ccy + dy * k; edge = { dx: dx / Math.hypot(dx, dy), dy: dy / Math.hypot(dx, dy) }; }
+      }
+    }
+    const g = groups.find(g => Math.hypot(g.x - x, g.y - y) < MERGE && (!!g.edge === !!edge));
+    if (g) { g.members.push(m.b); continue; }
+    groups.push({ b: m.b, x, y, r: m.r, edge, members: [m.b] });
+  }
+  for (const m of marks) if (m.x == null) { const g = groups.find(g => g.b.id === m.b.parent); if (g) g.members.push(m.b); }
+  targets = discs;
+  const boxes = [];
+  ctx.textBaseline = 'alphabetic';
+  for (const g of groups) {
+    const ring = g.edge ? 4 : Math.max(6.5, (g.r || 0) + 4);
+    if (g.edge) {                                  // a short hairline pointing the way
+      ctx.strokeStyle = C.soft; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(g.x + g.edge.dx * 6, g.y + g.edge.dy * 6); ctx.lineTo(g.x + g.edge.dx * 14, g.y + g.edge.dy * 14); ctx.stroke();
+      ctx.fillStyle = C.fg; ctx.beginPath(); ctx.arc(g.x, g.y, 2, 0, 7); ctx.fill();
+    } else if ((g.r || 0) < 4.5) {                 // too small to see: a fine ring marks the place
+      ctx.strokeStyle = g.members.length > 1 ? C.soft : C.line; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(g.x, g.y, ring, 0, 7); ctx.stroke();
+    }
+    targets.push({ kind: 'point', g, x: g.x, y: g.y, r: Math.max(22, ring + 8) });
+    boxes.push({ x: g.x - ring, y: g.y - ring, w: ring * 2, h: ring * 2 });
+  }
+  for (const g of groups) drawTag(g, boxes);
+  drawScale(s);
+  const tn = performance.now();                    // a ring that spreads from what was opened
+  pulses = pulses.filter(p => tn - p.t0 < 600);
+  for (const p of pulses) { const k = (tn - p.t0) / 600; ctx.strokeStyle = C.fg; ctx.globalAlpha = 1 - k; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p.x, p.y, 8 + k * 40, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+}
+function drawBody(b, x, y, r, p) {
+  if (b.kind === 'sun') {
+    ctx.fillStyle = C.fg; ctx.beginPath(); ctx.arc(x, y, Math.max(r, 2.6), 0, 7); ctx.fill();
+    if (r > 6) { ctx.strokeStyle = C.line; ctx.beginPath(); ctx.arc(x, y, r * 1.08, 0, 7); ctx.stroke(); }
+    return;
+  }
+  if (r < 1.1) { ctx.fillStyle = C.fg; ctx.beginPath(); ctx.arc(x, y, 1.1, 0, 7); ctx.fill(); return; }
+  const sun = Math.atan2(p[1], p[0]) + Math.PI;    // towards the Sun, on screen (y flipped)
+  const a = -sun, app = r >= NEAR && S.icons !== 'off' ? appOn(b) : null;
+  if (app) {                                       // close enough: the app is the planet, lit by the Sun
+    const d = Math.min(1024, Math.ceil(r * 2 / 8) * 8), sp = sprite(app, d);
+    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+    if (sp) ctx.drawImage(sp, x - r, y - r, r * 2, r * 2); else { ctx.fillStyle = C.fill; ctx.fill(); }
+    ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.beginPath(); ctx.arc(x, y, r + 1, a + Math.PI / 2, a + Math.PI * 1.5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+    return;
+  }
+  ctx.fillStyle = C.dark; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = C.fg; ctx.beginPath(); ctx.arc(x, y, r, a - Math.PI / 2, a + Math.PI / 2); ctx.closePath(); ctx.fill();
+  if (r > 3) { ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
+}
+function drawRings(x, y, s) {
+  ctx.save();
+  ctx.fillStyle = C.fill; ctx.beginPath(); ctx.arc(x, y, RINGS[2] * s, 0, 7); ctx.arc(x, y, RINGS[1] * s, 0, 7, true); ctx.fill();
+  ctx.strokeStyle = C.line; ctx.lineWidth = .8;
+  for (const r of RINGS) { ctx.beginPath(); ctx.arc(x, y, r * s, 0, 7); ctx.stroke(); }
+  ctx.restore();
+}
+const CAPS = '400 10px Newsreader', ITAL = 'italic 400 15px Newsreader';
+function spaced(text, x, y) {                     // small capitals, letter-spaced like Time's labels
+  let cx = x; for (const ch of text) { ctx.fillText(ch, cx, y); cx += ctx.measureText(ch).width + 1.4; } return cx - x - 1.4;
+}
+function spacedW(text) { let w = 0; for (const ch of text) w += ctx.measureText(ch).width + 1.4; return w - 1.4; }
+function drawTag(g, boxes) {
+  const b = g.b, app = b.kind === 'sun' ? null : appOn(b);
+  const name = (b.kind === 'sun' && g.members.length > 1 ? `Sun · ${g.members.length - 1} planets` : b.name).toUpperCase();
+  // far off, only the name: the app shows when the body is close enough to see
+  const sub = b.kind === 'sun' ? (g.members.length > 1 ? 'tap to come closer' : 'all apps') : app && S.names && !g.edge && (g.r || 0) >= NEAR ? app.label : '';
+  const ic = 0;
+  ctx.font = CAPS; const w1 = spacedW(name);
+  ctx.font = ITAL; const w2 = sub ? ctx.measureText(sub).width : 0;
+  const tw = Math.max(w1, w2), w = (ic ? ic + 8 : 0) + tw, h = sub ? 32 : 14;
+  const ring = g.edge ? 4 : Math.max(6.5, (g.r || 0) + 4) + 4;
+  const tries = [];
+  if (g.edge) {                                    // on the inner side of the edge marker
+    const right = g.edge.dx < -0.3 || (g.x < W / 2 && g.edge.dx <= 0.3);
+    tries.push([right ? g.x + 12 : g.x - 12 - w, g.edge.dy > 0.5 ? g.y - h - 10 : g.edge.dy < -0.5 ? g.y + 8 : g.y - h / 2]);
+    tries.push([right ? g.x + 12 : g.x - 12 - w, g.edge.dy > 0 ? g.y - h - 26 : g.y + 22]);
+  } else {
+    tries.push([g.x + ring + 4, g.y - h / 2], [g.x - ring - 4 - w, g.y - h / 2], [g.x - w / 2, g.y + ring + 4], [g.x - w / 2, g.y - ring - 4 - h],
+              [g.x - w + ring, g.y + ring + 4], [g.x - w + ring, g.y - ring - 4 - h], [g.x - ring, g.y + ring + 4], [g.x - ring, g.y - ring - 4 - h]);
+  }
+  let at = null;
+  for (const [x, y] of tries) {
+    if (x < 8 || x + w > W - 8 || y < TOP + 80 || y + h > H - 56) continue;
+    if (boxes.some(o => x < o.x + o.w + 3 && x + w + 3 > o.x && y < o.y + o.h + 2 && y + h + 2 > o.y)) continue;
+    at = [x, y]; break;
+  }
+  if (!at) return;
+  const [x, y] = at;
+  boxes.push({ x, y, w, h });
+  let tx = x;
+  if (ic) {
+    const sp = sprite(app, ic);
+    if (sp) ctx.drawImage(sp, x, y + (h - ic) / 2, ic, ic);
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x + ic / 2, y + h / 2, ic / 2 + 0.5, 0, 7); ctx.stroke();
+    tx += ic + 8;
+  }
+  ctx.fillStyle = C.soft; ctx.font = CAPS; spaced(name, tx, y + 10);
+  if (sub) { ctx.fillStyle = app ? C.fg : C.soft; ctx.font = ITAL; ctx.fillText(sub, tx, y + 28); }
+  targets.push({ kind: 'tag', g, x: x - 4, y: y - 6, w: w + 8, h: h + 12 });
+}
+function niceKm(px, s) {
+  const want = px / s, AUs = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10];
+  if (want > 0.008 * AU) { const a = AUs.reduce((b, v) => Math.abs(Math.log(v * AU / want)) < Math.abs(Math.log(b * AU / want)) ? v : b); return [a * AU, `${a} AU`]; }
+  const p = Math.pow(10, Math.floor(Math.log10(want))), m = [1, 2, 5, 10].reduce((b, v) => Math.abs(Math.log(v * p / want)) < Math.abs(Math.log(b * p / want)) ? v : b) * p;
+  return [m, m.toLocaleString('en-US').replace(/,/g, ' ') + ' km'];
+}
+function lightText(km) {
+  const sec = km / LIGHT;
+  if (sec < 1) return '';
+  if (sec < 90) return `${Math.round(sec)} light-seconds`;
+  const min = sec / 60; return min < 90 ? `${Math.round(min)} light-minutes` : `${(min / 60).toFixed(1)} light-hours`;
+}
+function drawScale(s) {
+  const [km, label] = niceKm(90, s), len = km * s, x = 24, y = H - 34 - Math.max(0, bottomInset);
+  ctx.strokeStyle = C.soft; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.lineTo(x + len, y - 4); ctx.stroke();
+  ctx.fillStyle = C.soft; ctx.font = CAPS; spaced(label.toUpperCase(), x, y + 15);
+  const lt = lightText(km);
+  if (lt) { ctx.font = 'italic 400 12px Newsreader'; const w = ctx.measureText(lt).width; ctx.fillText(lt, Math.max(x + len + 10, W - 24 - w), y + 1); }
+}
+let bottomInset = 0;
+
+// ------------------------------------------------------------------ the header
+const titleEl = document.getElementById('title'), whenEl = document.getElementById('when');
+function viewTitle(v) {
+  if (v.kind === 'inner') return 'The inner planets';
+  if (v.kind === 'system') return 'The solar system';
+  const b = byId[v.id];
+  if (v.kind === 'fit') return b.kind === 'sun' ? 'Near the Sun' : b.name;
+  return b.kind === 'moon' ? `${b.name} · moon of ${byId[b.parent].name}` : b.name;
+}
+function ago(ms) {
+  const d = Math.abs(ms) / DAY, sign = ms > 0;
+  let t;
+  if (d < 1 / 24) t = `${Math.max(1, Math.round(d * 1440))} min`;
+  else if (d < 1) t = `${Math.round(d * 24)} hour${Math.round(d * 24) === 1 ? '' : 's'}`;
+  else if (d < 45) t = `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`;
+  else if (d < 700) t = `${Math.round(d / 30.44)} months`;
+  else t = `${(d / 365.25).toFixed(d < 3650 ? 1 : 0)} years`;
+  return sign ? `in ${t}` : `${t} ago`;
+}
+function updateHead() {
+  titleEl.textContent = viewTitle(views[views.length - 1]);
+  const d = new Date(now());
+  if (Math.abs(offset) > 60000) {
+    const long = Math.abs(offset) > 300 * DAY;
+    whenEl.textContent = ago(offset) + ' · ' + d.toLocaleDateString('en-GB', long ? { day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'long' });
+    whenEl.classList.add('scrub');
+  } else {
+    whenEl.textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    whenEl.classList.remove('scrub');
+  }
+}
+
+// ------------------------------------------------------------------ frames: only as many as needed
+// Moving (a zoom, a scrub, a pinch): every frame. Still: once a second near a planet (its moons visibly move),
+// every 20 s otherwise. Hidden: none.
+let raf = 0, timer = 0, gesture = false, shown = true;
+function need() { if (!raf && cam && W) raf = requestAnimationFrame(frame); }
+const kick = need;
+function frame() {
+  raf = 0;
+  if (!shown) return;
+  if (spring) {
+    const k = Math.min(1, (performance.now() - spring.t0) / spring.dur);
+    offset = spring.from * Math.pow(1 - k, 3);
+    if (k >= 1) { offset = 0; spring = null; }
+  }
+  if (anim && performance.now() - anim.t0 >= anim.dur) anim = null;
+  drawFrame();
+  updateHead();
+  if (anim || spring || gesture || pulses.length) { raf = requestAnimationFrame(frame); return; }
+  clearTimeout(timer);
+  timer = setTimeout(need, cam.f === 'sun' && views[views.length - 1].kind !== 'fit' ? 20000 : 1000);
+}
+
+// ------------------------------------------------------------------ touch
+// Tap a body: come closer. Tap its name or icon: open the app. Drag sideways: run time (it springs back).
+// Pinch: zoom. Swipe up: all apps. Swipe down: notifications. Double tap: back out. Long press: the menu.
+const ptrs = new Map();
+let g1 = null, pinch = null, lastTap = 0, longT = 0;
+function hitAt(x, y) {
+  for (let i = targets.length - 1; i >= 0; i--) { const t = targets[i]; if (t.kind === 'disc' && Math.hypot(x - t.x, y - t.y) <= t.r + 6) return t; }
+  for (let i = targets.length - 1; i >= 0; i--) { const t = targets[i]; if (t.kind === 'tag' && x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t; }
+  let best = null, bd = Infinity;
+  for (const t of targets) if (t.kind === 'point') { const d = Math.hypot(x - t.x, y - t.y); if (d < t.r && d < bd) { bd = d; best = t; } }
+  return best;
+}
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) { startPinch(); clearTimeout(longT); g1 = null; return; }
+  if (ptrs.size > 2) return;
+  g1 = { x: e.clientX, y: e.clientY, t: performance.now(), mode: null, lx: e.clientX, lt: performance.now(), v: 0, off0: offset };
+  spring = null;
+  clearTimeout(longT);
+  longT = setTimeout(() => {
+    if (!g1 || g1.mode) return;
+    const h = hitAt(g1.x, g1.y);
+    if (h) { g1.mode = 'long'; navigator.vibrate && navigator.vibrate(18); openMenu(h.g.b, g1.x, g1.y); }
+  }, 520);
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size >= 2) { movePinch(); return; }
+  if (!g1) return;
+  const dx = e.clientX - g1.x, dy = e.clientY - g1.y;
+  if (!g1.mode) {
+    if (Math.hypot(dx, dy) < 10) return;
+    clearTimeout(longT);
+    g1.mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'time' : dy < 0 ? 'up' : 'down';
+    if (g1.mode === 'up') { prepareDrawer(); drawer.classList.add('dragging'); }
+    if (g1.mode === 'time') { gesture = true; kick(); }
+  }
+  if (g1.mode === 'time') {
+    // how far a finger's width runs time depends on what's shown: minutes near a moon, months for the whole system
+    const per = timePerPx();
+    offset = g1.off0 + dx * per;
+    const t = performance.now(); g1.v = (e.clientX - g1.lx) / Math.max(8, t - g1.lt); g1.lx = e.clientX; g1.lt = t;
+  } else if (g1.mode === 'up') drawer.style.transform = `translate3d(0,${Math.max(0, H + dy)}px,0)`;
+});
+function timePerPx() {
+  const v = views[views.length - 1];
+  if (v.kind === 'system') return 6 * DAY;
+  if (v.kind === 'inner') return 1.2 * DAY;
+  const f = byId[cam.f], p = f.kind === 'moon' ? byId[f.parent] : f;
+  if (p.kind === 'sun') return DAY;
+  const inner = p.moons.length ? Math.min(...p.moons.map(m => Math.abs(m.period))) : 1;
+  return Math.max(60000, Math.max(...(p.moons.length ? p.moons.filter(m => m.a * cam.s > 20).map(m => Math.abs(m.period)) : [inner]), inner) * DAY / 300);
+}
+function endPointer(e, cancel) {
+  ptrs.delete(e.pointerId);
+  if (pinch) { if (ptrs.size < 2) { pinch = null; gesture = false; kick(); } return; }
+  if (!g1) return;
+  clearTimeout(longT);
+  const m = g1.mode, dy = e.clientY - g1.y, x = g1.x, y = g1.y;
+  const gv = g1.v; g1 = null;
+  if (m === 'time') { gesture = false; spring = { from: offset, t0: performance.now(), dur: Math.min(1600, 700 + Math.abs(gv) * 300) }; kick(); return; }
+  if (m === 'up') { drawer.classList.remove('dragging'); drawer.style.transform = ''; if (!cancel && dy < -70) openSheet(drawer); else closeSheet(drawer); return; }
+  if (m === 'down') { if (!cancel && dy > 60) { if (!(G && G.expandNotifications())) { } } return; }
+  if (m === 'long' || cancel) return;
+  tap(x, y);
+}
+cv.addEventListener('pointerup', e => endPointer(e, false));
+cv.addEventListener('pointercancel', e => endPointer(e, true));
+function tap(x, y) {
+  const h = hitAt(x, y), t = performance.now();
+  if (!h) {
+    if (t - lastTap < 320) { lastTap = 0; if (!back()) go({ kind: 'system' }); return; }
+    lastTap = t; return;
+  }
+  lastTap = 0;
+  const g = h.g, b = g.b;
+  if (h.kind === 'disc' || (h.kind === 'tag' && b.kind !== 'sun' && !g.edge && (g.r || 0) >= NEAR)) {   // close enough to see: open it
+    const app = appOn(b);
+    if (app) { pulse(g); launchApp(app); } else openChooser(b);
+    return;
+  }
+  if (h.kind === 'tag' && b.kind === 'sun' && g.members.length === 1) { openSheet(drawer); return; }
+  zoomGroup(g);
+}
+function zoomGroup(g) {
+  const b = g.b, cur = views[views.length - 1];
+  if (b.kind === 'sun' && g.members.length === 1) { openSheet(drawer); return; }
+  if (b.kind === 'planet' && !(cur.kind === 'body' && cur.id === b.id) && !(cur.kind === 'fit' && cur.id === b.id)) { go({ kind: 'body', id: b.id }); return; }
+  if (g.members.length > 1) {                     // several in one place: come close enough to tell them apart
+    const ms = now(), p = pos(b, ms);
+    let R = 0; for (const m of g.members) { const q = pos(m, ms); R = Math.max(R, Math.hypot(q[0] - p[0], q[1] - p[1]) + m.r); }
+    if (b.kind === 'sun') R = Math.max(R, 0.05 * AU);
+    go({ kind: 'fit', id: b.id, R: R * 1.25 }); return;
+  }
+  if ((g.r || 0) < NEAR || g.edge) {              // still too small to see (or off to the side): come close
+    if (b.kind === 'moon') { if (!(cur.kind === 'body' && cur.id === b.id)) go({ kind: 'body', id: b.id }); }
+    else if (!(cur.kind === 'close' && cur.id === b.id)) go({ kind: 'close', id: b.id });
+    return;
+  }
+  const app = appOn(b);
+  if (app) { pulse(g); launchApp(app); } else openChooser(b);
+}
+let pulses = [];
+function pulse(g) { pulses.push({ x: g.x, y: g.y, t0: performance.now() }); kick(); }
+function startPinch() {
+  const [a, b] = [...ptrs.values()], ms = now(), V = view(ms);
+  anim = null;
+  const fp = pos(cam.f, ms);
+  cam = { f: cam.f, x: V.x - fp[0], y: V.y - fp[1], s: V.s };
+  pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, s: cam.s, x: cam.x, y: cam.y };
+  gesture = true; views[views.length - 1].free = true; kick();
+}
+function movePinch() {
+  const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  const s = Math.max(1e-11, Math.min(0.05, pinch.s * d / pinch.d));
+  // the world point that was under the fingers stays under them
+  const wx = pinch.x + (pinch.mx - CX()) / pinch.s, wy = pinch.y - (pinch.my - CY()) / pinch.s;
+  cam.s = s; cam.x = wx - (mx - CX()) / s; cam.y = wy + (my - CY()) / s;
+  kick();
+}
+
+// ------------------------------------------------------------------ sheets
+const drawer = document.getElementById('drawer'), grid = document.getElementById('drawerGrid'), filter = document.getElementById('drawerFilter');
+const chooser = document.getElementById('chooser'), bodiesSheet = document.getElementById('bodies'), settings = document.getElementById('settings');
+const sheets = [drawer, chooser, bodiesSheet, settings];
+function openSheet(el) { if (el === drawer) prepareDrawer(); el.classList.add('open'); el.style.transform = ''; }
+function closeSheet(el) { el.classList.remove('open'); el.style.transform = ''; if (el === drawer) filter.blur(); }
+const anyOpen = () => sheets.some(s => s.classList.contains('open'));
+function prepareDrawer() {
+  if (drawer.classList.contains('open')) return;
+  filter.value = ''; renderDrawer(); document.getElementById('drawerScroll').scrollTop = 0;
+}
+function renderDrawer() {
+  const q = filter.value.trim().toLowerCase(), list = allApps.filter(a => !q || a.label.toLowerCase().includes(q));
+  document.getElementById('drawerCount').textContent = list.length + ' apps';
+  grid.innerHTML = '';
+  for (const a of list) {
+    const li = document.createElement('li'), img = new Image(), where = bodyOf(keyOf(a));
+    img.src = iconSrc(a); img.alt = '';
+    li.append(img, Object.assign(document.createElement('span'), { textContent: a.label }));
+    if (where) li.append(Object.assign(document.createElement('div'), { className: 'where', textContent: where.name }));
+    let tm, long = false;
+    li.onpointerdown = e => { long = false; tm = setTimeout(() => { long = true; navigator.vibrate && navigator.vibrate(18); openMenu(null, e.clientX, e.clientY, a); }, 520); };
+    li.onpointerup = li.onpointerleave = li.onpointercancel = () => clearTimeout(tm);
+    li.onclick = () => { if (!long) launchApp(a); };
+    grid.append(li);
+  }
+}
+filter.oninput = renderDrawer;
+filter.onkeydown = e => { if (e.key === 'Enter') { const q = filter.value.trim().toLowerCase(), a = allApps.find(a => a.label.toLowerCase().includes(q)); if (a && q) launchApp(a); } };
+document.getElementById('drawerDone').onclick = () => closeSheet(drawer);
+// pull a sheet down to close it, from its header, or from the list when it's scrolled to the top
+for (const sh of [drawer, chooser, bodiesSheet, settings]) {
+  let p = null;
+  const sc = sh.querySelector('.scroll');
+  sh.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || !sh.classList.contains('open')) { p = null; return; }
+    const t = e.touches[0]; p = { y: t.clientY, x: t.clientX, ly: t.clientY, lt: performance.now(), v: 0, on: false, top: !sc.contains(e.target) || sc.scrollTop <= 0 };
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (!p) return;
+    const t = e.touches[0], dy = t.clientY - p.y, dx = t.clientX - p.x;
+    if (!p.on) {
+      if (p.top && dy > 8 && dy > Math.abs(dx) && sc.scrollTop <= 0) { p.on = true; sh.classList.add('dragging'); document.activeElement && document.activeElement.blur(); }
+      else if (Math.abs(dy) > 8 || Math.abs(dx) > 8) { p = null; return; } else return;
+    }
+    e.preventDefault();
+    const n = performance.now(); p.v = (t.clientY - p.ly) / Math.max(8, n - p.lt); p.ly = t.clientY; p.lt = n;
+    sh.style.transform = `translate3d(0,${Math.max(0, dy)}px,0)`;
+  }, { passive: false });
+  const end = e => {
+    if (!p) return;
+    if (p.on) { sh.classList.remove('dragging'); const dy = p.ly - p.y; if (dy > 110 || p.v > 0.45) closeSheet(sh); else sh.style.transform = ''; if (e.cancelable) e.preventDefault(); }
+    p = null;
+  };
+  sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
+}
+
+// the chooser: which app lives on a body
+let chooseBody = null;
+const chooseFilter = document.getElementById('chooseFilter');
+function openChooser(b) {
+  chooseBody = b; chooseFilter.value = '';
+  document.getElementById('chooseFor').textContent = b.kind === 'moon' ? `${b.name} · moon of ${byId[b.parent].name}` : b.name;
+  renderChooser(); openSheet(chooser);
+}
+function renderChooser() {
+  const list = document.getElementById('chooseList'), q = chooseFilter.value.trim().toLowerCase(), cur = assign[chooseBody.id];
+  list.innerHTML = '';
+  if (!q) list.append(row(null, 'Nothing', cur ? '' : 'now', () => { setBody(chooseBody.id, null); closeSheet(chooser); refreshBodies(); }, !cur));
+  for (const a of rankApps(allApps).filter(a => !q || a.label.toLowerCase().includes(q))) {
+    const where = bodyOf(keyOf(a));
+    list.append(row(a, a.label, where ? (where === chooseBody ? 'here' : where.name) : '', () => { setBody(chooseBody.id, keyOf(a)); closeSheet(chooser); refreshBodies(); }, where === chooseBody));
+  }
+}
+chooseFilter.oninput = renderChooser;
+document.getElementById('chooseDone').onclick = () => closeSheet(chooser);
+function row(a, text, side, onclick, on, small) {
+  const li = document.createElement('li');
+  if (on) li.className = 'on';
+  if (a) { const img = new Image(); img.src = iconSrc(a); img.alt = ''; li.append(img); } else li.append(Object.assign(document.createElement('div'), { className: 'nil' }));
+  const n = document.createElement('div'); n.className = 'name';
+  if (small) n.append(Object.assign(document.createElement('small'), { textContent: small }));
+  n.append(document.createTextNode(text));
+  li.append(n);
+  if (side) li.append(Object.assign(document.createElement('div'), { className: 'side', textContent: side }));
+  li.onclick = onclick;
+  return li;
+}
+// the bodies list: every planet and moon and what's on it (also "Put on a planet or moon…" for an app)
+let placing = null;
+function openBodies(app) {
+  placing = app || null;
+  document.getElementById('bodiesTitle').textContent = app ? app.label : 'Planets and moons';
+  document.getElementById('bodiesSub').textContent = app ? 'Put it on…' : 'Which app lives where';
+  refreshBodies(); openSheet(bodiesSheet);
+}
+function refreshBodies() {
+  if (!bodiesSheet.classList.contains('open') && !placing && !bodiesSheet.dataset.ready) { }
+  const list = document.getElementById('bodyList'); list.innerHTML = '';
+  for (const p of bodies.filter(b => b.kind === 'planet')) {
+    for (const b of [p, ...p.moons.slice().sort((x, y) => x.a - y.a)]) {
+      const a = appOn(b);
+      const li = row(a, a ? a.label : '—', '', () => {
+        if (placing) { setBody(b.id, keyOf(placing)); placing = null; closeSheet(bodiesSheet); if (drawer.classList.contains('open')) renderDrawer(); }
+        else openChooser(b);
+      }, placing && a === placing, b.kind === 'moon' ? b.name : b.name);
+      if (b.kind === 'moon') li.classList.add('moon');
+      list.append(li);
+    }
+  }
+}
+document.getElementById('bodiesDone').onclick = () => { placing = null; closeSheet(bodiesSheet); };
+
+// ---- the long-press menu
+const menu = document.getElementById('menu'), scrim = document.getElementById('scrim');
+let menuBody = null, menuApp = null;
+function openMenu(b, x, y, app) {
+  menuBody = b; menuApp = app || (b && b.kind !== 'sun' ? appOn(b) : null);
+  document.getElementById('menuTitle').textContent = b ? (b.kind === 'moon' ? `${b.name} · moon of ${byId[b.parent].name}` : b.name) : menuApp.label;
+  document.getElementById('menuSub').textContent = b ? (b.kind === 'sun' ? 'All apps' : menuApp ? menuApp.label : 'Nothing here yet') : (bodyOf(keyOf(menuApp)) ? 'On ' + bodyOf(keyOf(menuApp)).name : 'Not on a planet or moon');
+  const sun = b && b.kind === 'sun';
+  document.getElementById('mOpen').hidden = !menuApp && !sun;
+  document.getElementById('mChoose').hidden = !b || sun;
+  document.getElementById('mPlace').hidden = !!b;
+  document.getElementById('mEmpty').hidden = !b || sun || !menuApp;
+  document.getElementById('mGo').hidden = !(b ? b.kind !== 'sun' : bodyOf(keyOf(menuApp)));
+  document.getElementById('mInfo').hidden = !menuApp;
+  menu.classList.add('open'); scrim.classList.add('open');
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(10, Math.min(innerWidth - w - 10, x - w / 2)) + 'px';
+  menu.style.top = Math.max(TOP + 10, Math.min(innerHeight - h - 10, y + 14)) + 'px';
+}
+function closeMenu() { menu.classList.remove('open'); scrim.classList.remove('open'); }
+scrim.onpointerdown = e => { e.preventDefault(); closeMenu(); };
+document.getElementById('mOpen').onclick = () => { closeMenu(); if (menuBody && menuBody.kind === 'sun') openSheet(drawer); else if (menuApp) launchApp(menuApp); };
+document.getElementById('mChoose').onclick = () => { closeMenu(); openChooser(menuBody); };
+document.getElementById('mPlace').onclick = () => { closeMenu(); openBodies(menuApp); };
+document.getElementById('mEmpty').onclick = () => { closeMenu(); setBody(menuBody.id, null); };
+document.getElementById('mGo').onclick = () => {
+  closeMenu();
+  const b = menuBody || bodyOf(keyOf(menuApp)); if (!b) return;
+  closeSheet(drawer);
+  if (b.kind === 'moon') { views = [HOME, { kind: 'body', id: b.parent }]; go({ kind: 'body', id: b.id }); }
+  else { views = [HOME, { kind: 'body', id: b.id }]; go({ kind: 'close', id: b.id }); }
+};
+document.getElementById('mInfo').onclick = () => { closeMenu(); if (G && menuApp) G.appInfo(menuApp.pkg); };
+
+// ---- settings
+const setBody_ = document.getElementById('setBody');
+function el(tag, attrs, ...kids) { const e = document.createElement(tag); Object.assign(e, attrs || {}); e.append(...kids.filter(k => k != null)); return e; }
+function switchBtn(on, set) {
+  const b = el('button', { className: 'switch' + (on ? ' on' : ''), ariaLabel: 'on or off' }, el('i'));
+  b.onclick = () => { const v = !b.classList.contains('on'); b.classList.toggle('on', v); set(v); };
+  return b;
+}
+function chips(opts, cur, set) {
+  const box = el('div', { className: 'chips' });
+  for (const [v, label] of opts) {
+    const b = el('button', { className: v === cur ? 'on' : '', textContent: label });
+    b.onclick = () => { box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); set(v); };
+    box.append(b);
+  }
+  return box;
+}
+function field(label, hint, control) { return el('div', { className: 'field' }, el('div', { className: 'lab' }, label, hint ? el('small', { textContent: hint }) : null), control); }
+function swatches(which) {
+  const box = el('div', { className: 'swatches' });
+  for (const pair of PRESETS[which]) {
+    const b = el('button', { className: S[which].join() === pair.join() ? 'on' : '' });
+    b.style.background = pair[0];
+    const i = el('i'); i.style.background = pair[1]; b.append(i);
+    b.onclick = () => { S[which] = pair; save(); applyTheme(); box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+    box.append(b);
+  }
+  return box;
+}
+function renderSettings() {
+  setBody_.innerHTML = '';
+  setBody_.append(
+    el('div', { className: 'sec', textContent: 'Look' }),
+    field('Theme', null, chips([['day', 'Day'], ['auto', 'Auto'], ['night', 'Night']], S.theme, v => { S.theme = v; save(); applyTheme(); })),
+    el('p', { className: 'note', textContent: 'Auto is Day, and Night from nine in the evening until seven.' }),
+    el('div', { className: 'sec', textContent: 'Day colours' }), swatches('day'),
+    el('div', { className: 'sec', textContent: 'Night colours' }), swatches('night'),
+    el('div', { className: 'sec', textContent: 'The sky' }),
+    field('Icons', 'Up close, each app is its planet or moon', chips([['colour', 'Colour'], ['grey', 'Grey'], ['off', 'Off']], S.icons, v => { S.icons = v; save(); applyTheme(); })),
+    field('App names', 'Under a planet or moon, when close', switchBtn(S.names, v => { S.names = v; save(); need(); })),
+    field('Orbits', null, switchBtn(S.orbits, v => { S.orbits = v; save(); need(); })),
+    field('Asteroid belt', null, switchBtn(S.belt, v => { S.belt = v; save(); need(); })),
+    field('Status bar', 'Clock and icons over the sky', switchBtn(S.status, v => { S.status = v; save(); applyStatus(); })),
+    el('div', { className: 'sec', textContent: 'Apps' }),
+    field('Planets and moons', 'Which app lives where', el('button', { className: 'done', textContent: 'Choose', onclick: () => openBodies() })),
+    field('Most used first', 'Put your most used apps on the planets, in order', el('button', { className: 'done', textContent: 'Arrange', onclick: e => {
+      const n = Math.max(8, Object.keys(assign).length); fillFromUse(n); e.target.textContent = 'Done'; setTimeout(() => e.target.textContent = 'Arrange', 1500); } })),
+    field('Home screen', 'Choose Solar as the home app', el('button', { className: 'done', textContent: 'Open', onclick: () => { if (G) G.homeSettings(); } })),
+    el('p', { className: 'note', textContent: 'Sizes and distances are true to scale. The planets are where they are today (JPL orbital elements), and so is our Moon; the other moons keep their real distances and periods. From afar the planets are only points. Tap one to come closer; once it is large enough to see, it is its app, and a tap opens it. Drag sideways to run time, pinch to zoom, double-tap to back out, swipe up for all apps.' }),
+  );
+}
+document.getElementById('gear').onclick = () => { renderSettings(); openSheet(settings); };
+document.getElementById('setDone').onclick = () => closeSheet(settings);
+function readInset() {
+  const g = window.genie;
+  TOP = g && S.status ? g.screen.insetTop() : 0;
+  document.documentElement.style.setProperty('--sat', TOP + 'px');
+  if (cam) { cam = camFor(views[views.length - 1]); need(); }
+}
+function applyStatus() {
+  const g = window.genie;
+  if (g) { g.screen.underStatusBar(true); g.screen.statusBar(S.status); }
+  readInset(); setTimeout(readInset, 300);
+}
+window.addEventListener('genie:insets', readInset);
+
+// ------------------------------------------------------------------ lifecycle
+function resize() {
+  DPR = Math.min(3, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  sprites.clear();
+  if (cam && !anim) cam = Object.assign(camFor(views[views.length - 1]), views[views.length - 1].free ? { s: cam.s, x: cam.x, y: cam.y } : {});
+  need();
+}
+let fullH = innerHeight;
+window.addEventListener('resize', () => { if (innerHeight < fullH * 0.82 && innerWidth === W) return; fullH = Math.max(fullH, innerHeight); resize(); });
+function closeAll() { closeMenu(); let any = anyOpen(); for (const s of sheets) closeSheet(s); placing = null; return any; }
+window.addEventListener('genie:resume', () => { loadApps(); if (isNight() !== night) applyTheme(); need(); });
+window.addEventListener('genie:home', () => { const was = closeAll(); offset = 0; spring = null; if (!was) home(); });
+window.addEventListener('genie:back', () => {
+  if (menu.classList.contains('open')) { closeMenu(); return; }
+  for (const s of [chooser, bodiesSheet, settings, drawer]) if (s.classList.contains('open')) { closeSheet(s); placing = null; return; }
+  back();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !closeAll()) back(); });
+document.addEventListener('visibilitychange', () => {
+  shown = !document.hidden;
+  if (shown) { loadApps(); if (isNight() !== night) applyTheme(); need(); } else clearTimeout(timer);
+});
+setInterval(() => { if (shown && isNight() !== night) applyTheme(); }, 60000);
+
+applyTheme();
+applyStatus();
+resize();
+loadApps();
+cam = camFor(HOME);
+updateHead();
+need();
+if (document.fonts) document.fonts.load(ITAL).then(() => document.fonts.load(CAPS)).then(() => need()).catch(() => { });
+</script>
+</body>
+</html>
