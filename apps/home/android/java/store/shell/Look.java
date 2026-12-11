@@ -162,7 +162,7 @@ final class Look {
     void resolve(Context c) {
         boolean night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        dark = night;
+        dark = false;   // Time's paper: white and a soft grey, always (night unused: `night`)
         boolean wallpaperLight = false;
         if (Build.VERSION.SDK_INT >= 31) {
             try {

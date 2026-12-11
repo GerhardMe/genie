@@ -172,6 +172,18 @@ final class RingView extends View {
     protected void onDraw(Canvas c) {
         measureRing();
         if (radius <= 0) return;
+        // while a category's circle is open the ring draws in, leaving the circle room; the open
+        // category's sign stays where it was (the circle draws it)
+        float full = radius, held = focus >= 0 ? folded : 0;
+        radius = full * (1 - 0.32f * held);
+        try {
+            drawRing(c);
+        } finally {
+            radius = full;
+        }
+    }
+
+    private void drawRing(Canvas c) {
         int n = cats.size();
         oval.set(cx - radius, cy - radius, cx + radius, cy + radius);
         if (n == 0) {

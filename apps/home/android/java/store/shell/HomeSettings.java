@@ -150,7 +150,7 @@ public final class HomeSettings extends Activity {
         FrameLayout.LayoutParams rp = (FrameLayout.LayoutParams) ring.getLayoutParams();
         rp.width = d;
         rp.height = d;
-        rp.bottomMargin = insetBottom + m;
+        rp.bottomMargin = m;
         ring.setLayoutParams(rp);
         panel.setPadding(dp(20), insetTop + dp(6), dp(20), dp(14));
     }
@@ -416,7 +416,7 @@ public final class HomeSettings extends Activity {
     private int rowsFor(int n) {
         int h = getResources().getDisplayMetrics().heightPixels, side = dp(8);
         int d = Math.round(screenW * look.ring(screenW, density)), m = (screenW - d) / 2;
-        float avail = h - insetTop - dp(8) - (insetBottom + m + d + dp(4));
+        float avail = h - insetTop - dp(8) - (m + d + dp(4));
         float cell = (screenW - 2f * side) / n;
         return Math.max(1, Math.min(10, (int) (avail / (cell * (look.labels ? 1.15f : 1f)))));
     }

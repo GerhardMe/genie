@@ -422,13 +422,13 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         int w = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
         int d = Math.round(w * look.ring(w, density)), m = (w - d) / 2;
         FrameLayout.LayoutParams rp = (FrameLayout.LayoutParams) ring.getLayoutParams();
-        if (rp.width != d || rp.bottomMargin != insetBottom + m) {
+        if (rp.width != d || rp.bottomMargin != m) {   // no navigation bar: as far from the bottom as from the sides
             rp.width = d;
             rp.height = d;
-            rp.bottomMargin = insetBottom + m;
+            rp.bottomMargin = m;
             ring.setLayoutParams(rp);
         }
-        int top = insetTop + dp(8), bottom = insetBottom + m + d + dp(4);
+        int top = insetTop + dp(8), bottom = m + d + dp(4);
         grid.setPadding(side, top, side, bottom);
         // as many rows as fit above the ring, the cells about as tall as wide
         int h = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
@@ -445,11 +445,11 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         }
         FrameLayout.LayoutParams sheet = (FrameLayout.LayoutParams) drawer.getLayoutParams();
         int sheetH = Math.round(h * 0.64f), margin = dp(10);
-        if (sheet.height != sheetH || sheet.bottomMargin != insetBottom + margin) {
+        if (sheet.height != sheetH || sheet.bottomMargin != margin) {
             sheet.height = sheetH;
             sheet.leftMargin = margin;
             sheet.rightMargin = margin;
-            sheet.bottomMargin = insetBottom + margin;
+            sheet.bottomMargin = margin;
             drawer.setLayoutParams(sheet);
         }
         list.setPadding(dp(8), 0, dp(8), dp(12));
@@ -1344,7 +1344,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
 
     private void setProgress(float p) {
         progress = Math.max(0, Math.min(1, p));
-        float h = drawer.getHeight() > 0 ? drawer.getHeight() + dp(10) + insetBottom
+        float h = drawer.getHeight() > 0 ? drawer.getHeight() + dp(10)
                 : getResources().getDisplayMetrics().heightPixels;
         drawer.setTranslationY((1 - progress) * h);
         drawer.setVisibility(progress > 0 ? View.VISIBLE : View.INVISIBLE);
