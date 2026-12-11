@@ -9,6 +9,7 @@ installed app. Renders at 412x860 in light and dark, saves screenshots and fails
   python scripts/check.py                 # every app
   python scripts/check.py time toolbox    # some apps
   python scripts/check.py genie           # Genie itself (genie/web, with a sample store)
+  A native app (app.yml `native: true`) is checked only through its page, if it has one.
   OUT=/tmp/shots python scripts/check.py  # where screenshots go (default: build/check/)
 
 Needs: pip install playwright pyyaml && playwright install chromium
@@ -96,7 +97,10 @@ def check(page_factory, app: Path, out: Path) -> list[str]:
         caps, web, extra = list(meta.get("capabilities") or []), app / "web", {}
         if meta.get("source"):   # web/ from another repo: fetched as the build does
             import build
-            web, _ = build.fetch_source({**meta, "slug": app.name})
+            web, _, _ = build.fetch_source({**meta, "slug": app.name})
+        if meta.get("native") and not (web / "index.html").is_file():
+            print(f"- {app.name}: native, no page to open (its Java is compiled by the build)")
+            return []
     # `threads`: served cross-origin isolated, as MainActivity.serve does
     isolated = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"} \
         if "threads" in caps else {}

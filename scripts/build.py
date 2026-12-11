@@ -120,15 +120,29 @@ def load_apps() -> list[dict]:
         if app_id in seen or app_id == (yaml.safe_load((ROOT / "store.yml").read_text()) or {}).get("id"):
             raise SystemExit(f"{yml}: duplicate id {app_id}")
         seen.add(app_id)
+        meta["native"] = bool(meta.get("native"))
+        if meta["native"]:
+            wrong = [c for c in meta["capabilities"] if c not in NATIVE_CAPS]
+            if wrong:
+                raise SystemExit(f"{yml}: a native app can't have {wrong} (it may have {', '.join(sorted(NATIVE_CAPS))})")
         fetched = 0
+        meta["web"], meta["android"] = folder / "web", folder / "android"
         if meta.get("source"):
             try:
-                meta["web"], fetched = fetch_source(meta)
+                web, fetched, android = fetch_source(meta)
+                meta["web"] = web
+                if android:
+                    meta["android"] = android
             except SourceError as e:   # reported as this app's failure; the others still publish
                 meta["source_error"] = str(e)
-        elif not (folder / "web" / "index.html").is_file():
-            raise SystemExit(f"{folder}: missing web/index.html")
-        meta["versionCode"], meta["versionName"] = version_for(folder, shell_paths(meta["capabilities"]), fetched)
+        if not (meta["web"] / "index.html").is_file():
+            if not meta["native"] and not meta.get("source_error"):
+                raise SystemExit(f"{folder}: missing web/index.html")
+            meta["web"] = None   # a native app without a page: no WebView shell at all
+        if meta["native"] and not meta.get("source_error"):
+            check_native(meta, yml)
+        meta["shared"] = shared_paths(meta)
+        meta["versionCode"], meta["versionName"] = version_for(folder, meta["shared"], fetched)
         apps.append(meta)
     return apps
 
@@ -143,15 +157,37 @@ CAP_FILES = {
 }
 
 
-def shell_paths(caps: list[str]) -> list[str]:
-    """The shell as git pathspecs for an app with these capabilities: template/ without the others' parts."""
-    return ["template", *[f":(exclude){SHELL}{f}" for c, fs in CAP_FILES.items() if c not in caps for f in fs]]
+# What native apps share (template/native/java, e.g. Genie.java): only they use it, so a change there
+# updates only them. Web apps' shell is template/ without it.
+NATIVE_DIR = "template/native"
+# A native app without a page is built from the template without the web shell (WebView, genie.js,
+# the *Api classes): these are the only parts of template/ it uses, so the web shell's changes don't update it.
+NATIVE_SHELL = ["template/build.gradle.kts", "template/settings.gradle.kts", "template/gradle.properties",
+                "template/app/build.gradle.kts", "template/app/src/main/res", NATIVE_DIR]
+# What a native app may ask for: these only add permissions and what the app may see; its own code does the rest.
+NATIVE_CAPS = {"internet", "microphone", "location", "launcher"}
 
 
-def in_shell(path: str, caps: list[str]) -> bool:
-    """Whether a changed file is part of the shell an app with these capabilities uses."""
-    return path.startswith("template/") and not any(
-        path == SHELL + f for c, fs in CAP_FILES.items() if c not in caps for f in fs)
+def shell_paths(caps: list[str], native: bool = False) -> list[str]:
+    """The web shell as git pathspecs for an app with these capabilities: template/ without the others'
+    parts (and without the native apps' part, unless it is a native app with a page)."""
+    out = ["template", *[f":(exclude){SHELL}{f}" for c, fs in CAP_FILES.items() if c not in caps for f in fs]]
+    return out if native else [*out, f":(exclude){NATIVE_DIR}"]
+
+
+def shared_paths(meta: dict) -> list[str]:
+    """The parts of template/ an app is built from, as git pathspecs: a change to them updates it."""
+    if not meta.get("native"):
+        return shell_paths(meta["capabilities"])
+    return shell_paths(meta["capabilities"], native=True) if meta.get("web") else list(NATIVE_SHELL)
+
+
+def in_paths(path: str, specs: list[str]) -> bool:
+    """Whether a file is matched by pathspecs like those above (folders or files, and :(exclude)s)."""
+    under = lambda f, d: f == d or f.startswith(d.rstrip("/") + "/")
+    inc = [s for s in specs if not s.startswith(":(")]
+    exc = [s.split(")", 1)[1] for s in specs if s.startswith(":(exclude)")]
+    return any(under(path, d) for d in inc) and not any(under(path, d) for d in exc)
 
 
 def version_for(folder: Path, shared: list[str] | None = None, newer: int = 0) -> tuple[int, str]:
@@ -184,6 +220,7 @@ def version_for(folder: Path, shared: list[str] | None = None, newer: int = 0) -
 #     repo: owner/name     # GitHub repo
 #     ref: dist            # branch, tag or commit (default: the default branch)
 #     path: .              # the folder in it that holds index.html (default: the top)
+#     android: android     # native apps: the folder in it with java/, res/, manifest.xml (default: apps/<slug>/android)
 #
 # A private repo is read with the token in SOURCE_TOKEN (the workflow's secret); without it, git's own
 # credentials. The app's version is also at least the time of the fetched commit, so a new build
@@ -193,8 +230,9 @@ class SourceError(Exception):
     pass
 
 
-def fetch_source(meta: dict) -> tuple[Path, int]:
-    """Fetch an app's `source:` into .sources/<slug>/; its web folder and its commit's time."""
+def fetch_source(meta: dict) -> tuple[Path, int, Path | None]:
+    """Fetch an app's `source:` into .sources/<slug>/: its web folder, its commit's time and its android folder.
+    A native app's page is optional (the web folder may then have no index.html)."""
     src = meta["source"]
     if isinstance(src, str):
         src = {"repo": src}
@@ -218,10 +256,16 @@ def fetch_source(meta: dict) -> tuple[Path, int]:
     when = git("log", "-1", "--format=%ct", "FETCH_HEAD").stdout.strip()
     shutil.rmtree(dest / ".git", ignore_errors=True)
     when = int(when) if when.isdigit() else 0
+    inside = lambda f: dest.resolve() in [f, *f.parents]
     web = (dest / sub).resolve()
-    if dest.resolve() not in [web, *web.parents] or not (web / "index.html").is_file():
+    if not inside(web) or (not meta.get("native") and not (web / "index.html").is_file()):
         raise SourceError(f"{repo}@{ref}: no index.html in {sub!r}")
-    return web, when
+    android = None
+    if src.get("android"):
+        android = (dest / str(src["android"])).resolve()
+        if not inside(android) or not android.is_dir():
+            raise SourceError(f"{repo}@{ref}: no folder {src['android']!r}")
+    return web, when, android
 
 
 # ---------------------------------------------------------------- release notes
@@ -252,14 +296,14 @@ def release_notes() -> list[tuple[int, str, set[str]]]:
     return notes
 
 
-def notes_for(notes: list, folder: str, caps: list[str], extra: list[str] = ()) -> list[dict]:
+def notes_for(notes: list, folder: str, shared: list[str]) -> list[dict]:
     """The notes that speak for one app (folder like "apps/time") as [{versionCode, versionName, text}]:
-    its own, and the shell's (only the parts its capabilities use; `extra`: more shared folders)."""
+    its own, and those of the shared parts it is built from (`shared`: pathspecs, see shared_paths)."""
     out = []
     in_dir = lambda f, d: f == d or f.startswith(d + "/")
     for ts, text, files in notes:
         mine = any(in_dir(f, folder) for f in files)
-        general = (any(in_shell(f, caps) or any(in_dir(f, d) for d in extra) for f in files)
+        general = (any(in_paths(f, shared) for f in files)
                    and not any(f.startswith("apps/") for f in files))
         if mine or general:
             when = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
@@ -460,8 +504,10 @@ def manifest(meta: dict, store: dict) -> str:
     if meta.get("orientation"):   # app.yml `orientation: landscape | portrait`: held that way (either side up)
         attrs["screenOrientation"] = {"landscape": "sensorLandscape", "portrait": "sensorPortrait"}[meta["orientation"]]
     part = lambda key: "".join(c.get(key, "") for c in caps)
-    own = meta["folder"] / "android" / "manifest.xml"   # the app's own receivers etc., if any
+    own = meta.get("android", meta["folder"] / "android") / "manifest.xml"   # the app's own receivers etc., if any
     own_xml = textwrap.indent("\n" + own.read_text().strip(), " " * 8) if own.is_file() else ""
+    if meta.get("native"):
+        return native_manifest(meta, store, perms, part("queries"), attrs, own_xml)
     launcher_entry = """
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -502,8 +548,63 @@ def manifest(meta: dict, store: dict) -> str:
 """
 
 
+def native_manifest(meta: dict, store: dict, perms: dict, queries: str, attrs: dict, own_xml: str) -> str:
+    """A native app's manifest: its own activities (android/manifest.xml) are the app, with its
+    capabilities' permissions and what they may see. Its page, if it has one, is a second screen
+    (store.shell.MainActivity, opened by the app's own code, not from the launcher)."""
+    attrs = {k: v for k, v in attrs.items() if k == "screenOrientation"}
+    page = f"""
+        <!-- The app's page (web/): opened by the app's own code, e.g. for its settings. -->
+        <activity
+            android:name="store.shell.MainActivity"
+            android:exported="false"
+{"".join(f'            android:{k}="{v}"{chr(10)}' for k, v in attrs.items())}\
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
+            android:windowSoftInputMode="adjustResize" />""" if meta.get("web") else ""
+    return textwrap.dedent("""\
+        <?xml version="1.0" encoding="utf-8"?>
+        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+        """) + "".join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in perms) + f"""\
+    <!-- Lets the app see the store app, for update checks (Genie.java). -->
+    <queries>
+        <package android:name="{store["id"]}" />{queries}
+    </queries>
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/ShellTheme"
+        android:allowBackup="true"
+        android:supportsRtl="true">{own_xml}{page}
+    </application>
+</manifest>
+"""
+
+
+def check_native(meta: dict, yml: Path) -> None:
+    """A native app brings its own code and its own way in (an activity the launcher or Home opens)."""
+    android = meta["android"]
+    if not (android / "java").is_dir() or not (android / "manifest.xml").is_file():
+        raise SystemExit(f"{yml}: a native app needs android/java/ and android/manifest.xml")
+    own = (android / "manifest.xml").read_text()
+    if "android.intent.category.LAUNCHER" not in own and "android.intent.category.HOME" not in own:
+        raise SystemExit(f"{yml}: android/manifest.xml declares no activity the launcher (or Home) opens")
+
+
+def project_for(meta: dict) -> Path:
+    """The Gradle project an app is built in: the template, or for a native app without a page a copy of
+    it without the web shell (no WebView code, genie.js or *Api classes in its APK)."""
+    if not meta.get("native") or meta.get("web"):
+        return TEMPLATE
+    dest = WORK / "native-shell"
+    if not dest.is_dir():
+        shutil.copytree(TEMPLATE, dest, ignore=shutil.ignore_patterns("build", "build-input", ".gradle", "native"))
+        shutil.rmtree(dest / "app" / "src" / "main" / "java")
+        shutil.rmtree(dest / "app" / "src" / "main" / "assets")
+    return dest
+
+
 def prepare_input(meta: dict, store: dict) -> Image.Image:
-    inp = TEMPLATE / "app" / "build-input"
+    inp = project_for(meta) / "app" / "build-input"
     shutil.rmtree(inp, ignore_errors=True)
     res = inp / "res"
     store_icon = make_icons(meta, res)
@@ -527,26 +628,30 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
     for cap in meta["capabilities"]:
         if "setup" in CAPABILITIES[cap]:
             CAPABILITIES[cap]["setup"](meta, res)
-    shutil.copytree(meta.get("web", meta["folder"] / "web"), inp / "assets" / "www")
+    if meta.get("web"):
+        shutil.copytree(meta["web"], inp / "assets" / "www")
     # The app's own native part, if any (apps/<slug>/android/): java/ is compiled with the shell,
     # res/ joins its resources; manifest.xml (inside <application>) is added by manifest().
-    native = meta["folder"] / "android"
+    native = meta.get("android", meta["folder"] / "android")
     if (native / "java").is_dir():
         shutil.copytree(native / "java", inp / "java")
+    if meta.get("native"):   # what native apps share (template/native/java: Genie.java)
+        shutil.copytree(ROOT / NATIVE_DIR / "java", inp / "java", dirs_exist_ok=True)
     if (native / "res").is_dir():
         shutil.copytree(native / "res", res, dirs_exist_ok=True)
     return store_icon
 
 
 def build_apk(meta: dict, store: dict) -> Path:
-    run(["gradle", "--console=plain", "-p", str(TEMPLATE), ":app:assembleRelease",
+    project = project_for(meta)
+    run(["gradle", "--console=plain", "-p", str(project), ":app:assembleRelease",
          f"-PappId={meta['id']}",
          f"-PversionCode={meta['versionCode']}",
          f"-PversionName={meta['versionName']}",
          f"-PstoreId={store['id']}",
          f"-PsiteUrl={store['site_url']}",
          f"-Pcapabilities={','.join(meta['capabilities'])}"])
-    out = TEMPLATE / "app" / "build" / "outputs" / "apk" / "release"
+    out = project / "app" / "build" / "outputs" / "apk" / "release"
     apks = [p for p in out.glob("*.apk") if "unsigned" not in p.name]
     if not apks:
         raise RuntimeError(f"no signed APK produced in {out} (is KEYSTORE_PATH set?)")
@@ -557,7 +662,7 @@ def genie_meta(store: dict) -> dict:
     """Genie as an app of the shared shell: store.yml's name, icon and id, pages from genie/web."""
     meta = {k: store[k] for k in ("id", "name", "color", "icon", "versionCode", "versionName", "folder")}
     meta.update({k: store[k] for k in ("icon_foreground", "icon_background", "icon_monochrome") if k in store})
-    meta.update(slug="genie", web=GENIE / "web", capabilities=["store"], internet=True,
+    meta.update(slug="genie", web=GENIE / "web", capabilities=["store"], internet=True, native=False,
                 background="#F6F7F8", background_dark="#101216")
     return meta
 
@@ -667,8 +772,8 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "id": a["id"], "name": a["name"], "summary": a["summary"],
             "description": a["description"].strip(), "versionCode": a["versionCode"],
             "versionName": a["versionName"], "icon": f"icons/{a['id']}.png",
-            "internet": a["internet"], "capabilities": a["capabilities"], "kind": "app",
-            "notes": notes_for(notes, f"apps/{a['slug']}", a["capabilities"]),
+            "internet": a["internet"], "capabilities": a["capabilities"], "kind": "app", "native": a["native"],
+            "notes": notes_for(notes, f"apps/{a['slug']}", a["shared"]),
             "starred": a["slug"] in (store.get("starred") or []),
         }
         if "apk" in a:
@@ -679,7 +784,7 @@ def write_index(store: dict, apps: list[dict], store_apk: dict | None) -> None:
             "id": store["id"], "name": store["name"], "summary": store["description"],
             "versionCode": store["versionCode"], "versionName": store["versionName"],
             "icon": "icon.png", "kind": "store", **store_apk,
-            "notes": notes_for(notes, "genie", ["store"], ["store.yml"]),
+            "notes": notes_for(notes, "genie", ["store.yml", *shell_paths(["store"])]),
         })
     (SITE / "store.json").write_text(json.dumps({
         "name": store["name"], "description": store["description"],

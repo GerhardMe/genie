@@ -82,6 +82,7 @@ the apps that have it. Any other change to `template/` updates every app.
   `python scripts/check.py <slug>` fetches it the same way (into `.sources/`).
 
 ## An app's own native code (e.g. home-screen widgets)
+For a web app with some native parts. An app that is native through and through: see "Native apps" below.
 
 Something only one app needs (Time's home-screen clocks) belongs to that app, not the shell, so
 changing it updates only that app. Put it in `apps/<slug>/android/`:
@@ -94,6 +95,32 @@ changing it updates only that app. Put it in `apps/<slug>/android/`:
 The page checks for its interface (`if (window.__timeWidget)`), as it does for `window.genie`.
 See `apps/time/android/`: `ClockWidget` and `AnalogWidget` draw the clocks into a picture (widgets
 can't use an app's fonts) and redraw each minute.
+
+## Native apps (`native: true`)
+
+Most apps are pages in a WebView: easy to write, and the WebView costs memory only while the app is open.
+Something that is always running (a home screen, a widget, anything in the background) should be native
+instead: a running WebView takes roughly 100 MB, a plain Android screen a few MB. With `native: true` in
+`app.yml` the app *is* its own Java in `apps/<slug>/android/`:
+- `manifest.xml` declares its activities, including the way in (a `LAUNCHER` and/or `HOME` intent filter;
+  the build checks there is one), plus receivers, services etc.
+- `java/`: package `store.shell`, so `R`, `BuildConfig` and the helpers below need no imports. Android's own
+  classes only (no libraries); draw with Views or a `Canvas`, and stop animating when not visible.
+- `res/`: its layouts, drawables, strings. The theme `@style/ShellTheme` (window = `background`) is there.
+- `web/` is optional. Without it the APK has no WebView code at all, and template changes other than the
+  Gradle files, `res/` and `template/native/` don't update it. With it, the page is a second screen
+  (`store.shell.MainActivity`, not in the launcher) for things like settings, with `window.genie` as usual
+  (and `genie.launcher` if the app has `launcher`): open it with `Genie.openPage(context, "#settings")`, and
+  add a JavaScript interface between the two in `AppNative.attach` (see above).
+- Capabilities: only `internet`, `microphone`, `location` and `launcher`; they add permissions and what the
+  app may see (`launcher`: every app with a launcher icon), not intent filters: declare those yourself.
+- `template/native/java/` is shared by every native app (and by no web app): `Genie` gives `versionCode`,
+  `latest()`, `notes()`, `openStore()`, `openSettings()`, `openPage()`, and `offered()`/`dismiss()`, the
+  daily 17:00 update offer web apps show as a banner; a native app shows it its own way (call it off the
+  main thread). Put a helper there only if several native apps need it.
+- `source:` can bring the native part too: `android: <folder>` in it (with `java/`, `res/`, `manifest.xml`).
+- `scripts/check.py` can only open the page; there is no Android SDK in a fresh session, so the Java is
+  first compiled by the workflow: after pushing, watch the run and read the log if the app failed.
 
 ## window.genie
 
@@ -183,7 +210,8 @@ reported, a new feature); a note on every tweak is noise.
 - `template/`: the one Android project (Java, WebView shell, no dependencies) that wraps each web app:
   `MainActivity` (the WebView, serving files, lifecycle), one `*Api.java` per `window.genie` area, and
   `assets/genie.js`; also Genie's store code (`StoreApi`, `Store`, `Installer`, `InstallReceiver`,
-  `VersionProvider`, `Net`). Changing it rebuilds and updates *every* app and Genie.
+  `VersionProvider`, `Net`). Changing it rebuilds and updates *every* app and Genie, except
+  `template/native/` (native apps' shared helpers), which updates only native apps.
 - `scripts/build.py`: builds all apps and the store app, runs `fdroid update`, writes `store.json`
   and renders `site/index.html` into `_site/`.
   `SKIP_ANDROID=1 python scripts/build.py` previews the site without an Android SDK.
