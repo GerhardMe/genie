@@ -343,7 +343,7 @@ final class Fan extends View {
         CharSequence fit = TextUtils.ellipsize(text, label, Math.max(radii.get(radii.size() - 1) * 1.6f - icon, 80 * density),
                 TextUtils.TruncateAt.END);
         float below = cy + glyphSize * 1.1f + label.getTextSize();
-        float ty = below + label.getDescent() < getHeight() - 8 * density ? below : cy - glyphSize * 1.1f;   // above, at the bottom edge
+        float ty = below + label.descent() < getHeight() - 8 * density ? below : cy - glyphSize * 1.1f;   // above, at the bottom edge
         c.drawText(fit, 0, fit.length(), cx, ty, label);
 
         // the icons: dots shot out from the middle one after another, opening into icons as they land

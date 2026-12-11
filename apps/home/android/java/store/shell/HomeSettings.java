@@ -37,9 +37,9 @@ import java.util.Set;
 
 /**
  * Home's settings, in the manner of Time's: a short list of parts (Ring, Categories, Page, All apps),
- * each opening a small page of its own that fits on the screen. Below them, on your wallpaper, the ring
- * itself at its real size and place, so every change shows as it will be. Saved at once; the home
- * screen takes it up on return.
+ * each opening a small page of its own that fits on the screen ("‹" or Back returns). The Ring's page
+ * shows the ring itself on your wallpaper at its real size and place, below its few controls; a tap on
+ * the wallpaper there goes back too. Saved at once; the home screen takes it up on return.
  */
 public final class HomeSettings extends Activity {
     private Look look;
@@ -75,6 +75,7 @@ public final class HomeSettings extends Activity {
         ScrollView scroll = new ScrollView(this);   // the page fits; this only for a small screen or large text
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setClickable(true);   // taps on the panel stay on it; below it (the wallpaper) they go back
         scroll.addView(panel, new ViewGroup.LayoutParams(-1, -2));
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         root.setOnApplyWindowInsetsListener((v, ins) -> {
@@ -85,6 +86,9 @@ public final class HomeSettings extends Activity {
         });
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        root.setOnClickListener(v -> {
+            if (!page.equals("main")) go("main");
+        });
         setContentView(root);
         build();
     }
@@ -195,10 +199,14 @@ public final class HomeSettings extends Activity {
         bg.setColor(look.panelSolid);
         bg.setCornerRadii(new float[]{0, 0, 0, 0, dp(18), dp(18), dp(18), dp(18)});
         panel.setBackground(bg);
+        boolean ringPage = page.equals("ring");   // only there the wallpaper and the ring show
+        root.setBackgroundColor(ringPage ? 0 : look.panelSolid);
+        ring.setVisibility(ringPage ? View.VISIBLE : View.GONE);
+        if (!ringPage) bg.setCornerRadius(0);
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
         if (!look.dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        if (look.darkHomeText) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if (page.equals("ring") ? look.darkHomeText : !look.dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         root.setSystemUiVisibility(flags);
         panel.removeAllViews();
         box = panel;
@@ -387,8 +395,9 @@ public final class HomeSettings extends Activity {
 
     /** "‹ Name": back to the list. */
     private View back(String name) {
-        TextView t = text("\u2039 " + name, 20, look.text);
-        t.setMinHeight(dp(48));
+        TextView t = text("\u2039  " + name, 22, look.text);
+        t.setMinHeight(dp(56));
+        t.setPadding(0, 0, dp(40), 0);   // a wide target
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setOnClickListener(v -> go("main"));
         return t;
