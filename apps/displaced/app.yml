@@ -11,8 +11,10 @@ icon: "Dp"
 capabilities: [threads]
 orientation: landscape
 background: "#0b0d12"
-# The game is built in a private repo (GerhardMe/displaced-mobile) and fetched from its dist branch:
-# its sources stay private, the built app is public like every app here.
+# The game is built in a private repo (GerhardMe/displaced-mobile); only the built bundle is here, on
+# this repo's displaced-dist branch (pushed by hand for now). Its sources stay private, the built app is
+# public like every app here. With the SOURCE_TOKEN secret set, switch to repo: GerhardMe/displaced-mobile,
+# ref: dist, and its CI keeps it up to date by itself.
 source:
-  repo: GerhardMe/displaced-mobile
-  ref: dist
+  repo: GerhardMe/genie
+  ref: displaced-dist
