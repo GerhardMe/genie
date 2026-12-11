@@ -1,5 +1,6 @@
 package store.shell;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -7,14 +8,16 @@ import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.animation.DecelerateInterpolator;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The ring on the home page, in Time's style: a hairline circle, broken where the category icons sit.
- * Holding a category opens its apps around it (Home.openFan); a plain tap opens them too and leaves
- * them open. A long press anywhere else on it moves it or opens its menu, like a widget.
+ * The ring, the heart of Home: a hairline circle in Time's style, broken where the category icons sit,
+ * filling its view (Home places it: centred, as far from the bottom as from the sides). Holding a
+ * category opens its apps around it (Home.openFan); a tap opens them too and leaves them open.
+ * Coming home it draws itself: the arcs sweep round, the icons arrive one after another.
  */
 final class RingView extends View {
     interface Opener {
@@ -24,15 +27,17 @@ final class RingView extends View {
 
     private List<Cats.Cat> cats = new ArrayList<>();
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), glyph = new Paint(Paint.ANTI_ALIAS_FLAG),
-            dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dot = new Paint(Paint.ANTI_ALIAS_FLAG), mark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF oval = new RectF();
     private final float density;
     private final int slop;
     private final Opener opener;
-    private float cx, cy, radius, glyphSize;
+    private Look look;
+    private float cx, cy, radius, glyphSize, intro = 1;
     private int down = -1;   // the category pressed, or -1
     private float downX, downY;
     private boolean opened;
+    private ValueAnimator introAnim;
     private final Runnable hold = () -> open(true);
 
     RingView(Context c, Opener opener) {
@@ -46,12 +51,13 @@ final class RingView extends View {
         glyph.setStrokeCap(Paint.Cap.ROUND);
         glyph.setStrokeJoin(Paint.Join.ROUND);
         glyph.setStrokeWidth(1.6f);   // in icon units (24 across), Cats.Cat.draw scales it
+        mark.setStyle(Paint.Style.STROKE);
+        mark.setStrokeCap(Paint.Cap.ROUND);
+        mark.setColor(Look.ACCENT);
         setLongClickable(true);
     }
 
-    private Look look;
-
-    /** The categories, and the look: the ring's size, place in its box, colours and shadow. */
+    /** The categories, and the look: colours and shadow. */
     void bind(List<Cats.Cat> cats, Look look) {
         this.cats = cats;
         this.look = look;
@@ -59,22 +65,32 @@ final class RingView extends View {
         line.setColor(fg);
         line.setAlpha(170);
         line.setStrokeWidth(Math.max(1f, 1.2f * density));
+        mark.setStrokeWidth(Math.max(1.5f, 1.6f * density));
         glyph.setColor(fg);
         dot.setColor(fg);
         setContentDescription("Ring: " + cats.size() + " categories");
-        requestLayout();
         invalidate();
     }
 
+    /** Draws itself in: the arcs sweep round and the icons arrive in turn (on coming home). */
+    void playIntro() {
+        if (introAnim != null) introAnim.cancel();
+        introAnim = ValueAnimator.ofFloat(0, 1);
+        introAnim.setDuration(650);
+        introAnim.setInterpolator(new DecelerateInterpolator(1.8f));
+        introAnim.addUpdateListener(a -> {
+            intro = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        introAnim.start();
+    }
+
     private void measureRing() {
-        float box = Math.min(getWidth(), getHeight());
-        float size = box * (look == null ? 0.85f : look.ringSize);
+        float size = Math.min(getWidth(), getHeight());
         glyphSize = Math.max(20 * density, Math.min(28 * density, size * 0.085f));
         radius = size / 2f - glyphSize * 1.15f;
-        String align = look == null ? "center" : look.ringAlign;
-        float vpos = look == null ? 0.5f : look.ringVpos;
-        cx = align.equals("left") ? size / 2f : align.equals("right") ? getWidth() - size / 2f : getWidth() / 2f;
-        cy = (getHeight() - size) * vpos + size / 2f;
+        cx = getWidth() / 2f;
+        cy = getHeight() / 2f;
         if (look != null) {   // the shadow scales with the ring, as Time's clocks do
             for (Paint p : new Paint[]{line, glyph, dot}) Look.shadow(p, look.ringShadow, look.ringShadowOf(), size / 2f);
         }
@@ -85,6 +101,10 @@ final class RingView extends View {
         return (float) (-Math.PI / 2 + i * 2 * Math.PI / Math.max(1, cats.size()));
     }
 
+    private static float clamp(float v) {
+        return Math.max(0, Math.min(1, v));
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         measureRing();
@@ -92,22 +112,32 @@ final class RingView extends View {
         int n = cats.size();
         oval.set(cx - radius, cy - radius, cx + radius, cy + radius);
         if (n == 0) {
-            c.drawCircle(cx, cy, radius, line);
+            c.drawArc(oval, -90, 360 * intro, false, line);
             return;
         }
-        // the circle in arcs, with a gap around each icon
+        // the circle in arcs, a gap around each icon; coming home each arc grows from its start
         float gap = (float) Math.toDegrees(2 * Math.asin(Math.min(1, glyphSize * 0.85f / radius)));
         float step = 360f / n;
         for (int i = 0; i < n; i++) {
-            float a = (float) Math.toDegrees(angle(i)) + gap / 2, sweep = step - gap;
+            float a = (float) Math.toDegrees(angle(i)) + gap / 2, sweep = (step - gap) * intro;
             if (sweep > 0) c.drawArc(oval, a, sweep, false, line);
         }
         for (int i = 0; i < n; i++) {
+            float t = clamp((intro - 0.5f * i / n) * 2);   // one after another
+            if (t <= 0) continue;
             float a = angle(i), x = cx + (float) Math.cos(a) * radius, y = cy + (float) Math.sin(a) * radius;
-            float s = i == down ? glyphSize * 1.15f : glyphSize;
+            float s = glyphSize * (0.6f + 0.4f * t) * (i == down ? 1.15f : 1f);
+            int alpha = Math.round(255 * t);
+            glyph.setAlpha(alpha);
+            dot.setAlpha(alpha);
             cats.get(i).draw(c, x, y, s, glyph, dot);
+            if (i == down) {   // pressed: a fine blue arc round it
+                c.drawArc(new RectF(x - glyphSize, y - glyphSize, x + glyphSize, y + glyphSize), -90, 360, false, mark);
+            }
         }
-        c.drawCircle(cx, cy, 1.6f * density, dot);   // the centre, as on Time's dials
+        glyph.setAlpha(255);
+        dot.setAlpha(255);
+        c.drawCircle(cx, cy, 1.6f * density * intro, dot);   // the centre, as on Time's dials
     }
 
     private int catAt(float x, float y) {
@@ -123,6 +153,13 @@ final class RingView extends View {
             }
         }
         return best;
+    }
+
+    /** The ring's middle on the screen: the circle of apps opens from the icon, away from it. */
+    float[] centreOnScreen() {
+        int[] loc = new int[2];
+        getLocationOnScreen(loc);
+        return new float[]{loc[0] + cx, loc[1] + cy, radius};
     }
 
     private void open(boolean held) {
@@ -144,7 +181,7 @@ final class RingView extends View {
             case MotionEvent.ACTION_DOWN:
                 down = catAt(e.getX(), e.getY());
                 opened = false;
-                if (down < 0) return super.onTouchEvent(e);   // not on an icon: long press moves the ring
+                if (down < 0) return super.onTouchEvent(e);   // not on an icon: a long press is the page's menu
                 downX = e.getX();
                 downY = e.getY();
                 getParent().requestDisallowInterceptTouchEvent(true);   // no drawer swipe from an icon

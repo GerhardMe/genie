@@ -32,13 +32,14 @@ final class Fan extends View {
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), glyph = new Paint(Paint.ANTI_ALIAS_FLAG),
             dot = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG), small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF dst = new RectF();
+    private final RectF dst = new RectF(), arc = new RectF();
+    private final Paint hand = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Cats.Cat cat;
     private List<AppTile.App> apps = new ArrayList<>();
     private float[] px = new float[0], py = new float[0];
     private final List<Float> radii = new ArrayList<>();
     private float cx, cy, fromX, fromY, icon, t;
-    private int selected = -1, scrim;
+    private int selected = -1;
     private boolean outside;   // the finger is past the circle (or back in its middle): letting go closes it
     private boolean closing, held;
     private ValueAnimator anim;
@@ -55,6 +56,9 @@ final class Fan extends View {
         glyph.setStrokeJoin(Paint.Join.ROUND);
         glyph.setStrokeWidth(1.4f);
         label.setTextAlign(Paint.Align.CENTER);
+        hand.setColor(Look.ACCENT);
+        hand.setStrokeWidth(Math.max(1f, 1.4f * density));
+        hand.setStrokeCap(Paint.Cap.ROUND);
         label.setTextSize(16 * density);
         small.setTextAlign(Paint.Align.CENTER);
         small.setTextSize(13 * density);
@@ -64,32 +68,30 @@ final class Fan extends View {
         return cat != null && !closing;
     }
 
-    /**
-     * Opens around rawX,rawY (the icon's place on the screen); `inset`: the system bars, kept clear.
-     * dark: dark lines on a light veil (a light wallpaper); else light on dark.
-     */
+    /** Opens around rawX,rawY (the icon's place on the screen), in the ring's colours; `inset`: the system bars, kept clear. */
     void open(Cats.Cat cat, List<AppTile.App> apps, float rawX, float rawY, int iconSize, int insetTop, int insetBottom,
-              boolean dark, boolean held) {
+              Look look, boolean held) {
         this.cat = cat;
         this.apps = apps;
         closing = false;
         selected = -1;
         outside = false;
         this.held = held;
-        int fg = dark ? 0xFF1F2328 : 0xFFFFFFFF;
-        scrim = dark ? 0xD9F2F3F5 : 0xB3000000;
+        int fg = look.ringLine();
         line.setColor(fg);
-        line.setAlpha(110);
+        line.setAlpha(150);
         glyph.setColor(fg);
         dot.setColor(fg);
         label.setColor(fg);
         small.setColor(fg);
-        small.setAlpha(170);
+        small.setAlpha(190);
         getLocationOnScreen(loc);
         fromX = rawX - loc[0];
         fromY = rawY - loc[1];
         icon = iconSize;
         arrange(insetTop, insetBottom);
+        float unit = radii.get(0);   // shadows as the ring's, so lines and names read on any wallpaper
+        for (Paint q : new Paint[]{line, glyph, dot, label, small}) Look.shadow(q, look.ringShadow, look.ringShadowOf(), unit);
         animateTo(1);
     }
 
@@ -235,21 +237,52 @@ final class Fan extends View {
         return (float) (d > Math.PI ? 2 * Math.PI - d : d);
     }
 
+    /** Degrees clockwise from the top, 0..360. */
+    private float bearing(float x, float y) {
+        float d = (float) Math.toDegrees(Math.atan2(y - cy, x - cx)) + 90;
+        return d < 0 ? d + 360 : d;
+    }
+
+    private static float clamp(float v) {
+        return Math.max(0, Math.min(1, v));
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         if (cat == null) return;
-        int a = Math.round(Color.alpha(scrim) * t);
-        c.drawColor((scrim & 0x00FFFFFF) | (a << 24));
         float ox = fromX + (cx - fromX) * t, oy = fromY + (cy - fromY) * t;   // grows out of the ring icon
-        int lineAlpha = line.getAlpha();
-        line.setAlpha(Math.round(lineAlpha * t));
-        for (float r : radii) c.drawCircle(ox, oy, r * (0.6f + 0.4f * t), line);
-        line.setAlpha(lineAlpha);
+        float grow = 0.6f + 0.4f * t, sweep = 360 * t;
+        // the circles sweep round from the top, as the ring draws itself
+        for (float r : radii) {
+            float rr = r * grow;
+            arc.set(ox - rr, oy - rr, ox + rr, oy + rr);
+            c.drawArc(arc, -90, sweep, false, line);
+        }
+        // a fine tick outside the outer circle for each app: a dial for the apps
+        float outerR = radii.get(0) * grow;
+        for (int i = 0; i < px.length; i++) {
+            if (bearing(px[i], py[i]) > sweep) continue;
+            double a = Math.atan2(py[i] - cy, px[i] - cx);
+            float r0 = outerR + icon * 0.62f, r1 = r0 + (i == selected ? 7 : 4) * density;
+            Paint p = i == selected ? hand : line;
+            c.drawLine(ox + (float) Math.cos(a) * r0, oy + (float) Math.sin(a) * r0,
+                    ox + (float) Math.cos(a) * r1, oy + (float) Math.sin(a) * r1, p);
+        }
+        // the chosen app: a fine blue line to it from the middle, like a hand on a dial
+        if (selected >= 0) {
+            double a = Math.atan2(py[selected] - cy, px[selected] - cx);
+            float len = (float) Math.hypot(px[selected] - cx, py[selected] - cy) * grow - icon * 0.7f;
+            float start = 24 * density;
+            if (len > start) {
+                c.drawLine(ox + (float) Math.cos(a) * start, oy + (float) Math.sin(a) * start,
+                        ox + (float) Math.cos(a) * len, oy + (float) Math.sin(a) * len, hand);
+            }
+        }
 
         int glyphAlpha = Math.round(255 * t);
         glyph.setAlpha(glyphAlpha);
         dot.setAlpha(glyphAlpha);
-        float g = 34 * density;
+        float g = 30 * density;
         cat.draw(c, ox, oy - g * 0.35f, g, glyph, dot);
         String text = selected >= 0 ? apps.get(selected).label : apps.isEmpty() ? "No apps here yet"
                 : outside && held ? "Let go to close" : cat.name;
@@ -258,24 +291,21 @@ final class Fan extends View {
                 TextUtils.TruncateAt.END);
         c.drawText(fit, 0, fit.length(), ox, oy + g * 0.5f + label.getTextSize(), label);
         if (apps.isEmpty()) {
-            small.setAlpha(Math.round(170 * t));
+            small.setAlpha(Math.round(190 * t));
             c.drawText("Long-press an app in the list", ox, oy + g * 0.5f + label.getTextSize() * 2.3f, small);
             c.drawText("and choose Ring categories", ox, oy + g * 0.5f + label.getTextSize() * 3.3f, small);
         }
 
-        bmp.setAlpha(Math.round(255 * t));
+        // the icons arrive as the sweep passes them
         for (int i = 0; i < px.length; i++) {
+            float come = clamp((sweep - bearing(px[i], py[i])) / 40f);
+            if (come <= 0) continue;
             AppTile.App app = apps.get(i);
-            float x = ox + (px[i] - cx) * (0.6f + 0.4f * t), y = oy + (py[i] - cy) * (0.6f + 0.4f * t);
-            float s = icon * (i == selected ? 1.3f : 1f) / 2f;
+            float x = ox + (px[i] - cx) * grow, y = oy + (py[i] - cy) * grow;
+            float s = icon * (0.7f + 0.3f * come) * (i == selected ? 1.25f : 1f) / 2f;
             dst.set(x - s, y - s, x + s, y + s);
+            bmp.setAlpha(Math.round(255 * come));
             if (app.icon != null) c.drawBitmap(app.icon, null, dst, bmp);
-        }
-    }
-
-    private static final class Color {
-        static int alpha(int c) {
-            return c >>> 24;
         }
     }
 }

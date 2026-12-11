@@ -20,17 +20,22 @@ final class Look {
     static final String[] SCHEMES = {"auto", "light", "dark", "black", "wallpaper"};
     static final String[] SCHEME_NAMES = {"Auto", "Light", "Dark", "Black", "Wallpaper"};
 
-    int cols = 4, rows = 6;
+    int cols = 4, rows = 5;
+    /** Order of the list of all apps: most used first, A to Z, or least used first. */
+    String sort = "used";
+    static final String[] SORTS = {"used", "name", "least"};
+    static final String[] SORT_NAMES = {"Most used", "A–Z", "Least used"};
+    /** Arch's blue: a touch of it where the finger points (the line to the chosen app). */
+    static final int ACCENT = 0xFF1793D1;
     String icons = "colour", shape = "system", scheme = "auto";
     boolean labels = true;
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
-    // the ring, within its place on the page: as Time's widgets (size, up/down, left/centre/right, shadow, colours)
-    float ringSize = 0.85f, ringVpos = 0.5f, ringShadow = 0.5f;
-    String ringAlign = "center";
+    // the ring: centred, as far from the bottom as from the sides, so its size is its place; shadow and colours as Time's widgets
+    float ringSize = 0.8f, ringShadow = 0.5f;
     int ringColor, ringShadowColor;   // 0: automatic (white, or dark on a light wallpaper)
     /** Ring colour pairs (line, shadow), Time's light ones and its plain white. */
-    static final int[][] RING_PAIRS = {{0xFFFFFFFF, 0xFF000000}, {0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446},
+    static final int[][] RING_PAIRS = {{0xFFFFFFFF, 0xFF000000}, {ACCENT, 0xFF0B1E2B}, {0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446},
             {0xFFEEF1EE, 0xFF465448}, {0xFFEEF1F5, 0xFF46526A}, {0xFFFBEFE9, 0xFF7A4A38}, {0xFF111111, 0xFFFFFFFF},
             {0xFF5C5C5C, 0xFFFFFFFF}};
 
@@ -43,16 +48,15 @@ final class Look {
         SharedPreferences p = prefs(c);
         Look l = new Look();
         l.cols = p.getInt("cols", 4);
-        l.rows = p.getInt("rows", 6);
+        l.rows = p.getInt("rows", 5);
+        l.sort = p.getString("sort", "used");
         l.icons = p.getString("icons", "colour");
         l.shape = p.getString("shape", "system");
         l.scheme = p.getString("scheme", "auto");
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
-        l.ringSize = p.getFloat("ringSize", 0.85f);
-        l.ringVpos = p.getFloat("ringVpos", 0.5f);
+        l.ringSize = p.getFloat("ringSize", 0.8f);
         l.ringShadow = p.getFloat("ringShadow", 0.5f);
-        l.ringAlign = p.getString("ringAlign", "center");
         l.ringColor = p.getInt("ringColor", 0);
         l.ringShadowColor = p.getInt("ringShadowColor", 0);
         l.resolve(c);
@@ -62,15 +66,15 @@ final class Look {
     void save(Context c) {
         prefs(c).edit().putInt("cols", cols).putInt("rows", rows).putString("icons", icons)
                 .putString("shape", shape).putString("scheme", scheme).putBoolean("labels", labels)
-                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putFloat("ringVpos", ringVpos)
-                .putFloat("ringShadow", ringShadow).putString("ringAlign", ringAlign).putInt("ringColor", ringColor)
+                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putString("sort", sort)
+                .putFloat("ringShadow", ringShadow).putInt("ringColor", ringColor)
                 .putInt("ringShadowColor", ringShadowColor).apply();
     }
 
     /** Everything the home page shows depends on: when it changes, the page is drawn again. */
     String pageKey() {
         return cols + "/" + rows + "/" + labels + "/" + labelShadow + "/" + iconKey() + "/" + darkHomeText + "/" + ringSize
-                + "/" + ringVpos + "/" + ringShadow + "/" + ringAlign + "/" + ringColor + "/" + ringShadowColor + "/" + text + "/" + panel;
+                + "/" + ringShadow + "/" + ringColor + "/" + ringShadowColor + "/" + text + "/" + panel;
     }
 
     /** The names on the wallpaper, and their shadow's colour. */
