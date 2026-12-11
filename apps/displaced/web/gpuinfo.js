@@ -16,6 +16,22 @@
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(box));
   put('threads: ' + (typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated ? 'yes' : 'no') +
       ', cores ' + (navigator.hardwareConcurrency || '?'));
+  // JIT: GrapheneOS can turn JavaScript JIT off for an app's WebView (Settings > Apps > the app),
+  // and then WebAssembly runs in an interpreter, many times slower. A tiny WebAssembly loop tells:
+  // 20 million rounds take some 20-60 ms compiled, a second or more interpreted.
+  try {
+    const bytes = new Uint8Array([0,0x61,0x73,0x6d,1,0,0,0, 1,6,1,0x60,1,0x7f,1,0x7f, 3,2,1,0, 7,5,1,1,0x66,0,0,
+      0x0a,0x23,1,0x21, 1,1,0x7f, 2,0x40, 3,0x40, 0x20,0,0x45,0x0d,1, 0x20,1,0x20,0,0x6a,0x21,1,
+      0x20,0,0x41,1,0x6b,0x21,0, 0x0c,0, 0x0b,0x0b, 0x20,1,0x0b]); // f(n): the sum n + (n-1) + ... + 1
+    const f = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.f;
+    f(1000);
+    const t0 = performance.now();
+    f(2e7);
+    const ms = performance.now() - t0;
+    window.__wasmProbeMs = ms;
+    put('JIT: ' + (ms < 250 ? 'on' : 'OFF? WebAssembly looks interpreted: allow JavaScript JIT for this app ' +
+        '(Android Settings > Apps > Displaced)') + ' (' + ms.toFixed(0) + ' ms probe)');
+  } catch (e) { put('JIT: probe failed ' + e.message); }
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     put('WebGL2: ' + (gl ? 'yes' : 'no'));
@@ -43,6 +59,13 @@
     else if (st.failed) t = 'CPU (WebGPU failed, see the console)';
     else if (st.dispatches > 0) t = 'WebGPU (' + st.dispatches + ' dispatches a frame, ' + st.waitMs.toFixed(1) + ' ms waiting)';
     else t = 'CPU (WebGPU ready)';
+    // Without threads the CPU ray tracer also runs in trace workers (index.html; Module.traceStatus
+    // from the engine's lockstep: those in step trace a share of the columns).
+    const tw = window.Module && Module.traceWorkers;
+    if (tw && t.startsWith('CPU')) {
+      const s = Module.traceStatus || {live: 0, loading: tw.length};
+      t += ', with ' + s.live + ' of ' + tw.length + ' trace workers' + (s.loading ? ' (' + s.loading + ' loading)' : '');
+    }
     last = 'ray tracer: ' + t;
     show();
   };

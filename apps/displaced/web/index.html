@@ -63,24 +63,30 @@
   var build = threads ? 'game-mt.js' : 'game-st.js';
   console.log('Displaced: ' + (threads ? 'threaded' : 'one-thread') + ' build');
 
+  // The game's environment (the same for the trace workers below).
+  var env = {
+    SDL_EMSCRIPTEN_ASYNCIFY: '0',       // only the game loop yields (emscripten_sleep)
+    DISPLACED_MINIMAP_SCALE: '2',       // the minimap painted at twice its size: the canvas has the screen's pixels
+    DISPLACED_DISPLAY: 'sdl',           // the GL canvas wants desktop OpenGL; SDL's renderer draws via WebGL
+    // The game draws in CSS pixels; the ray tracer traces a column per screen pixel.
+    DISPLACED_COLUMNS: window.__columns || String(Math.min(4, window.devicePixelRatio || 1)),
+    // The eye layout: the two strips as a pointed eye near the top, the round panel much
+    // larger in the bottom-right corner.
+    DISPLACED_LAYOUT: window.__layout || 'eye',
+    // Foveated columns: full density in the middle of the view, FOVEA of it at the sides
+    // (about half the columns traced; the sides drawn blurred). 1 = uniform. The CPU ray
+    // tracer's only: the WebGPU one traces uniform columns.
+    DISPLACED_FOVEA: window.__fovea || '0.25',
+  };
+  // Tests may set more (e.g. DISPLACED_TRACER for --strips-save, DISPLACED_LOCKSTEP_CHECK=1).
+  if (window.__env) for (var k in window.__env) env[k] = String(window.__env[k]);
+  var args = window.__args || [];
+
   window.Module = {
     canvas: document.getElementById('canvas'),
-    arguments: window.__args || [],
+    arguments: args,
     preRun: [function () {
-      ENV.SDL_EMSCRIPTEN_ASYNCIFY = '0';     // only the game loop yields (emscripten_sleep)
-      ENV.DISPLACED_MINIMAP_SCALE = '2';      // the minimap painted at twice its size: the canvas has the screen's pixels
-      ENV.DISPLACED_DISPLAY = 'sdl';          // the GL canvas wants desktop OpenGL; SDL's renderer draws via WebGL
-      // The game draws in CSS pixels; the ray tracer traces a column per screen pixel.
-      ENV.DISPLACED_COLUMNS = window.__columns || String(Math.min(4, window.devicePixelRatio || 1));
-      // The eye layout: the two strips as a pointed eye near the top, the round panel much
-      // larger in the bottom-right corner.
-      ENV.DISPLACED_LAYOUT = window.__layout || 'eye';
-      // Foveated columns: full density in the middle of the view, FOVEA of it at the sides
-      // (about half the columns traced; the sides drawn blurred). 1 = uniform. The CPU ray
-      // tracer's only: the WebGPU one traces uniform columns.
-      ENV.DISPLACED_FOVEA = window.__fovea || '0.25';
-      // Tests may set more (e.g. DISPLACED_TRACER for --strips-save).
-      if (window.__env) for (var k in window.__env) ENV[k] = String(window.__env[k]);
+      for (var k in env) ENV[k] = env[k];
     }],
     print: function (t) {
       console.log(t);
@@ -131,6 +137,30 @@
     }).catch(function (e) { window.__webgpuStatus = 'error: ' + (e && e.message || e); });
   }
 
+  // Trace workers: without threads, and without WebGPU to trace on, the one-thread game runs again
+  // in a few Web Workers (trace_worker.js), each loading the map at the same time as this one, then
+  // stepping the same world with this one's input and tracing a share of the eyes' columns (the
+  // engine's lockstep.hpp): the CPU ray tracer on several cores. Handed to the game as
+  // Module.traceWorkers, each collecting its messages in `inbox` until the game takes it over.
+  // How many: ?workers=n (or window.__workers; 0 = none), else one fewer than the cores, at most 4
+  // (each holds the map: a few hundred MB). Only for play (no mode arguments; a map is passed on).
+  function startWorkers() {
+    if (threads || Module.webgpuDevice || args.some(function (a) { return /^--/.test(a); })) return;
+    var asked = window.__workers != null ? String(window.__workers) : (/[?&]workers=(\d+)/.exec(location.search) || [])[1];
+    var n = asked != null ? +asked : Math.min(4, (navigator.hardwareConcurrency || 1) - 1);
+    Module.traceWorkers = [];
+    for (var i = 0; i < n; i++) {
+      var w;
+      try { w = new Worker('trace_worker.js'); } catch (e) { console.log('Trace workers: ' + e.message); break; }
+      w.inbox = [];
+      w.onmessage = function (e) { this.inbox.push(e.data); };
+      w.onerror = function (e) { this.inbox.push({error: e.message || 'error'}); e.preventDefault(); };
+      w.postMessage({start: {index: i, args: args, env: env}});
+      Module.traceWorkers.push(w);
+    }
+    console.log('Displaced: ' + Module.traceWorkers.length + ' trace workers');
+  }
+
   function load(src, then) {
     var s = document.createElement('script');
     s.src = src;
@@ -139,7 +169,7 @@
     document.body.appendChild(s);
   }
   show('Loading…', 0);
-  webgpu().then(function () { load('assets.js', function () { load(build); }); });
+  webgpu().then(function () { startWorkers(); load('assets.js', function () { load(build); }); });
 })();
 </script>
 </body>
