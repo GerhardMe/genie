@@ -1126,6 +1126,7 @@ function ring(info) {
   if (r.kind === 't') r.sound = { start: now, end: now };
   r.end = Math.max(r.light.end, r.sound.end, r.wake);
   $('#ring').hidden = false;
+  noZoom(true);
   $('#r-label').textContent = a.label || (r.kind === 't' ? 'Timer' : r.kind === 's' ? 'Snoozed alarm' : 'Alarm');
   $('#r-snooze').hidden = !a.snooze;
   $('#r-scrub').hidden = !r.preview;
@@ -1138,6 +1139,13 @@ function ring(info) {
   r.level = () => Math.pow(along(r.sound), 1.6);
   r.timer = setInterval(stepRing, 250);
   stepRing();
+}
+// While it rings the page can't be zoomed, and a zoom from before is undone (a fixed scale does both).
+function noZoom(on) {
+  const m = document.querySelector('meta[name=viewport]');
+  if (!m) return;
+  if (!m.dataset.free) m.dataset.free = m.content;
+  m.content = on ? m.dataset.free + ', minimum-scale=1, maximum-scale=1, user-scalable=no' : m.dataset.free;
 }
 // The ringing's clock: the real time, or in a Try, wherever the time slider has moved it to.
 const ringNow = () => Date.now() + (R && R.shift || 0);
@@ -1206,6 +1214,7 @@ function stopRing(restore = true) {
   }
   R = null;
   $('#ring').hidden = true;
+  noZoom(false);
   applyTheme();
 }
 function stop(snooze) {
