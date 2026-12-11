@@ -113,7 +113,6 @@
   <div class="row"><span>Ants</span><input id="sAnts" type="range" min="3" max="40" step="1"><span class="n" id="sAntsN"></span></div>
   <button id="sMove">Ants move eggs: busy<small></small></button>
   <button id="sFoes" class="more">Critters<small id="sFoesInfo"></small></button>
-  <button id="sDig">Dig with your finger: on<small>Drag through the soil to dig your own tunnels</small></button>
   <button id="sSkin">Look: Ant farm<small>Sky, grass and a glass of earth</small></button>
   <button id="sLabels">Labels: off</button>
   <button id="sStatus">Status bar: hidden<small>Anthill fills the screen up to the top edge</small></button>
@@ -1667,7 +1666,9 @@ function drawWater() {   // drawn behind the soil, so it only shows in the tunne
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
     let left = R.flow;
+    const surface = R.ch && R.level > 0 ? floodTop(R) : Infinity;
     for (let k = 1; k < pts.length; k++) {
+      if (pts[k].y > surface) break;                    // it disappears into the pool
       const d = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
       if (left < d) { const u = left / (d || 1); ctx.lineTo(pts[k - 1].x + (pts[k].x - pts[k - 1].x) * u, pts[k - 1].y + (pts[k].y - pts[k - 1].y) * u); break; }
       left -= d; ctx.lineTo(pts[k].x, pts[k].y);
@@ -1677,19 +1678,42 @@ function drawWater() {   // drawn behind the soil, so it only shows in the tunne
     ctx.strokeStyle = 'rgba(220,240,255,.7)'; ctx.lineWidth = 1.4; ctx.stroke();
     ctx.restore();
   }
-  if (R.ch && R.level > 0) {
-    const g = roomGeo(R.ch), bottom = g.y + g.ryb + CH, top = bottom - (g.ry + g.ryb + CH) * R.level;
-    ctx.fillStyle = 'rgba(70,130,200,.55)';
-    ctx.beginPath(); ctx.moveTo(g.x - g.rx - 30, bottom);
-    for (let x = -g.rx - 30; x <= g.rx + 30; x += 6) ctx.lineTo(g.x + x, top + Math.sin(x * 0.12 + t * 0.004) * 1.5);
-    ctx.lineTo(g.x + g.rx + 30, bottom); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(220,240,255,.6)'; ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    for (let x = -g.rx - 30; x <= g.rx + 30; x += 6) ctx.lineTo(g.x + x, top + Math.sin(x * 0.12 + t * 0.004) * 1.5);
-    ctx.stroke();
-  }
 }
-
+function floodTop(R) { const g = roomGeo(R.ch), bottom = g.y + g.ryb + CH; return bottom - (g.ry + g.ryb + CH * 1.5) * R.level; }
+/** The water in the flooded room: the room's own rounded shape, filled up to a flat, rippling surface. */
+function drawFlood() {
+  const R = rain;
+  if (!R || !R.ch || R.level <= 0) return;
+  const g = roomGeo(R.ch), rad = Math.max(CW, CH) * 0.78 - 0.5;
+  const bottom = g.y + g.ryb + CH, top = floodTop(R);
+  const surf = x => top + Math.sin(x * 0.09 + t * 0.004) * 1.2;
+  ctx.save();
+  ctx.beginPath();                                       // only below the surface
+  ctx.moveTo(g.x - g.rx - 40, H);
+  for (let x = g.x - g.rx - 40; x <= g.x + g.rx + 40; x += 5) ctx.lineTo(x, surf(x));
+  ctx.lineTo(g.x + g.rx + 40, H); ctx.closePath(); ctx.clip();
+  ctx.beginPath();                                       // the room's dug cells (and any tunnel mouth beside it)
+  const c0 = Math.max(0, Math.floor((g.x - g.rx) / CW) - 3), c1 = Math.min(GX - 1, Math.ceil((g.x + g.rx) / CW) + 3);
+  const r0 = Math.max(AIR, cellAt(0, top) / GX | 0), r1 = Math.min(ROWS - 1, cellAt(0, bottom + CH) / GX | 0);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (!dug[r * GX + c]) continue;
+    const px = cellX(c), py = cellY(r);
+    ctx.moveTo(px + rad, py); ctx.arc(px, py, rad, 0, 7);
+  }
+  ctx.fillStyle = 'rgba(66,124,192,.62)'; ctx.fill();
+  ctx.restore();
+  ctx.save();                                            // the surface line, only where there is water under it
+  ctx.beginPath();
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (dug[r * GX + c]) { const px = cellX(c), py = cellY(r); ctx.moveTo(px + rad, py); ctx.arc(px, py, rad, 0, 7); }
+  }
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(225,242,255,.75)'; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let x = g.x - g.rx - 40; x <= g.x + g.rx + 40; x += 5) ctx.lineTo(x, surf(x));
+  ctx.stroke();
+  ctx.restore();
+}
 // ------------------------------------------------------------------ the earthworm
 // Wriggles through the soil (it doesn't dig the ants' tunnels). When it pokes into a tunnel the ants come to look.
 let worm = null;
@@ -2060,6 +2084,7 @@ function draw() {
   if (anteater && anteater.tongue) drawTongue();
   if (soilC) ctx.drawImage(soilC, 0, 0, W, H);
   if (!nest) return;
+  if (rain) drawFlood();
   drawSurface();
   drawPantry(); drawBrood();
   if (worm) drawWorm(worm);
@@ -2281,7 +2306,7 @@ cv.addEventListener('pointermove', e => {
     const dx = x - swipe.x, dy = y - swipe.y;
     if (!swipe.mode) {
       if (dy < -14 && -dy > Math.abs(dx) * 1.2) { swipe.mode = 'pull'; prepareDrawer(); drawer.classList.add('dragging'); }
-      else if (Math.hypot(dx, dy) > 12) swipe.mode = fingerDig && swipe.y > GROUND ? 'dig' : 'shoo';
+      else if (Math.hypot(dx, dy) > 12) swipe.mode = 'shoo';
     }
     if (swipe.mode === 'pull') {
       const now = performance.now();
@@ -2289,7 +2314,6 @@ cv.addEventListener('pointermove', e => {
       drawerAt(Math.max(0, H - drawer.offsetTop + dy));
       return;
     }
-    if (swipe.mode === 'dig') digLine(swipe.lx, swipe.ly, x, y);
     if (swipe.mode) shoo(x, y);
     swipe.lx = x; swipe.ly = y; swipe.lt = performance.now();
     return;
@@ -2351,19 +2375,6 @@ function dropEgg(e, x, y) {
   }
   e.state = 'loose'; e.vy = 0;
   if (y > GROUND && solidAt(x, y)) { const p = ptOf(nearestOpen(cellAt(x, y))); e.x = p.x; e.y = p.y; }
-}
-
-/** Dragging a finger through the soil digs a tunnel. */
-let fingerDig = store.get('dig', true);
-function digLine(x0, y0, x1, y1) {
-  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / (CW * 0.6)));
-  let got = 0;
-  for (let k = 1; k <= n; k++) {
-    const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n;
-    if (y < GROUND + 2 || x < 0 || x > W) continue;
-    got += digAround(cellAt(x, y), 1.4, true);
-  }
-  if (got) { crumbs(x1, y1, Math.min(5, got), DIRT); if (Math.random() < 0.3) buzz(3); }
 }
 
 function launchApp(a) {     // from the app list
@@ -2477,10 +2488,6 @@ const moveBtn = document.getElementById('sMove');
 function setMoveLbl() { moveBtn.firstChild.textContent = 'Ants move eggs: ' + moveMode; moveBtn.querySelector('small').textContent = MOVE_TEXT[moveMode]; }
 setMoveLbl();
 moveBtn.onclick = () => { moveMode = { busy: 'calm', calm: 'off', off: 'busy' }[moveMode]; store.set('move', moveMode); setMoveLbl(); nextTidy = performance.now() + 3000; };
-const digBtn = document.getElementById('sDig');
-const setDigLbl = () => digBtn.firstChild.textContent = 'Dig with your finger: ' + (fingerDig ? 'on' : 'off');
-setDigLbl();
-digBtn.onclick = () => { fingerDig = !fingerDig; store.set('dig', fingerDig); setDigLbl(); };
 const freshBtn = document.getElementById('sFresh');
 let freshArmed = 0;
 freshBtn.onclick = () => {
