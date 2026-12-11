@@ -70,8 +70,8 @@
       ENV.SDL_EMSCRIPTEN_ASYNCIFY = '0';     // only the game loop yields (emscripten_sleep)
       ENV.DISPLACED_MINIMAP_SCALE = '2';      // the minimap painted at twice its size: the canvas has the screen's pixels
       ENV.DISPLACED_DISPLAY = 'sdl';          // the GL canvas wants desktop OpenGL; SDL's renderer draws via WebGL
-      // One thread (the app): the ray tracer traces half the columns, stretched over the strips.
-      if (!threads) ENV.DISPLACED_COLUMNS = window.__columns || '0.5';
+      // The game draws in CSS pixels; the ray tracer traces a column per screen pixel.
+      ENV.DISPLACED_COLUMNS = window.__columns || String(Math.min(4, window.devicePixelRatio || 1));
     }],
     print: function (t) {
       console.log(t);
