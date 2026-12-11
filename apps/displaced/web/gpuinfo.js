@@ -59,6 +59,13 @@
     else if (st.failed) t = 'CPU (WebGPU failed, see the console)';
     else if (st.dispatches > 0) t = 'WebGPU (' + st.dispatches + ' dispatches a frame, ' + st.waitMs.toFixed(1) + ' ms waiting)';
     else t = 'CPU (WebGPU ready)';
+    // Without threads the CPU ray tracer also runs in trace workers (index.html; Module.traceStatus
+    // from the engine's lockstep: those in step trace a share of the columns).
+    const tw = window.Module && Module.traceWorkers;
+    if (tw && t.startsWith('CPU')) {
+      const s = Module.traceStatus || {live: 0, loading: tw.length};
+      t += ', with ' + s.live + ' of ' + tw.length + ' trace workers' + (s.loading ? ' (' + s.loading + ' loading)' : '');
+    }
     last = 'ray tracer: ' + t;
     show();
   };
