@@ -1,0 +1,2713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Anthill</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a180d; font-family: system-ui, sans-serif; user-select: none; touch-action: none; }
+  canvas { position: fixed; left: 0; top: 0; display: block; }
+  :root { --sat: 0px; }   /* the status bar drawn over the top of the farm */
+  .bar { position: fixed; top: calc(10px + var(--sat)); left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+  .round { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35);
+           background: rgba(255,250,240,.22); color: #fffaf0; font-size: 20px; display: flex; align-items: center; justify-content: center;
+           backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #search { pointer-events: auto; flex: 1; display: none; height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.35);
+            background: rgba(48,30,16,.6); color: #fff; font-size: 16px; padding: 0 18px; outline: none; backdrop-filter: blur(6px); }
+  #search::placeholder { color: rgba(255,240,220,.65); }
+  .bar.searching #search { display: block; }
+  .bar.searching #gear { display: none; }
+  #sheet { position: fixed; left: 12px; right: 12px; bottom: 12px; padding: 8px; border-radius: 22px; background: rgba(40,25,14,.94);
+           border: 1px solid rgba(255,235,205,.18); max-height: calc(100% - 24px - var(--sat)); overflow-y: auto; touch-action: pan-y;
+           transform: translateY(120%); transition: transform .25s ease; color: #f8ecd9; }
+  #sheet.open { transform: none; }
+  #sheet h2 { margin: 10px 14px 6px; font-size: 17px; }
+  #sheet button { display: block; width: 100%; text-align: left; padding: 13px 14px; border: 0; border-radius: 14px; background: none; color: inherit; font-size: 15px; }
+  #sheet button:active { background: rgba(255,255,255,.08); }
+  #sheet small { display: block; opacity: .65; margin-top: 2px; }
+  #sheet .credit { margin: 6px 14px 2px; font-size: 13px; opacity: .7; }
+  #sheet .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 15px; }
+  #sheet .row span { flex: none; }
+  #sheet .row .n { min-width: 2ch; text-align: right; opacity: .75; font-variant-numeric: tabular-nums; }
+  #foes, #sheet.foes #sheetMain { display: none; }
+  #sheet #sClose { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+                   display: flex; align-items: center; justify-content: center; opacity: .75; }
+  #sheet #sFoesBack { display: inline-flex; width: 36px; height: 36px; padding: 0; margin: -8px 2px -8px -10px; vertical-align: middle;
+                      align-items: center; justify-content: center; border-radius: 50%; opacity: .8; }
+  #sheet.foes #foes { display: block; }
+  #sheet button.more { position: relative; padding-right: 36px; }
+  #sheet button.more::after { content: ''; position: absolute; right: 18px; top: 50%; width: 7px; height: 7px; margin-top: -5px;
+                              border: 2px solid currentColor; border-left: 0; border-bottom: 0; transform: rotate(45deg); opacity: .6; }
+  #sheet button.warn { color: #ffb38a; }
+  input[type=range] { flex: 1; accent-color: #f2b45a; }
+  .panel { position: fixed; inset: 0; background: rgba(36,22,12,.97); color: #f8ecd9; display: none; flex-direction: column;
+           padding-top: max(env(safe-area-inset-top), var(--sat)); }
+  .panel.open { display: flex; }
+  .panel header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .panel header h2 { margin: 0; font-size: 18px; }
+  .panel header small { display: block; opacity: .65; font-weight: 400; font-size: 13px; }
+  .panel header button { border: 0; background: #f2b45a; color: #3a2410; font-weight: 600; font-size: 15px; padding: 9px 16px; border-radius: 18px; }
+  .panel ul { list-style: none; margin: 0; padding: 6px 0 24px; overflow-y: auto; touch-action: pan-y; }
+  .panel li { display: flex; align-items: center; gap: 14px; padding: 9px 18px; font-size: 15px; }
+  .panel li img { width: 40px; height: 40px; border-radius: 50%; flex: none; }
+  .panel li span { flex: 1; }
+  .pill { flex: none; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 14px; border-radius: 18px;
+          border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); color: #f8ecd9; font-size: 13px; }
+  .pill::after { content: ''; width: 5px; height: 5px; margin: 0 0 3px 2px; border: 2px solid currentColor; border-top: 0; border-left: 0;
+                 transform: rotate(45deg); opacity: .7; }
+  .pill.g-protected, .pill.g-always { border-color: #f2b45a; color: #f6c77f; }
+  .pill.g-hidden { opacity: .55; }
+  #pickPop { position: fixed; z-index: 30; display: none; width: 230px; padding: 6px; border-radius: 16px; background: rgba(40,25,14,.98);
+             border: 1px solid rgba(255,255,255,.18); color: #f8ecd9; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  #pickPop.open { display: block; }
+  #pickPop button { display: block; width: 100%; text-align: left; padding: 10px 30px 10px 12px; border: 0; border-radius: 10px; background: none;
+                    color: inherit; font-size: 15px; position: relative; }
+  #pickPop button small { display: block; font-size: 12px; opacity: .6; margin-top: 1px; }
+  #pickPop button.on { background: rgba(242,180,90,.18); }
+  #pickPop button.on::after { content: '✓'; position: absolute; right: 12px; top: 10px; color: #f6c77f; }
+  #pickPop button:active { background: rgba(255,255,255,.08); }
+  .panel input { margin: 10px 18px 4px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
+                 color: #fff; font-size: 15px; padding: 0 16px; outline: none; }
+  .panel input::placeholder { color: rgba(255,240,220,.55); }
+  #drawer.panel { top: calc(var(--sat) + 28px); padding-top: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.35);
+    display: flex; visibility: hidden; transform: translate3d(0,100%,0); will-change: transform;
+    transition: transform .38s cubic-bezier(.22,.9,.24,1), visibility 0s linear .38s; }
+  #drawer.panel.open { visibility: visible; transform: none; transition: transform .38s cubic-bezier(.22,.9,.24,1), visibility 0s; }
+  #drawer.panel.dragging { visibility: visible; transition: none; }
+  #drawer .grabber { width: 40px; height: 4px; border-radius: 2px; background: rgba(255,240,220,.35); margin: 8px auto -4px; flex: none; }
+  #drawerGrid { overscroll-behavior: contain; }
+  ul.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 6px; padding: 14px 12px 32px; }
+  ul.grid li { flex-direction: column; gap: 6px; padding: 0; font-size: 12px; text-align: center; }
+  ul.grid li img { width: 54px; height: 54px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255,240,215,.55), 0 4px 10px rgba(0,0,0,.3); }
+  ul.grid li span { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
+  ul.grid li.hidden img { opacity: .45; }
+  #menu { position: fixed; display: none; min-width: 200px; max-width: 280px; padding: 6px; border-radius: 16px; background: rgba(40,25,14,.97);
+          border: 1px solid rgba(255,255,255,.18); color: #f8ecd9; }
+  #menu.open { display: block; }
+  #menu b { display: block; padding: 8px 12px 4px; font-size: 13px; opacity: .7; font-weight: 600; }
+  #menu button { display: block; width: 100%; text-align: left; padding: 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 15px; }
+  #menu button small { display: block; opacity: .65; font-size: 12px; }
+  #menu button:active { background: rgba(255,255,255,.08); }
+  #menu button.on::after { content: ' ✓'; color: #f6c77f; }
+  #menu hr { border: 0; border-top: 1px solid rgba(255,255,255,.12); margin: 4px 8px; }
+  /* the simple look: flat and quiet */
+  body.simple { background: #7a4a2e; }
+  body.simple #sheet, body.simple #menu, body.simple #pickPop { background: rgba(64,46,34,.97); }
+  body.simple .panel { background: rgba(58,42,31,.98); }
+</style>
+</head>
+<body>
+<canvas id="farm"></canvas>
+<div class="bar" id="bar">
+  <button class="round" id="find" aria-label="Search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+  <input id="search" type="search" placeholder="Find an app…" autocomplete="off" enterkeyhint="go">
+  <button class="round" id="gear" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+</div>
+<div id="sheet">
+  <button id="sClose" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div id="sheetMain">
+  <h2>Anthill</h2>
+  <button id="sPick">Choose apps<small id="sPickInfo"></small></button>
+  <div class="row"><span>Egg size</span><input id="sSize" type="range" min="0.7" max="1.6" step="0.05"></div>
+  <div class="row"><span>Ants</span><input id="sAnts" type="range" min="3" max="40" step="1"><span class="n" id="sAntsN"></span></div>
+  <button id="sMove">Ants move eggs: busy<small></small></button>
+  <button id="sFoes" class="more">Critters<small id="sFoesInfo"></small></button>
+  <button id="sDig">Dig with your finger: on<small>Drag through the soil to dig your own tunnels</small></button>
+  <button id="sSkin">Look: Ant farm<small>Sky, grass and a glass of earth</small></button>
+  <button id="sLabels">Labels: off</button>
+  <button id="sStatus">Status bar: hidden<small>Anthill fills the screen up to the top edge</small></button>
+  <button id="sWall">Wallpaper<small>A picture behind the glass, seen through the tunnels</small></button>
+  <button id="sWallOff" style="display:none">Remove wallpaper</button>
+  <input id="wallFile" type="file" accept="image/*" hidden>
+  <button id="sHome">Make Anthill my home screen<small>Choose Anthill under "Home app"</small></button>
+  <button id="sFresh">Fresh soil<small>Fill in every tunnel; the ants start a new nest</small></button>
+  <button id="sReset">Reset usage<small>Apps you use often grow a little bigger and live near the top</small></button>
+  </div>
+  <div id="foes">
+  <h2><button id="sFoesBack" aria-label="Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>Critters</h2>
+  <button id="sAnteater">Anteater: rare<small>Pokes its long tongue down the tunnels for an egg. Tap it, or let the ants bite its tongue.</small></button>
+  <button id="sRaid">Raiders: rare<small>Red ants sneak in to steal an egg. Your ants fight back; tap a red ant to flick it away.</small></button>
+  <button id="sRain">Rain: rare<small>Water runs down the tunnels and the ants carry the eggs to dry rooms. Tap the clouds to clear them.</small></button>
+  <button id="sWorm">Earthworm: on<small>Wriggles through the soil; the ants come to look. Tap it and it dives.</small></button>
+  <p class="credit">Protected apps are safe from the anteater and the raiders, and the ants leave them where they are. Eggs that get taken come back after a while, or at once when you shake the phone.</p>
+  </div>
+</div>
+<div class="panel" id="picker">
+  <header><h2>Choose apps<small id="pickCount"></small></h2><button id="pickDone">Done</button></header>
+  <ul id="pickList"></ul>
+  <div id="pickPop"></div>
+</div>
+<div class="panel" id="drawer">
+  <div class="grabber"></div>
+  <header><h2>All apps<small id="drawerCount"></small></h2><button id="drawerDone">Done</button></header>
+  <input id="drawerFilter" type="search" placeholder="Filter…" autocomplete="off">
+  <ul class="grid" id="drawerGrid"></ul>
+</div>
+<div id="menu"><b id="menuTitle"></b>
+  <button id="mProtected">Protected<small>Always in the nest, safe from the anteater and the raiders</small></button>
+  <button id="mAlways">Always in the nest</button><button id="mVisits">Visits now and then</button><button id="mHidden">Never in the nest</button>
+  <hr id="mPinLine"><button id="mPin">Stay in this room<small>The ants leave it where it is</small></button>
+  <button id="mInfo">App info</button></div>
+<script>
+'use strict';
+const G = window.genie && window.genie.launcher || null;   // the home-screen part of window.genie
+const cv = document.getElementById('farm');
+const ctx = cv.getContext('2d', { alpha: false });
+let W = 0, H = 0, DPR = 1, TOP = 0;        // TOP: height of the status bar over the farm
+let GROUND = 100, LANE = 96, CW = 6, CH = 6; // the soil starts at GROUND; ants walk on the grass at LANE
+let t = 0, last = performance.now();
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('ah-' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('ah-' + k, JSON.stringify(v)); } catch { /* full: keep going */ } },
+};
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const buzz = p => navigator.vibrate && navigator.vibrate(p);
+function mulberry(seed) {   // a small seeded random, so the soil looks the same every time
+  return () => { seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed);
+                 x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+}
+let showLabels = store.get('labels', false);
+// Two looks: 'farm' (sky, grass and a glass of earth, with critters) and 'simple' (flat, quiet, fewer critters).
+let skin = store.get('skin', 'farm');
+const simple = () => skin === 'simple';
+
+// ------------------------------------------------------------------ apps & usage
+// allApps: everything installed. tank: the apps that live in the nest (residents).
+// eggs: what's on screen: residents, visitors the ants bring in for a while, and search results on the grass.
+let allApps = [];
+let eggs = [];
+let tank = store.get('tank', null);       // "always": lives in the nest
+let guarded = store.get('guarded', []);   // "protected": always in the nest, safe from the critters, never moved by the ants
+let hidden = store.get('hidden', []);     // "hidden": never in the nest (search and the app list still show it)
+let pins = store.get('pins', []);         // put in a room by the owner: the ants leave it there
+let homes = store.get('homes', {});       // key -> the room it lives in
+const isGuarded = e => guarded.includes(e.key);
+const isPinned = e => pins.includes(e.key);
+let eggScale = store.get('size', 1);
+let usage = store.get('usage', {});
+const icons = new Map();   // key -> image
+(function decay() {        // usage fades slowly so sizes follow current habits
+  const lastDecay = store.get('decayed', Date.now());
+  const days = (Date.now() - lastDecay) / 864e5;
+  if (days >= 1) {
+    for (const k in usage) usage[k] *= Math.pow(0.97, days);
+    store.set('usage', usage); store.set('decayed', Date.now());
+  } else if (!localStorage.getItem('ah-decayed')) store.set('decayed', Date.now());
+})();
+
+function mockApps() {      // browser preview without the Android shell
+  const names = ['Camera','Phone','Messages','Vanadium','Gallery','Clock','Calculator','Contacts','Files','Settings',
+    'Genie','Dice','Tally','Maps','Music','Notes','Weather','Calendar','Signal','Auditor','Keep','Podcasts'];
+  return names.map(n => ({ pkg: 'app.' + n.toLowerCase(), activity: 'Main', label: n }));
+}
+function mockIcon(label) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = `hsl(${Math.round(hash(label) * 360)} 65% 50%)`; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#fff'; x.font = 'bold 64px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(label[0], 64, 68);
+  return c;
+}
+function iconFor(app, onReady) {
+  const key = app.pkg + '/' + app.activity;
+  if (icons.has(key)) return icons.get(key);
+  let img;
+  if (G) {
+    img = new Image();
+    img.onload = () => onReady && onReady(img);
+    img.onerror = () => { const m = mockIcon(app.label); icons.set(key, m); onReady && onReady(m); };
+    img.src = G.iconUrl(app.pkg) + '?v=' + Date.now();
+  } else img = mockIcon(app.label);
+  icons.set(key, img);
+  return img;
+}
+function hash(s) {         // stable 0..1 per string
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
+}
+const keyOf = a => a.pkg + '/' + a.activity;
+const inTank = a => tank.includes(keyOf(a));
+const groupOf = key => tank.includes(key) ? (guarded.includes(key) ? 'protected' : 'always') : hidden.includes(key) ? 'hidden' : 'visits';
+function setGroup(key, group) {
+  tank = tank.filter(k => k !== key); hidden = hidden.filter(k => k !== key); guarded = guarded.filter(k => k !== key);
+  if (group === 'always' || group === 'protected') tank.push(key);
+  if (group === 'protected') guarded.push(key);
+  if (group === 'hidden') hidden.push(key);
+  store.set('tank', tank); store.set('hidden', hidden); store.set('guarded', guarded);
+  if (group === 'protected') letGoOf(key);
+  syncResidents(false); updatePickInfo();
+}
+
+// Coming back home (the Home button, Back from an app) asks for the list again, but icons are only redrawn when
+// the list changed or once an hour (an updated app may have a new icon).
+let appsSig = '', iconsAt = 0, loadedAt = 0, booted = false;
+function loadApps() {
+  const now = Date.now();
+  if (now - loadedAt < 1500) return;         // resume and visibilitychange both ask on the way back
+  loadedAt = now;
+  let list;
+  try { list = G ? G.apps() : mockApps(); } catch { list = []; }
+  list.sort((a, b) => a.label.localeCompare(b.label));
+  const sig = list.map(a => keyOf(a) + '|' + a.label).join('\n');
+  if (sig === appsSig && now - iconsAt < 3600e3) return;   // nothing new
+  const fresh = now - iconsAt >= 3600e3;
+  appsSig = sig;
+  allApps = list;
+  if (fresh) { icons.clear(); iconsAt = now; }
+  const installed = new Set(list.map(keyOf));
+  if (!tank) {               // first start: the 16 most used apps (alphabetical when there's no history yet)
+    tank = [...list].sort((a, b) => (usage[b.pkg] || 0) - (usage[a.pkg] || 0)).slice(0, 16).map(keyOf);
+    store.set('tank', tank);
+  }
+  tank = tank.filter(k => installed.has(k));
+  hidden = hidden.filter(k => installed.has(k));
+  guarded = guarded.filter(k => installed.has(k) && !hidden.includes(k));
+  for (const k of guarded) if (!tank.includes(k)) tank.push(k);
+  pins = pins.filter(k => tank.includes(k));
+  store.set('tank', tank); store.set('guarded', guarded); store.set('pins', pins);
+  for (const e of eggs.filter(e => !installed.has(e.key))) forget(e);
+  for (const e of eggs) {
+    const a = list.find(x => keyOf(x) === e.key); e.label = a.label;
+    if (fresh) { e.img = iconFor(a, i => { e.img = i; e.sprite = null; }); e.sprite = null; }
+  }
+  if (!nest) makeNest();
+  syncResidents(!booted);
+  booted = true;
+}
+
+function makeEgg(app, kind) {
+  const e = { ...app, key: keyOf(app), kind, state: 'new', x: W / 2, y: GROUND, vx: 0, vy: 0, r: 0, targetR: 0, rank: 0,
+              phase: Math.random() * 1000, alpha: 1, pop: 0, jy: 0, jv: 0, spin: 0, claim: null, carrier: null,
+              at: null, home: null, tmp: null, sprite: null, spriteR: 0 };
+  e.img = iconFor(app, i => { e.img = i; e.sprite = null; });
+  eggs.push(e);
+  return e;
+}
+/** An egg leaves the screen for good (uninstalled, a visitor carried out, a search result rolled away). */
+function forget(e) {
+  removeFromRoom(e);
+  if (e.carrier) { e.carrier.carry = null; if (e.carrier.job && e.carrier.job.egg === e) e.carrier.job = null; }
+  if (e.claim && e.claim.job && e.claim.job.egg === e) { e.claim.job = null; e.claim.path = null; }
+  if (anteater && anteater.tongue && anteater.tongue.egg === e) anteater.tongue.egg = null;
+  const i = eggs.indexOf(e); if (i >= 0) eggs.splice(i, 1);
+}
+
+/** Make the eggs in the nest match the roster. New residents are carried in from outside; ones that leave are carried out. */
+function syncResidents(initial) {
+  for (const a of allApps) {
+    const key = keyOf(a);
+    let e = eggs.find(x => x.key === key && x.kind !== 'search');
+    if (inTank(a)) {
+      if (!e) {
+        const s = eggs.find(x => x.key === key);           // a search result on the grass becomes a resident: the ants fetch it
+        if (s) { s.kind = 'resident'; if (s.state === 'grass' || s.state === 'roll') { s.state = 'loose'; s.vy = 0; } continue; }
+        e = makeEgg(a, 'resident');
+        sizeEggs();
+        if (initial) e.state = 'place'; else bringIn(e);
+      } else if (e.kind !== 'resident') { e.kind = 'resident'; e.leaving = false; e.leaveAt = 0; }
+    } else if (e && e.kind === 'resident') {             // no longer lives here: the ants carry it out
+      e.kind = 'visitor'; e.leaving = true; e.home = null; e.tmp = null;
+      if (e.state === 'gone') forget(e);
+    }
+  }
+  assignHomes();
+  for (const e of eggs) if (e.state === 'place') { const ch = roomOf(e); if (ch) dropInto(e, ch, true); else bringIn(e); }
+  sizeEggs();
+  wake();
+}
+
+const baseR = () => 15 * eggScale;
+function sizeEggs() {
+  const base = baseR(), max = Math.max(1, ...allApps.map(a => usage[a.pkg] || 0));
+  for (const e of eggs) {
+    const u = Math.sqrt((usage[e.pkg] || 0) / max);        // 0..1
+    e.targetR = base * (0.92 + 0.2 * u);
+    e.rank = u;
+    if (!e.r) e.r = e.targetR;
+  }
+}
+
+// ------------------------------------------------------------------ the nest: a grid of soil the ants dig
+// Row 0 is the grass (always open); rows 1.. are soil. dug[i] = 1 where there is a tunnel. plan[i] = 1 where the
+// colony means to dig (its rooms and tunnels); porder[i] says which piece of the plan a cell belongs to, so the ants
+// finish one tunnel or room before starting the next. The grid keeps its size; it stretches a little to fit the screen.
+const GX = 72, AIR = 1;
+let GYS = 0, ROWS = 0, dug = null, plan = null, porder = null, nest = null, rooms = [];
+let frontier = [], frontierDirty = true;
+const DC = [1, -1, 0, 0, 1, 1, -1, -1], DR = [0, 0, 1, -1, 1, -1, 1, -1];
+
+function setupGrid() {
+  GYS = nest.gys; ROWS = GYS + AIR;
+  dug = new Uint8Array(GX * ROWS); plan = new Uint8Array(GX * ROWS); porder = new Uint16Array(GX * ROWS);
+  for (let c = 0; c < GX; c++) dug[c] = 1;     // the grass
+  rooms = nest.rooms;
+  for (const ch of rooms) { ch.eggs = []; ch.cells = []; ch.ready = false; ch.slotKey = ''; }
+}
+function saveNest() {
+  if (!nest) return;
+  const n = { ...nest, rooms: nest.rooms.map(({ id, type, c, r, rx, ry }) => ({ id, type, c, r, rx, ry })) };
+  store.set('nest', n);
+}
+let dugTimer = 0;
+function saveDugSoon() {
+  clearTimeout(dugTimer);
+  dugTimer = setTimeout(() => {
+    const bytes = new Uint8Array(Math.ceil(dug.length / 8));
+    for (let i = 0; i < dug.length; i++) if (dug[i]) bytes[i >> 3] |= 1 << (i & 7);
+    let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    try { localStorage.setItem('ah-dug', btoa(s)); } catch { /* full */ }
+    saveNest();
+  }, 1500);
+}
+function loadNest() {
+  const n = store.get('nest', null);
+  if (!n || n.gx !== GX || !n.gys || !Array.isArray(n.rooms)) return false;
+  nest = n; setupGrid();
+  restampPlan();
+  const bits = localStorage.getItem('ah-dug');
+  if (bits) {
+    try {
+      const s = atob(bits);
+      for (let i = AIR * GX; i < dug.length; i++) if (s.charCodeAt(i >> 3) & (1 << (i & 7))) dug[i] = 1;
+    } catch { for (let i = 0; i < dug.length; i++) if (plan[i]) dug[i] = 1; }
+  } else for (let i = 0; i < dug.length; i++) if (plan[i]) dug[i] = 1;
+  updateReady(); frontierDirty = true;
+  return true;
+}
+const roomById = id => rooms.find(r => r.id === id) || null;
+function inRoomCell(ch, c, r, pad = 0) {   // a dome-roofed room with a flat floor
+  const dx = (c - ch.c) / (ch.rx + pad);
+  if (r <= ch.r) { const dy = (r - ch.r) / (ch.ry + pad); return dx * dx + dy * dy <= 1; }
+  const dy = (r - ch.r) / (ch.ry * 0.55 + pad); return dx * dx + dy * dy * dy * dy <= 1;
+}
+function restampPlan() {
+  plan.fill(0); porder.fill(65535);
+  for (const ch of rooms) ch.cells = [];
+  nest.feats.forEach((f, k) => {
+    if (f.k === 't') {
+      for (let s = 1; s < f.pts.length; s++) {
+        const [c0, r0] = f.pts[s - 1], [c1, r1] = f.pts[s], len = Math.hypot(c1 - c0, r1 - r0), n = Math.max(1, Math.ceil(len / 0.4));
+        for (let j = 0; j <= n; j++) {
+          const pc = c0 + (c1 - c0) * j / n, pr = r0 + (r1 - r0) * j / n;
+          for (let r = Math.floor(pr - f.w); r <= Math.ceil(pr + f.w); r++) for (let c = Math.floor(pc - f.w); c <= Math.ceil(pc + f.w); c++) {
+            if (c < 0 || c >= GX || r < AIR || r >= ROWS || Math.hypot(c - pc, r - pr) > f.w) continue;
+            const i = r * GX + c; plan[i] = 1; if (porder[i] > k) porder[i] = k;
+          }
+        }
+      }
+    } else {
+      const ch = roomById(f.id); if (!ch) return;
+      for (let r = Math.floor(ch.r - ch.ry - 1); r <= Math.ceil(ch.r + ch.ry); r++) for (let c = Math.floor(ch.c - ch.rx - 1); c <= Math.ceil(ch.c + ch.rx + 1); c++) {
+        if (c < 0 || c >= GX || r < AIR || r >= ROWS || !inRoomCell(ch, c, r)) continue;
+        const i = r * GX + c; plan[i] = 1; if (porder[i] > k) porder[i] = k; ch.cells.push(i);
+      }
+    }
+  });
+  frontierDirty = true;
+}
+/** A room is ready for eggs once the ants have dug most of it. */
+function updateReady() {
+  let changed = false;
+  for (const ch of rooms) {
+    let n = 0; for (const i of ch.cells) n += dug[i];
+    const ready = ch.cells.length > 0 && n / ch.cells.length >= 0.88;
+    if (ready !== ch.ready) { ch.ready = ready; changed = true; }
+  }
+  return changed;
+}
+
+/** A fresh nest: a winding shaft from the grass, a guest room near the top, nurseries for the eggs,
+ *  a pantry and the queen's room at the bottom. All dug already, except one more nursery the ants start on. */
+function makeNest() {
+  const seed = (Math.random() * 2 ** 31) | 0, rng = mulberry(seed);
+  const gys = Math.max(60, Math.round((H - GROUND) / (W / GX)));
+  nest = { gx: GX, gys, seed, entrance: 0, mound: 0.2, pantry: 10, brood: 5, nextId: 1, rooms: [], feats: [] };
+  setupGrid(); layout();
+  const e = Math.round(GX * (0.3 + rng() * 0.4)); nest.entrance = e;
+  const pts = [[e, 0], [e, 4]];
+  let c = e;
+  for (let r = 10; r < GYS - 3; r += 8 + Math.floor(rng() * 5)) { c = clamp(c + Math.round((rng() - .5) * 14), 12, GX - 13); pts.push([c, r]); }
+  nest.feats.push({ k: 't', pts, w: 1.7 });
+  restampPlan();
+  addRoom('guest', rng);
+  const need = Math.max(1, Math.ceil(Math.max(1, (tank || []).length) / roomCapacityGuess()));
+  for (let i = 0; i < need; i++) addRoom('nursery', rng);
+  addRoom('pantry', rng); addRoom('royal', rng);
+  const extra = addRoom('nursery', rng);           // one more, for the ants to dig
+  const live = extra ? nest.feats.length - 2 : nest.feats.length;
+  for (let i = 0; i < dug.length; i++) if (plan[i] && porder[i] < live) dug[i] = 1;
+  homes = {}; store.set('homes', homes);
+  updateReady(); frontierDirty = true;
+  saveNest(); saveDugSoon();
+  renderSoil();
+}
+function roomCapacityGuess() {
+  const ch = { id: -1, type: 'nursery', c: GX / 2, r: AIR + 20, ...roomSize('nursery') };
+  return Math.max(2, slotList(ch).length);
+}
+function roomSize(type) {
+  const cell = W / GX, r0 = baseR();
+  if (type === 'royal') return { rx: 12, ry: 5.5 };
+  if (type === 'pantry') return { rx: 8, ry: 4.5 };
+  if (type === 'guest') return { rx: clamp(Math.round(r0 * 4.4 / cell), 8, 15), ry: clamp(r0 * 2.4 / cell, 4.2, 8) };
+  return { rx: clamp(Math.round(r0 * 6.2 / cell), 10, 20), ry: clamp(r0 * 2.7 / cell, 4.6, 9) };
+}
+/** Plan a new room somewhere free, and a tunnel to it from the nearest planned tunnel. Returns the room, or null if the nest is full. */
+function addRoom(type, rng = Math.random, shrink = 1) {
+  const size = roomSize(type), rx = Math.max(7, Math.round(size.rx * shrink)), ry = Math.max(4, size.ry * (0.5 + shrink / 2)), ryb = ry * 0.55;
+  const planned = [];
+  for (let i = AIR * GX; i < plan.length; i += 2) if (plan[i]) planned.push(i);
+  if (!planned.length) return null;
+  let best = null, bs = Infinity;
+  for (let k = 0; k < 500; k++) {
+    const c = Math.round(rx + 2 + rng() * (GX - 2 * rx - 4)), r = Math.round(AIR + ry + 4 + rng() * (GYS - ry - ryb - 8));
+    if (rooms.some(o => Math.abs(o.c - c) < o.rx + rx + 3 && (r < o.r ? o.r - r < ryb + o.ry + 3 : r - o.r < ry + o.ry * 0.55 + 3))) continue;
+    let clash = false;
+    for (let rr = Math.floor(r - ry - 2); rr <= r + ryb + 2 && !clash; rr++) for (let cc = Math.floor(c - rx - 2); cc <= c + rx + 2; cc++) {
+      if (cc < 0 || cc >= GX || rr < AIR || rr >= ROWS) continue;
+      if (plan[rr * GX + cc] && inRoomCell({ c, r, rx, ry }, cc, rr, 2)) { clash = true; break; }
+    }
+    if (clash) continue;
+    let bi = -1, bd = Infinity;
+    for (const i of planned) { const pc = i % GX, pr = (i - pc) / GX, d = Math.hypot(pc - c, pr - r); if (d < bd) { bd = d; bi = i; } }
+    const pc = bi % GX, pr = (bi - pc) / GX;
+    if (rooms.some(o => segHitsRoom(pc, pr, c, r, o))) continue;
+    const depth = (r - AIR) / GYS;
+    let s = type === 'royal' ? -depth * 140 + bd * 0.6 : type === 'pantry' ? Math.abs(depth - 0.55) * 90 + bd
+          : type === 'guest' ? depth * 220 + bd * 1.5 : depth * 80 + bd * 1.3;
+    s += rng() * 8;
+    if (s < bs) { bs = s; best = { c, r, pc, pr }; }
+  }
+  if (!best) return shrink > 0.6 && type === 'nursery' ? addRoom(type, rng, shrink - 0.2) : null;   // no space: try a smaller room
+  const ch = { id: nest.nextId++, type, c: best.c, r: best.r, rx, ry, eggs: [], cells: [], ready: false, slotKey: '' };
+  const mx = Math.round((best.pc + best.c) / 2 + (rng() - .5) * 6), my = Math.round((best.pr + best.r) / 2 + (rng() - .5) * 4);
+  nest.feats.push({ k: 't', pts: [[best.pc, best.pr], [mx, my], [best.c, best.r + Math.round(ryb * 0.5)]], w: 1.45 });
+  nest.rooms.push(ch); nest.feats.push({ k: 'c', id: ch.id });
+  restampPlan();
+  return ch;
+}
+function segHitsRoom(x0, y0, x1, y1, o) {
+  for (let k = 1; k < 20; k++) { const u = k / 20; if (inRoomCell(o, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, 1.5)) return true; }
+  return false;
+}
+/** More eggs than room: plan another nursery (one at a time). */
+function ensureRoom() {
+  if (!nest) return;
+  const nurs = rooms.filter(c => c.type === 'nursery');
+  if (nurs.some(c => !c.ready)) return;                    // already digging one
+  const cap = nurs.reduce((s, c) => s + slotList(c).length, 0);
+  const need = eggs.filter(e => e.kind === 'resident').length;
+  if (cap < need && rooms.length < 20 && addRoom('nursery')) { saveNest(); saveDugSoon(); }
+}
+
+// ---- cells and pixels
+const cellX = c => (c + .5) * CW;
+const cellY = r => r < AIR ? LANE : GROUND + (r - AIR + .5) * CH;
+function cellAt(x, y) {
+  const c = clamp(Math.floor(x / CW), 0, GX - 1);
+  const r = y < GROUND ? 0 : clamp(AIR + Math.floor((y - GROUND) / CH), AIR, ROWS - 1);
+  return r * GX + c;
+}
+function solidAt(x, y) {           // inside the soil (or below the bottom)
+  if (y < GROUND) return false;
+  if (y >= H - 2) return true;
+  return !dug[cellAt(x, y)];
+}
+function nearestOpen(i) {
+  if (dug[i]) return i;
+  const c0 = i % GX, r0 = (i - c0) / GX;
+  for (let d = 1; d < 40; d++) {
+    let best = -1, bd = Infinity;
+    for (let r = r0 - d; r <= r0 + d; r++) for (let c = c0 - d; c <= c0 + d; c++) {
+      if (c < 0 || c >= GX || r < 0 || r >= ROWS || (Math.abs(r - r0) !== d && Math.abs(c - c0) !== d)) continue;
+      const j = r * GX + c;
+      if (dug[j]) { const dd = Math.hypot(c - c0, r - r0); if (dd < bd) { bd = dd; best = j; } }
+    }
+    if (best >= 0) return best;
+  }
+  return c0;   // the grass above
+}
+const ptOf = i => { const c = i % GX, r = (i - c) / GX; return { x: cellX(c), y: r < AIR ? laneY(cellX(c)) : cellY(r) }; };
+
+// ---- paths through the tunnels (breadth-first over the dug cells; diagonals only where both sides are open)
+let bfsSeen = null, bfsPrev = null, bfsQ = null, bfsMark = 0;
+function bfsPath(s, g) {
+  const N = GX * ROWS;
+  if (!bfsSeen || bfsSeen.length !== N) { bfsSeen = new Uint32Array(N); bfsPrev = new Int32Array(N); bfsQ = new Int32Array(N); bfsMark = 0; }
+  const m = ++bfsMark; let h = 0, tl = 0;
+  bfsQ[tl++] = s; bfsSeen[s] = m; bfsPrev[s] = -1;
+  while (h < tl) {
+    const i = bfsQ[h++]; if (i === g) break;
+    const c = i % GX, r = (i - c) / GX;
+    for (let k = 0; k < 8; k++) {
+      const nc = c + DC[k], nr = r + DR[k];
+      if (nc < 0 || nc >= GX || nr < 0 || nr >= ROWS) continue;
+      const n = nr * GX + nc;
+      if (bfsSeen[n] === m || !dug[n]) continue;
+      if (k >= 4 && (!dug[r * GX + nc] || !dug[nr * GX + c])) continue;
+      bfsSeen[n] = m; bfsPrev[n] = i; bfsQ[tl++] = n;
+    }
+  }
+  if (bfsSeen[g] !== m) return null;
+  const out = [];
+  for (let i = g; i !== -1; i = bfsPrev[i]) out.push(i);
+  return out.reverse();
+}
+/** A smooth path in pixels from (x0,y0) to (x1,y1) through the tunnels, or null when there's no way through. */
+function pathBetween(x0, y0, x1, y1) {
+  const s = nearestOpen(cellAt(x0, y0)), g = nearestOpen(cellAt(x1, y1));
+  const cells = bfsPath(s, g);
+  if (!cells) return null;
+  let pts = cells.map(ptOf);
+  for (let pass = 0; pass < 2; pass++)          // round the corners
+    pts = pts.map((p, k) => k === 0 || k === pts.length - 1 ? p : { x: (pts[k - 1].x + p.x * 2 + pts[k + 1].x) / 4, y: (pts[k - 1].y + p.y * 2 + pts[k + 1].y) / 4 });
+  const out = pts.filter((p, k) => k % 2 === 1 || k === pts.length - 1);
+  if (!solidAt(x1, y1) || y1 < GROUND) out.push({ x: x1, y: y1 });
+  return out;
+}
+function pathLength(pts) { let s = 0; for (let k = 1; k < pts.length; k++) s += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y); return s; }
+
+// ---- digging
+/** Dig the cells within rad (in cells) of cell i: only planned ones, unless any. Updates the soil picture. */
+function digAround(i, rad, any = false) {
+  const c0 = i % GX, r0 = (i - c0) / GX, list = [];
+  for (let r = Math.floor(r0 - rad); r <= Math.ceil(r0 + rad); r++) for (let c = Math.floor(c0 - rad); c <= Math.ceil(c0 + rad); c++) {
+    if (c < 0 || c >= GX || r < AIR || r >= ROWS || Math.hypot(c - c0, r - r0) > rad) continue;
+    const j = r * GX + c;
+    if (!dug[j] && (any || plan[j])) { dug[j] = 1; list.push(j); }
+  }
+  if (!list.length) return 0;
+  carve(list);
+  frontierDirty = true;
+  if (updateReady()) assignHomes();
+  saveDugSoon();
+  return list.length;
+}
+function buildFrontier() {
+  frontier = [];
+  for (let i = AIR * GX; i < plan.length; i++) {
+    if (!plan[i] || dug[i]) continue;
+    const c = i % GX;
+    if (dug[i - GX] || dug[i + GX] || (c > 0 && dug[i - 1]) || (c < GX - 1 && dug[i + 1])) frontier.push(i);
+  }
+  frontierDirty = false;
+}
+const diggers = () => ants.filter(a => a.job && a.job.type === 'dig');
+function pickFrontier(a) {
+  if (frontierDirty) buildFrontier();
+  if (!frontier.length) return -1;
+  const taken = diggers().map(d => d.job.cell);
+  let best = -1, bo = Infinity, bd = Infinity;
+  for (const i of frontier) {
+    const c = i % GX, r = (i - c) / GX;
+    if (taken.some(j => { const jc = j % GX; return Math.hypot(jc - c, (j - jc) / GX - r) < 4; })) continue;
+    const o = porder[i], d = Math.hypot(cellX(c) - a.x, cellY(r) - a.y);
+    if (o < bo || (o === bo && d < bd)) { bo = o; bd = d; best = i; }
+  }
+  return best;
+}
+/** While the app was away the ants kept digging: catch up a little. */
+function catchUp(ms) {
+  if (!nest) return;
+  let n = Math.min(30, Math.floor(ms / 12000));
+  while (n-- > 0) {
+    if (frontierDirty) buildFrontier();
+    if (!frontier.length) break;
+    let best = frontier[0]; for (const i of frontier) if (porder[i] < porder[best]) best = i;
+    if (digAround(best, 2.1)) nest.mound = Math.min(1, nest.mound + 0.005);
+  }
+}
+
+// ---- rooms and the places eggs sit in them
+function roomGeo(ch) {
+  const x = (ch.c + .5) * CW, y = GROUND + (ch.r - AIR + .5) * CH, rx = ch.rx * CW, ry = ch.ry * CH, ryb = ch.ry * 0.55 * CH;
+  return { x, y, rx, ry, ryb, floor: y + ryb * 0.92 };
+}
+function halfWidth(g, yy) {
+  const d = yy - g.y;
+  if (d >= 0) { const k = d / g.ryb; return k >= 1 ? 0 : g.rx * Math.sqrt(1 - k ** 4); }
+  const k = -d / g.ry; return k >= 1 ? 0 : g.rx * Math.sqrt(1 - k * k);
+}
+/** The egg places in a room: rows along the floor, then a row above. */
+function slotList(ch) {
+  const R = baseR() * 1.1, key = CW + ',' + CH + ',' + GROUND + ',' + R;
+  if (ch.slotKey === key) return ch.slots;
+  const g = roomGeo(ch), ew = R * 2 + 3, rowH = R * 1.85, out = [];
+  for (let k = 0; k < 6; k++) {
+    const y = g.floor - R - k * rowH;
+    const hw = Math.min(halfWidth(g, y), halfWidth(g, y + R * 0.7), halfWidth(g, y - R * 0.6)) - 1;
+    const n = Math.floor(hw * 2 / ew);
+    if (n <= 0) break;
+    for (let i = 0; i < n; i++) out.push({ x: g.x + (i - (n - 1) / 2) * ew, y });
+  }
+  if (!out.length) out.push({ x: g.x, y: g.floor - R });
+  ch.slots = out; ch.slotKey = key;
+  return out;
+}
+function slotPos(ch, i) {
+  const s = slotList(ch);
+  if (i < s.length) return s[i];
+  const k = i - s.length, p = s[k % s.length];                 // more than fit: piled on top until there's room elsewhere
+  return { x: p.x + 4, y: p.y - (Math.floor(k / s.length) + 1) * baseR() * 0.9 };
+}
+const nurseries = () => rooms.filter(c => c.type === 'nursery' && c.ready).sort((a, b) => a.r - b.r);
+const guestRoom = () => rooms.find(c => c.type === 'guest' && c.ready) || nurseries()[0] || null;
+const royalRoom = () => rooms.find(c => c.type === 'royal' && c.ready) || null;
+const pantryRoom = () => rooms.find(c => c.type === 'pantry' && c.ready) || null;
+/** Where an egg belongs right now: out of the water if its room is flooded, else its home. */
+function roomOf(e) {
+  if (e.kind === 'search') return null;
+  if (e.tmp) { const t2 = roomById(e.tmp); if (t2 && t2.ready) return t2; }
+  if (e.kind === 'visitor') return e.leaving ? null : guestRoom();
+  const h = roomById(e.home); return h && h.ready ? h : null;
+}
+function removeFromRoom(e) {
+  const ch = roomById(e.at);
+  if (ch) { const i = ch.eggs.indexOf(e); if (i >= 0) ch.eggs.splice(i, 1); }
+  e.at = null;
+}
+function dropInto(e, ch, instant = false, at = -1) {
+  removeFromRoom(e);
+  e.state = 'slot'; e.at = ch.id; e.carrier = null; e.claim = null;
+  if (at >= 0 && at <= ch.eggs.length) ch.eggs.splice(at, 0, e); else ch.eggs.push(e);
+  if (instant) { const p = slotPos(ch, ch.eggs.indexOf(e)); e.x = p.x; e.y = p.y; }
+  if (e.kind === 'visitor' && !e.leaveAt) e.leaveAt = performance.now() + rand(35000, 70000);
+}
+function roomAt(x, y, pad = 12) {
+  for (const ch of rooms) {
+    if (!ch.ready) continue;
+    const g = roomGeo(ch), dx = (x - g.x) / (g.rx + pad), d = y - g.y;
+    const dy = d < 0 ? d / (g.ry + pad) : d / (g.ryb + pad);
+    if (dx * dx + (d < 0 ? dy * dy : dy ** 4) <= 1) return ch;
+  }
+  return null;
+}
+
+/** Give every resident a room: the ones used most go highest. Rooms that are too full send their least used eggs elsewhere. */
+function assignHomes() {
+  if (!nest) return;
+  const ready = nurseries();
+  const res = eggs.filter(e => e.kind === 'resident');
+  const count = new Map(ready.map(c => [c.id, 0]));
+  for (const e of res) {
+    if (!count.has(e.home)) e.home = homes[e.key];
+    if (count.has(e.home)) count.set(e.home, count.get(e.home) + 1);
+  }
+  const cap = c => slotList(c).length;
+  for (const e of res.filter(e => !count.has(e.home)).sort((a, b) => b.rank - a.rank)) {
+    let ch = ready.find(c => count.get(c.id) < cap(c));
+    if (!ch) ch = ready.slice().sort((a, b) => count.get(a.id) / cap(a) - count.get(b.id) / cap(b))[0];
+    if (!ch) { e.home = null; continue; }
+    e.home = ch.id; count.set(ch.id, count.get(ch.id) + 1);
+  }
+  for (const c of ready) {
+    while (count.get(c.id) > cap(c)) {
+      const free = ready.find(o => count.get(o.id) < cap(o)); if (!free) break;
+      const mv = res.filter(e => e.home === c.id && !isPinned(e) && !isGuarded(e)).sort((a, b) => a.rank - b.rank)[0];
+      if (!mv) break;
+      mv.home = free.id; count.set(c.id, count.get(c.id) - 1); count.set(free.id, count.get(free.id) + 1);
+    }
+  }
+  saveHomes();
+  ensureRoom();
+}
+let homesSig = '';
+function saveHomes() {
+  homes = {};
+  for (const e of eggs) if (e.kind === 'resident' && e.home) homes[e.key] = e.home;
+  const sig = JSON.stringify(homes);
+  if (sig !== homesSig) { homesSig = sig; store.set('homes', homes); }
+}
+
+// ---- the ants move eggs about: by use (favourites up to the warm rooms near the top), and now and then just because
+let moveMode = store.get('move', 'busy');   // busy | calm | off
+let nextTidy = performance.now() + 12000;
+function tidy(now) {
+  if (moveMode === 'off' || now < nextTidy || !nest || query) return;
+  nextTidy = now + (moveMode === 'busy' ? rand(14000, 28000) : rand(50000, 100000));
+  const ready = nurseries();
+  if (ready.length < 2) return;
+  const movable = e => e.kind === 'resident' && e.state === 'slot' && !e.claim && !e.tmp && !isPinned(e) && !isGuarded(e);
+  const count = id => eggs.filter(e => e.kind === 'resident' && e.home === id).length;
+  const level = id => ready.findIndex(c => c.id === id);
+  for (const e of eggs.filter(movable).sort((a, b) => b.rank - a.rank)) {   // a favourite low down trades places with a rarely used egg higher up
+    const i = level(e.home);
+    for (let j = 0; j < i; j++) {
+      const up = ready[j];
+      if (count(up.id) < slotList(up).length) { e.home = up.id; saveHomes(); return; }
+      const low = eggs.filter(o => movable(o) && o.home === up.id && o.rank < e.rank - 0.1).sort((a, b) => a.rank - b.rank)[0];
+      if (low) { low.home = e.home; e.home = up.id; saveHomes(); return; }
+    }
+  }
+  if (moveMode !== 'busy') return;
+  const e = pick(eggs.filter(movable)); if (!e) return;           // all sorted: one gets moved just because
+  const i = level(e.home);
+  const next = ready.filter((c, j) => c.id !== e.home && Math.abs(j - i) <= 1);
+  const room = next.find(c => count(c.id) < slotList(c).length);
+  if (room) { e.home = room.id; saveHomes(); return; }
+  const other = next.length && pick(eggs.filter(o => movable(o) && next.some(c => c.id === o.home) && Math.abs(o.rank - e.rank) < 0.25));
+  if (other) { const h = other.home; other.home = e.home; e.home = h; saveHomes(); }
+}
+
+// ------------------------------------------------------------------ visitors
+// Now and then an ant comes home with an app that doesn't live here, keeps it in the guest room a while, then carries it out.
+let nextVisit = performance.now() + 9000;
+function maybeVisit(now) {
+  if (now < nextVisit || query || !allApps.length || !nest) return;
+  nextVisit = now + rand(20000, 45000);
+  if (eggs.filter(e => e.kind === 'visitor').length >= 2 || !guestRoom()) return;
+  const shown = new Set(eggs.map(e => e.key));
+  const pool = allApps.filter(a => !shown.has(keyOf(a)) && !hidden.includes(keyOf(a)));
+  if (!pool.length) return;
+  const e = makeEgg(pick(pool), 'visitor');
+  sizeEggs();
+  bringIn(e);
+}
+function stepVisitors(now) {
+  for (const e of eggs) if (e.kind === 'visitor' && !e.leaving && e.leaveAt && now > e.leaveAt) e.leaving = true;
+}
+
+// ------------------------------------------------------------------ search
+// Matching eggs in the nest light up; matching apps that aren't here drop onto the grass, ready to tap.
+let query = '';
+const matches = e => !query || e.label.toLowerCase().includes(query);
+function searchEggs() {
+  for (const e of eggs) if (e.kind === 'search' && (e.state === 'grass' || e.state === 'drag') && (!query || !matches(e))) rollAway(e);
+  if (!query) return;
+  const shown = new Set(eggs.filter(e => e.state !== 'roll').map(e => e.key));
+  let n = eggs.filter(e => e.kind === 'search' && e.state === 'grass').length;
+  for (const a of allApps) {
+    if (n >= 6) break;
+    if (shown.has(keyOf(a)) || !a.label.toLowerCase().includes(query)) continue;
+    const e = makeEgg(a, 'search');
+    e.state = 'grass'; e.y = -30 - Math.random() * 40; e.vy = 0; e.x = W / 2;
+    n++;
+  }
+  sizeEggs(); layoutGrass(true);
+}
+function layoutGrass(fresh) {
+  const list = eggs.filter(e => e.kind === 'search' && e.state === 'grass');
+  list.forEach((e, i) => { e.gx = W * (i + 1) / (list.length + 1); if (fresh && e.y < 0) e.x = e.gx; });
+}
+function rollAway(e) {
+  e.state = 'roll'; e.vx = (e.x < W / 2 ? -1 : 1) * rand(3.5, 5);
+}
+
+// ------------------------------------------------------------------ the ants
+const ants = [];       // workers in the nest (and on the grass)
+const outside = [];    // workers off foraging beyond the edge of the screen: {ant, back}
+let antId = 1;
+let antTarget = store.get('ants', 16);
+let night = false;
+function newAnt(x, y) {
+  return { id: antId++, x, y, h: Math.random() * 6.28, path: null, pi: 0, job: null, carry: null, legs: Math.random() * 6,
+           wait: 0, moving: false, red: false, tumble: null, tussle: 0, speedK: 0.9 + Math.random() * 0.25, groom: 0 };
+}
+/** Scatter the colony through the tunnels (first start). */
+function populate() {
+  const open = [];
+  for (let i = AIR * GX; i < dug.length; i++) if (dug[i]) open.push(i);
+  while (ants.length + outside.length < antTarget && open.length) { const p = ptOf(pick(open)); ants.push(newAnt(p.x, p.y)); }
+}
+function antSpeed(a) {
+  let s = a.red ? 1.25 : 1.05;
+  if (a.carry) s *= a.carry.type === 'egg' ? 0.75 : 0.88;
+  if (a.job && (a.job.type === 'defend' || a.job.type === 'flee')) s = a.red ? 2.2 : 1.8;
+  if (a.startled && performance.now() < a.startled) s *= 1.8;
+  if (night && !a.red) s *= 0.8;
+  if (simple()) s *= 0.85;
+  return s * a.speedK;
+}
+function route(a, x, y) {
+  const p = pathBetween(a.x, a.y, x, y);
+  if (!p) { a.path = null; return false; }
+  a.path = p; a.pi = 0;
+  return true;
+}
+/** Out of the nest and off the edge of the screen. */
+function routeOut(a, side) {
+  const p = pathBetween(a.x, a.y, side < 0 ? 4 : W - 4, LANE);
+  if (!p) { a.path = null; return false; }
+  p.push({ x: side < 0 ? -18 : W + 18, y: LANE });
+  a.path = p; a.pi = 0;
+  return true;
+}
+function nearSide(x) { return x < W / 2 ? -1 : 1; }
+function cancelJob(a, keepEgg) {
+  const j = a.job;
+  if (j && j.egg && j.egg.claim === a) j.egg.claim = null;
+  if (!keepEgg) dropCarry(a);
+  a.job = null; a.path = null;
+}
+function dropCarry(a) {
+  const c = a.carry; a.carry = null;
+  if (!c) return;
+  if (c.type === 'egg') { const e = c.egg; if (e.carrier === a) { e.carrier = null; e.claim = null; e.state = 'loose'; e.vy = 0; } }
+  else crumbs(a.x + Math.cos(a.h) * 8, a.y + Math.sin(a.h) * 8, 4, c.type === 'dirt' ? DIRT : '#d9c08a');
+}
+function pickUp(a, e) {
+  removeFromRoom(e);
+  e.state = 'carry'; e.carrier = a; e.claim = a; e.spin = 0;
+  a.carry = { type: 'egg', egg: e };
+}
+/** An ant comes in from the edge of the screen carrying the egg (one back from foraging, or a newcomer). */
+function bringIn(e) {
+  const o = outside.shift();
+  const side = Math.random() < .5 ? -1 : 1;
+  const a = o ? o.ant : newAnt(0, 0);
+  if (o) a.leaves = false;
+  Object.assign(a, { x: side < 0 ? -14 : W + 14, y: LANE, h: side < 0 ? 0 : Math.PI, tumble: null, path: null, job: null, carry: null });
+  ants.push(a);
+  removeFromRoom(e);
+  e.state = 'carry'; e.carrier = a; e.claim = a; e.alpha = 1; e.leaving = e.kind === 'visitor' ? false : e.leaving;
+  a.carry = { type: 'egg', egg: e };
+  a.job = { type: 'carry', egg: e, phase: 'bring' };
+  bring(a, e);
+  e.x = a.x; e.y = a.y;
+}
+function bring(a, e) {
+  const ch = roomOf(e);
+  if (!ch) {
+    if (e.kind === 'resident' && !e.leaving) {            // no room ready yet: leave it in the nearest tunnel and come back for it
+      a.job.dest = null; return route(a, cellX(nest.entrance), GROUND + 30);
+    }
+    a.job.dest = 'out'; a.job.side = nearSide(a.x); return routeOut(a, a.job.side);
+  }
+  a.job.dest = ch.id;
+  const g = roomGeo(ch);
+  return route(a, g.x + rand(-g.rx * 0.35, g.rx * 0.35), g.floor - 5);
+}
+const shooAt = { x: 0, y: 0, until: 0 };
+
+/** An idle ant decides what to do next. */
+function think(a, now) {
+  if (a.leaves) { a.job = { type: 'leave', side: nearSide(a.x) }; if (!routeOut(a, a.job.side)) { a.job = null; a.wait = now + 1000; } return; }
+  const foe = alarmFor(a);
+  if (foe) { a.job = { type: 'defend', foe, next: 0 }; return; }
+  // eggs that need carrying: dropped ones, ones in the wrong room, visitors on their way out
+  let best = null, bd = Infinity;
+  for (const e of eggs) {
+    if (e.claim || e === drag.e || e.kind === 'search') continue;
+    let need = false;
+    if (e.state === 'loose' && Math.abs(e.vy) < 0.5) need = !!roomOf(e) || (e.kind === 'visitor' && e.leaving);
+    else if (e.state === 'slot') {
+      if (e.kind === 'visitor' && e.leaving) need = true;
+      else { const d = roomOf(e); need = !!d && d.id !== e.at; }
+    }
+    if (!need) continue;
+    const dd = Math.hypot(e.x - a.x, e.y - a.y);
+    if (dd < bd) { bd = dd; best = e; }
+  }
+  if (best) {
+    best.claim = a;
+    a.job = { type: 'carry', egg: best, phase: 'get', tries: 0 };
+    if (!route(a, best.x, best.y + best.r * 0.5)) { best.claim = null; a.job = null; a.wait = now + 1500; }
+    return;
+  }
+  // dig: about a third of the colony at most
+  if (diggers().length < Math.max(1, Math.round(ants.length / 3))) {
+    const cell = pickFrontier(a);
+    if (cell >= 0) {
+      const c = cell % GX, r = (cell - c) / GX;
+      let n = -1, nd = Infinity;          // stand in an open cell next to it
+      for (let k = 0; k < 8; k++) {
+        const nc = c + DC[k], nr = r + DR[k];
+        if (nc < 0 || nc >= GX || nr < 0 || nr >= ROWS) continue;
+        const j = nr * GX + nc;
+        if (dug[j]) { const d = Math.hypot(cellX(nc) - a.x, cellY(nr) - a.y); if (d < nd) { nd = d; n = j; } }
+      }
+      if (n >= 0) {
+        const p = ptOf(n);
+        a.job = { type: 'dig', cell, phase: 'go' };
+        if (route(a, p.x, p.y)) return;
+        a.job = null;
+      }
+    }
+  }
+  // forage: in the daytime a few go out and come back with seeds and bits of leaf
+  if (!night && Math.random() < 0.25 && ants.filter(x => x.job && x.job.type === 'forage').length + outside.length < Math.max(1, antTarget * 0.22)) {
+    a.job = { type: 'forage', side: Math.random() < .5 ? -1 : 1 };
+    if (routeOut(a, a.job.side)) return;
+    a.job = null;
+  }
+  wander(a, now);
+}
+function wander(a, now) {
+  const roll = Math.random(), ready = rooms.filter(c => c.ready);
+  let x, y;
+  const q = royalRoom();
+  if (roll < 0.12 && q) { const g = roomGeo(q); x = queen.x + rand(-30, 30); y = g.floor - 5; }
+  else if (roll < 0.55 && ready.length) { const g = roomGeo(pick(ready)); x = g.x + rand(-g.rx * 0.6, g.rx * 0.6); y = g.floor - 5; }
+  else if (roll < 0.66 && !night) { x = rand(20, W - 20); y = LANE; }
+  else {
+    for (let k = 0; k < 20; k++) {
+      const i = AIR * GX + Math.floor(Math.random() * (dug.length - AIR * GX));
+      if (dug[i]) { const p = ptOf(i); x = p.x; y = p.y; break; }
+    }
+  }
+  if (x == null) { a.wait = now + 1000; return; }
+  if (shooAt.until > now && Math.hypot(x - shooAt.x, y - shooAt.y) < 80) { x = W - x; }   // not back towards the finger
+  a.job = { type: 'wander' };
+  if (!route(a, x, y)) { a.job = null; a.wait = now + 1200; }
+}
+/** The path has ended: what the job does next. */
+function arrive(a, now) {
+  const j = a.job;
+  if (!j) return;
+  if (j.type === 'carry') {
+    const e = j.egg;
+    if (j.phase === 'get') {
+      const free = e.claim === a && (e.state === 'slot' || e.state === 'loose') && e !== drag.e;
+      if (!free) { cancelJob(a, true); a.wait = now + 300; return; }
+      if (Math.hypot(e.x - a.x, e.y - a.y) < 16 + e.r) {
+        pickUp(a, e); j.phase = 'bring';
+        if (!bring(a, e)) { cancelJob(a); a.wait = now + 1000; }
+        return;
+      }
+      if (++j.tries > 3 || !route(a, e.x, e.y + e.r * 0.5)) { cancelJob(a, true); a.wait = now + 800; }
+      return;
+    }
+    // bringing it
+    if (a.carry && a.carry.egg !== e) { cancelJob(a); return; }
+    if (j.dest === 'out') { exitScreen(a, now); return; }
+    const ch = roomOf(e);
+    if (!ch || ch.id !== j.dest) {                     // plans changed on the way
+      if (j.dest === null || !bring(a, e)) { a.carry = null; e.carrier = null; e.claim = null; e.state = 'loose'; e.vy = 0; a.job = null; }
+      return;
+    }
+    a.carry = null;
+    dropInto(e, ch);
+    a.job = null; a.wait = now + rand(300, 900); a.groom = now + 800;
+    return;
+  }
+  if (j.type === 'dig') {
+    if (j.phase === 'go') {
+      if (dug[j.cell]) { a.job = null; return; }
+      const p = ptOf(j.cell);
+      a.h = Math.atan2(p.y - a.y, p.x - a.x);
+      j.phase = 'dig'; j.until = now + rand(900, 1600); j.puff = 0;
+    } else if (j.phase === 'haul') {
+      a.carry = null;
+      nest.mound = Math.min(1, nest.mound + 0.006);
+      crumbs(a.x + Math.cos(a.h) * 7, a.y, 5, DIRT);
+      a.job = null; a.wait = now + rand(200, 700);
+      saveDugSoon();
+    }
+    return;
+  }
+  if (j.type === 'forage' || j.type === 'leave') { exitScreen(a, now); return; }
+  if (j.type === 'stock') {
+    if (a.carry) { nest.pantry = Math.min(40, nest.pantry + 1); a.carry = null; saveDugSoon(); }
+    a.job = null; a.wait = now + rand(300, 900); a.groom = now + 1000;
+    return;
+  }
+  if (j.type === 'defend') { j.next = 0; return; }
+  // wander, look
+  a.job = null; a.wait = now + (j.type === 'look' ? rand(1500, 2600) : rand(500, 2600)); a.groom = a.wait;
+}
+/** Off the edge of the screen: an egg carried out is gone; the ant forages out there a while (or leaves the colony). */
+function exitScreen(a, now) {
+  const i = ants.indexOf(a); if (i >= 0) ants.splice(i, 1);
+  const c = a.carry; a.carry = null; a.path = null;
+  if (c && c.type === 'egg') {
+    const e = c.egg; e.carrier = null; e.claim = null;
+    if (e.kind === 'visitor' && e.leaving) forget(e);
+    else { e.state = 'gone'; e.back = now + 800; }                 // it lives here after all: straight back in
+  }
+  const leaving = a.job && a.job.type === 'leave';
+  a.job = null;
+  if (!leaving) outside.push({ ant: a, back: now + rand(7000, 22000) });
+}
+function stepOutside(now) {
+  for (let k = outside.length - 1; k >= 0; k--) {
+    const o = outside[k];
+    if (now < o.back || !nest) continue;
+    outside.splice(k, 1);
+    const a = o.ant, side = Math.random() < .5 ? -1 : 1;
+    Object.assign(a, { x: side < 0 ? -14 : W + 14, y: LANE, h: side < 0 ? 0 : Math.PI, tumble: null, path: null });
+    a.carry = { type: Math.random() < .35 ? 'leaf' : 'seed' };
+    a.job = { type: 'stock' };
+    const p = pantryRoom(), g = p && roomGeo(p);
+    ants.push(a);
+    if (!g || !route(a, g.x + rand(-g.rx * 0.4, g.rx * 0.4), g.floor - 5)) { a.carry = null; a.job = null; }
+  }
+}
+/** Keep the colony at the size chosen in settings: newcomers walk in, extras walk off. */
+let nextBalance = 0;
+function balance(now) {
+  if (now < nextBalance || !nest) return;
+  nextBalance = now + 1500;
+  const total = ants.length + outside.length;
+  if (total < antTarget) {
+    const side = Math.random() < .5 ? -1 : 1, a = newAnt(side < 0 ? -14 : W + 14, LANE);
+    ants.push(a); wander(a, now);
+    if (!a.job) { const g = guestRoom() && roomGeo(guestRoom()); if (g) { a.job = { type: 'wander' }; route(a, g.x, g.floor - 5); } }
+  } else if (total > antTarget) {
+    if (outside.length) { outside.pop(); return; }
+    const a = ants.find(x => !x.carry && (!x.job || x.job.type === 'wander') && !x.leaves);
+    if (a) { cancelJob(a); a.leaves = true; }
+  }
+}
+
+function stepAnt(a, dt, now) {
+  if (a.tumble) { stepTumble(a, dt, now); return; }
+  if (a.tussle) {
+    if (now < a.tussle) { a.h += Math.sin(now * 0.06 + a.id) * 0.25; a.legs += 0.6 * dt; return; }
+    a.tussle = 0;
+  }
+  const j = a.job;
+  if (j && j.type === 'dig' && j.phase === 'dig') {            // scraping at the wall
+    a.legs += 0.25 * dt; a.moving = false;
+    if (now > (j.puff || 0)) {
+      j.puff = now + 140;
+      const p = ptOf(j.cell); crumbs((a.x + p.x) / 2, (a.y + p.y) / 2, 1, DIRT);
+    }
+    if (now > j.until) {
+      const n = digAround(j.cell, 2.1);
+      if (n) {
+        a.carry = { type: 'dirt' }; j.phase = 'haul';
+        const ex = cellX(nest.entrance), side = Math.random() < .5 ? -1 : 1;
+        if (!route(a, ex + side * rand(CW * 2.5, CW * 2.5 + 8 + nest.mound * 30), LANE)) { a.carry = null; a.job = null; }
+      } else a.job = null;
+    }
+    return;
+  }
+  if (j && j.type === 'defend' && now > (j.next || 0)) {
+    j.next = now + 450;
+    const f = foePos(j.foe);
+    if (!f) { a.job = null; a.path = null; }
+    else if (Math.hypot(f.x - a.x, f.y - a.y) < 13) { strike(a, j.foe, now); }
+    else route(a, f.x, f.y);
+  }
+  if (a.path) {
+    const p = a.path[a.pi], sp = antSpeed(a) * dt;
+    const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
+    if (d <= sp + 0.5) { a.x = p.x; a.y = p.y; a.pi++; }
+    else { a.x += dx / d * sp; a.y += dy / d * sp; }
+    if (d > 0.3) {
+      let want = Math.atan2(dy, dx), dh = want - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      a.h += dh * Math.min(1, 0.3 * dt);
+    }
+    a.legs += sp * 0.55; a.moving = true;
+    if (a.pi >= a.path.length) { a.path = null; a.moving = false; arrive(a, now); }
+    return;
+  }
+  a.moving = false;
+  if (!j && now > a.wait) think(a, now);
+  else if (j && !a.path && j.type !== 'defend' && !(j.type === 'dig' && j.phase === 'dig')) { arrive(a, now); }
+}
+/** Flicked: it tumbles through the air, lands, shakes itself and carries on. */
+function flickAnt(a, x, y) {
+  const now = performance.now();
+  if (a.red) { if (a.carry) dropCarry(a); a.job = null; a.path = null; }
+  else cancelJob(a);
+  const ang = Math.atan2(a.y - y, a.x - x) || -Math.PI / 2;
+  a.tumble = { vx: Math.cos(ang) * 3 + rand(-1, 1), vy: -3.5 + rand(-1, 1), vs: rand(-0.45, 0.45), spin: 0, t: now };
+  a.tussle = 0;
+}
+function stepTumble(a, dt, now) {
+  const u = a.tumble;
+  u.vy += 0.3 * dt; u.vx *= Math.pow(0.985, dt);
+  a.x += u.vx * dt; a.y += u.vy * dt; u.spin += u.vs * dt;
+  if (a.x < 6) { a.x = 6; u.vx = Math.abs(u.vx) * 0.5; } if (a.x > W - 6) { a.x = W - 6; u.vx = -Math.abs(u.vx) * 0.5; }
+  let landed = false;
+  if (u.vy > 0) {
+    if (a.y < GROUND) { const ly = laneY(a.x); if (a.y >= ly && !dug[cellAt(a.x, GROUND + 2)]) { a.y = ly; landed = true; } }
+    else if (solidAt(a.x, a.y + 4)) landed = true;
+  }
+  if (landed || now - u.t > 2200 || a.y > H - 4) {
+    if (a.y < GROUND && a.y > LANE - 4) a.y = LANE;
+    const p = ptOf(nearestOpen(cellAt(a.x, a.y)));
+    if (Math.hypot(p.x - a.x, p.y - a.y) > 4) { a.x = p.x; a.y = p.y; }
+    a.tumble = null; a.wait = now + 700; a.groom = now + 700;
+    if (a.red && raid) { raid.flee = true; }
+  }
+}
+/** Tapped tunnel: the ants nearby come to see. Dragging a finger past them makes them scurry off. */
+function curious(x, y) {
+  const near = ants.filter(a => !a.carry && !a.tumble && (!a.job || a.job.type === 'wander') && Math.hypot(a.x - x, a.y - y) < 170)
+                   .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 3);
+  for (const a of near) { a.job = { type: 'look' }; if (!route(a, x + rand(-10, 10), y + rand(-6, 6))) a.job = null; }
+}
+function shoo(x, y) {
+  const now = performance.now();
+  Object.assign(shooAt, { x, y, until: now + 1500 });
+  for (const a of ants) {
+    if (a.tumble || a.carry || Math.hypot(a.x - x, a.y - y) > 48) continue;
+    if (a.job && a.job.type !== 'wander' && a.job.type !== 'look') continue;
+    a.startled = now + 1200;
+    const ang = Math.atan2(a.y - y, a.x - x), tx = a.x + Math.cos(ang) * 70, ty = a.y + Math.sin(ang) * 70;
+    a.job = { type: 'wander' };
+    if (!route(a, tx, ty)) a.job = null;
+  }
+}
+
+// ------------------------------------------------------------------ the queen
+// She lives in the royal room at the bottom with her brood. Tap her and she lays another egg.
+const queen = { x: 0, y: 0, h: 0, legs: 0, wig: 0, placed: false, moving: false, id: 0, queen: true };
+function stepQueen(dt, now) {
+  const ch = royalRoom();
+  if (!ch) { queen.placed = false; return; }
+  const g = roomGeo(ch), tx = g.x + Math.sin(now * 0.00022) * g.rx * 0.3, ty = g.floor - 9;
+  if (!queen.placed) { queen.placed = true; queen.x = tx; queen.y = ty; }
+  const dx = tx - queen.x;
+  queen.x += dx * Math.min(1, 0.02 * dt); queen.y = ty;
+  queen.moving = Math.abs(dx) > 1.5;
+  if (queen.moving) queen.legs += Math.abs(dx) * 0.03 * dt;
+  const want = dx > 0.8 ? 0 : dx < -0.8 ? Math.PI : queen.h;
+  let dh = want - queen.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); queen.h += dh * Math.min(1, 0.03 * dt);
+}
+function hitQueen(x, y) { return queen.placed && Math.hypot(x - queen.x, y - queen.y) < 22; }
+function tickleQueen() {
+  const now = performance.now();
+  queen.wig = now;
+  if (nest.brood < 9) { nest.brood++; saveNest(); }
+  sparkle(queen.x - Math.cos(queen.h) * 18, queen.y + 2, 6, '#fff6e0');
+}
+let nextHatch = performance.now() + 240000;
+function stepBrood(now) {   // the brood grows up slowly: a new ant joins now and then
+  if (now < nextHatch || !nest) return;
+  nextHatch = now + rand(180000, 300000);
+  if (nest.brood > 2) { nest.brood--; saveNest(); }
+  if (nest.pantry > 0) { nest.pantry--; }
+}
+
+// ------------------------------------------------------------------ eggs
+function stepEggs(dt, now) {
+  for (let k = eggs.length - 1; k >= 0; k--) {
+    const e = eggs[k];
+    if (Math.abs(e.r - e.targetR) > 0.2) e.r += (e.targetR - e.r) * Math.min(1, 0.08 * dt);
+    if (e.state === 'gone') { if (e.back && now > e.back) { e.back = 0; bringIn(e); } continue; }
+    if (!e.sprite || Math.abs(e.spriteR - e.r) > 0.8 || e.spriteSkin !== skin) makeEggSprite(e);
+    if (e.jv || e.jy) {          // a little jump (a shake, an earthquake)
+      e.jv += 0.45 * dt; e.jy += e.jv * dt;
+      if (e.jy > 0) { e.jy = 0; e.jv = Math.abs(e.jv) > 1 ? -e.jv * 0.35 : 0; }
+    }
+    if (e === drag.e) continue;
+    if (e.state === 'slot') {
+      const ch = roomById(e.at);
+      if (!ch) { e.state = 'loose'; e.vy = 0; continue; }
+      const p = slotPos(ch, ch.eggs.indexOf(e));
+      const tx = p.x + tilt.x * 3 + Math.sin(t * 0.001 + e.phase) * 0.4, ty = p.y;
+      e.x += (tx - e.x) * Math.min(1, 0.12 * dt); e.y += (ty - e.y) * Math.min(1, 0.12 * dt);
+      if (e.spin) e.spin *= Math.pow(0.9, dt);
+    } else if (e.state === 'carry') {
+      const a = e.carrier;
+      if (!a || (a.carry && a.carry.egg !== e) || (!ants.includes(a) && !(raid && raid.ants.includes(a)))) { e.state = 'loose'; e.carrier = null; e.claim = null; e.vy = 0; continue; }
+      const reach = 6 + e.r * 0.8;
+      e.x = a.x + Math.cos(a.h) * reach; e.y = a.y + Math.sin(a.h) * reach - 2;
+      e.spin = Math.sin(t * 0.008 + e.phase) * 0.12;
+    } else if (e.state === 'loose') {        // falls through the tunnels until it lands on soil
+      if (e.y < -40 || e.y > H + 40 || e.x < -40 || e.x > W + 40) { const p = ptOf(nearestOpen(cellAt(clamp(e.x, 4, W - 4), clamp(e.y, LANE, H - 4)))); e.x = p.x; e.y = p.y; }
+      if (solidAt(e.x, e.y) && !e.vy) { const p = ptOf(nearestOpen(cellAt(e.x, e.y))); e.x = p.x; e.y = p.y; }
+      const foot = e.y + e.r, base = e.y < GROUND ? laneY(e.x) + 4 : 0;
+      if (e.y < GROUND && foot >= base && !dug[cellAt(e.x, GROUND + 2)]) { e.y = base - e.r; e.vy = 0; }
+      else if (solidAt(e.x, foot + e.vy * dt + 1)) { if (e.vy > 3) { e.jv = -e.vy * 0.25; } e.vy = 0; }
+      else { e.vy = Math.min(9, e.vy + 0.35 * dt); e.y += e.vy * dt; }
+      if (tilt.x && !e.vy && Math.abs(tilt.x) > 0.25) {        // rolls downhill on a tilt
+        const nx = e.x + tilt.x * 0.6 * dt;
+        if (!solidAt(nx + Math.sign(tilt.x) * e.r * 0.8, e.y) && nx > e.r && nx < W - e.r) { e.x = nx; e.spin += tilt.x * 0.05 * dt; }
+      }
+    } else if (e.state === 'grass') {        // a search result on the grass
+      const rest = laneY(e.x) + 3 - e.r;
+      e.x += ((e.gx || e.x) - e.x) * Math.min(1, 0.15 * dt);
+      e.vy += 0.5 * dt; e.y += e.vy * dt;
+      if (e.y > rest) { e.y = rest; e.vy = Math.abs(e.vy) > 1.5 ? -e.vy * 0.35 : 0; }
+    } else if (e.state === 'roll') {
+      e.x += e.vx * dt; e.spin += e.vx / e.r * dt; e.y += (laneY(e.x) + 3 - e.r - e.y) * 0.3;
+      if (e.x < -e.r - 10 || e.x > W + e.r + 10) forget(e);
+    } else if (e.state === 'tongue') {
+      const tp = anteater && anteater.tongue && anteater.tongue.egg === e ? tongueTip() : null;
+      if (!tp) { e.state = 'loose'; e.vy = 0; continue; }
+      e.x = tp.x; e.y = tp.y; e.spin += 0.05 * dt;
+    }
+    if (e.state !== 'roll' && e.state !== 'loose' && e.state !== 'grass' && e.spin && e.state !== 'tongue' && e.state !== 'carry') {
+      const up = Math.round(e.spin / 6.2832) * 6.2832; e.spin += (up - e.spin) * Math.min(1, 0.1 * dt);
+    }
+    if (e.state === 'loose' && e.spin && !tilt.x) e.spin *= Math.pow(0.95, dt);
+  }
+}
+
+/** The app's icon in a round, glossy shell, drawn once per size. */
+function eggPath(x, cx, cy, r) { x.beginPath(); x.arc(cx, cy, r, 0, 7); }
+function makeEggSprite(e) {
+  const r = e.r, pad = 4, size = Math.ceil((r + pad) * 2 * DPR);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  const cx = r + pad, cy = r + pad;
+  x.save(); eggPath(x, cx, cy, r); x.clip();
+  x.fillStyle = '#fbf3e2'; x.fillRect(0, 0, cx * 2, cy * 2);
+  if (e.img && (e.img.width || e.img.naturalWidth)) x.drawImage(e.img, cx - r, cy - r, r * 2, r * 2);
+  if (!simple()) {
+    const g = x.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.2, cx, cy, r * 1.25);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.72, 'rgba(255,246,226,.10)'); g.addColorStop(1, 'rgba(110,70,30,.42)');
+    x.fillStyle = g; x.fillRect(0, 0, cx * 2, cy * 2);
+  }
+  x.restore();
+  eggPath(x, cx, cy, r);
+  x.strokeStyle = 'rgba(40,20,8,.45)'; x.lineWidth = 2.6; x.stroke();
+  x.strokeStyle = simple() ? 'rgba(255,245,228,.8)' : 'rgba(255,248,232,.95)'; x.lineWidth = 1.3; x.stroke();
+  if (!simple()) {
+    x.fillStyle = 'rgba(255,255,255,.72)';
+    x.beginPath(); x.ellipse(cx - r * 0.4, cy - r * 0.46, r * 0.24, r * 0.12, -0.65, 0, 7); x.fill();
+  }
+  e.sprite = c; e.spriteR = r; e.spriteSkin = skin;
+}
+
+// ------------------------------------------------------------------ the anteater
+// Ambles in along the grass, puts its snout in the entrance and sends its long tongue down the tunnels for an egg.
+// A licked-up egg comes back after a while (or at once on a shake). Tap it, or let the ants bite its tongue, and it leaves.
+let anteater = null;
+let anteaterMode = store.get('anteater', 'rare');
+const ANTEATER_GAP = { rare: [80000, 170000], often: [25000, 50000] };
+let nextAnteater = performance.now() + rand(45000, 90000);
+function maybeAnteater(now) {
+  if (anteater || anteaterMode === 'off' || now < nextAnteater || query || !nest || sheetOpen()) return;
+  const ex = cellX(nest.entrance), side = ex < W / 2 ? 1 : -1;   // its body on the roomier side
+  anteater = { side, sx: ex + side * (W + 200), ex, phase: 'in', dip: 0, legs: 0, tongue: null, tries: 0,
+               appetite: 1 + (Math.random() < .4 ? 1 : 0), until: 0, scared: false };
+}
+function tongueTip() {
+  const tg = anteater.tongue;
+  let left = tg.len;
+  for (let k = 1; k < tg.pts.length; k++) {
+    const a = tg.pts[k - 1], b = tg.pts[k], d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= d) return { x: a.x + (b.x - a.x) * left / (d || 1), y: a.y + (b.y - a.y) * left / (d || 1) };
+    left -= d;
+  }
+  return tg.pts[tg.pts.length - 1];
+}
+function stepAnteater(dt, now) {
+  const A = anteater;
+  if (!A) return;
+  A.ex = cellX(nest.entrance);
+  if (A.phase === 'in') {
+    const d = A.ex - A.sx, sp = 1.5 * dt;
+    if (Math.abs(d) <= sp) { A.sx = A.ex; A.phase = 'sniff'; A.until = now + 1300; }
+    else { A.sx += Math.sign(d) * sp; A.legs += sp * 0.12; }
+  } else if (A.phase === 'sniff') {
+    A.dip = Math.min(1, A.dip + 0.03 * dt);
+    if (now > A.until && A.dip >= 1) {
+      const target = tongueTarget();
+      if (!target) { A.phase = 'out'; return; }
+      A.tongue = { pts: target.pts, len: 0, total: pathLength(target.pts), egg: null, want: target.egg };
+      A.phase = 'probe';
+    }
+  } else if (A.phase === 'probe') {
+    const tg = A.tongue, w = tg.want;
+    if (w.state !== 'slot' || w.claim || isGuarded(w) || Math.hypot(w.x - tg.pts[tg.pts.length - 1].x, w.y - tg.pts[tg.pts.length - 1].y) > 14) { A.phase = 'pull'; return; }
+    tg.len = Math.min(tg.total, tg.len + 3.2 * dt);
+    if (tg.len >= tg.total) {
+      removeFromRoom(w); w.state = 'tongue'; tg.egg = w;
+      buzz([8, 30, 8]);
+      A.phase = 'pull';
+    }
+  } else if (A.phase === 'pull') {
+    const tg = A.tongue;
+    tg.len -= (A.scared ? 14 : 4) * dt;
+    if (tg.len <= 0) {
+      if (tg.egg) { const e = tg.egg; e.state = 'gone'; e.back = now + 15000; e.carrier = null; e.claim = null; A.tries++; }
+      A.tongue = null;
+      if (!A.scared && A.tries < A.appetite) { A.phase = 'sniff'; A.until = now + 1600; }
+      else A.phase = 'out';
+    }
+  } else if (A.phase === 'out') {
+    A.dip = Math.max(0, A.dip - 0.04 * dt);
+    if (A.dip <= 0.3) { A.sx += A.side * (A.scared ? 4 : 1.6) * dt; A.legs += (A.scared ? 0.5 : 0.2) * dt; }
+    if (Math.abs(A.sx - A.ex) > W + 260) {
+      anteater = null;
+      const [lo, hi] = ANTEATER_GAP[anteaterMode] || ANTEATER_GAP.rare;
+      nextAnteater = now + lo + Math.random() * (hi - lo);
+    }
+  }
+}
+function tongueTarget() {
+  const ex = cellX(nest.entrance);
+  const prey = eggs.filter(e => e.kind === 'resident' && e.state === 'slot' && !e.claim && !isGuarded(e))
+                   .sort((a, b) => Math.hypot(a.x - ex, a.y - GROUND) - Math.hypot(b.x - ex, b.y - GROUND)).slice(0, 4);
+  while (prey.length) {
+    const e = prey.splice(Math.floor(Math.random() * prey.length), 1)[0];
+    const p = pathBetween(ex, GROUND + CH * 1.5, e.x, e.y);
+    if (!p || pathLength(p) > H * 0.9) continue;
+    p.unshift({ x: ex, y: GROUND - 3 });
+    p.push({ x: e.x, y: e.y });
+    return { egg: e, pts: p };
+  }
+  return null;
+}
+function scareAnteater() {
+  const A = anteater; if (!A || A.scared) return;
+  A.scared = true;
+  if (A.tongue) {
+    const e = A.tongue.egg;
+    if (e) { const p = tongueTip(); e.state = 'loose'; e.vy = 0; e.x = p.x; e.y = p.y; A.tongue.egg = null; }
+    A.phase = 'pull';
+  } else A.phase = 'out';
+}
+function hitAnteater(x, y) {
+  const A = anteater; if (!A) return false;
+  const lx = (x - A.sx) * A.side, ly = y - GROUND;   // its own coordinates: +x towards its body
+  if (lx > -10 && lx < 200 && ly > -95 && ly < 12) return true;
+  if (A.tongue) {
+    const tg = A.tongue; let left = tg.len;
+    for (let k = 1; k < tg.pts.length && left > 0; k++) {
+      const p = tg.pts[k]; left -= Math.hypot(p.x - tg.pts[k - 1].x, p.y - tg.pts[k - 1].y);
+      if (Math.hypot(p.x - x, p.y - y) < 18) return true;
+    }
+  }
+  return false;
+}
+function drawTongue() {
+  const tg = anteater.tongue, tip = tongueTip();
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(tg.pts[0].x, tg.pts[0].y);
+  let left = tg.len;
+  for (let k = 1; k < tg.pts.length; k++) {
+    const p = tg.pts[k], d = Math.hypot(p.x - tg.pts[k - 1].x, p.y - tg.pts[k - 1].y);
+    if (left <= d) break;
+    left -= d;
+    const wob = Math.sin(t * 0.02 + k) * 1.2;
+    ctx.lineTo(p.x + wob, p.y);
+  }
+  ctx.lineTo(tip.x, tip.y);
+  ctx.strokeStyle = '#8f2f4a'; ctx.lineWidth = 6; ctx.stroke();
+  ctx.strokeStyle = '#e46a8c'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = '#f08ba6'; ctx.beginPath(); ctx.arc(tip.x, tip.y, 3, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawAnteater(A) {
+  ctx.save();
+  ctx.translate(A.sx, GROUND); ctx.scale(A.side, 1);
+  const dip = A.dip, step = Math.sin(A.legs), sc = 0.9;
+  ctx.scale(sc, sc);
+  const body = '#8b7764', dark = '#5e4c3d', light = '#b9a690';
+  // tail: big and bushy, held up behind
+  ctx.fillStyle = dark;
+  ctx.beginPath(); ctx.moveTo(150, -52);
+  ctx.quadraticCurveTo(200, -70 + Math.sin(t * 0.003) * 4, 215, -32);
+  ctx.quadraticCurveTo(205, -12, 182, -18); ctx.quadraticCurveTo(170, -30, 146, -36); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,30,22,.5)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(165 + i * 8, -46 + i * 2); ctx.lineTo(176 + i * 8, -26 + i * 1.5); ctx.stroke(); }
+  // far legs
+  ctx.fillStyle = dark;
+  for (const [lx, ph] of [[78, 0], [138, Math.PI]]) {
+    const s2 = Math.sin(A.legs + ph + 1.6) * 5;
+    ctx.beginPath(); ctx.roundRect(lx - 4 + s2, -26, 9, 26, 3); ctx.fill();
+  }
+  // body
+  const g = ctx.createLinearGradient(0, -78, 0, -10);
+  g.addColorStop(0, light); g.addColorStop(0.5, body); g.addColorStop(1, dark);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(108, -44, 56, 28, -0.04, 0, 7); ctx.fill();
+  // the stripe: a dark band edged in cream over the shoulder
+  ctx.save(); ctx.beginPath(); ctx.ellipse(108, -44, 56, 28, -0.04, 0, 7); ctx.clip();
+  ctx.strokeStyle = '#f2e6cf'; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.moveTo(64, -16); ctx.quadraticCurveTo(92, -52, 150, -66); ctx.stroke();
+  ctx.strokeStyle = '#231a14'; ctx.lineWidth = 10; ctx.stroke();
+  ctx.restore();
+  // near legs, walking
+  ctx.fillStyle = body;
+  for (const [lx, ph] of [[70, Math.PI], [132, 0]]) {
+    const s2 = Math.sin(A.legs + ph) * 6;
+    ctx.beginPath(); ctx.roundRect(lx - 5 + s2, -28, 11, 28, 4); ctx.fill();
+    ctx.fillStyle = '#2b211a'; ctx.fillRect(lx - 6 + s2, -3, 13, 3); ctx.fillStyle = body;
+  }
+  void step;
+  // head and the long snout, dipped into the entrance
+  const hx = 44, hy = -40 + dip * 6, tipY = -14 + dip * 16, tipX = 2;
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(62, -46, 18, 15, 0.3, 0, 7); ctx.fill();   // neck
+  ctx.beginPath();
+  ctx.moveTo(hx + 8, hy - 9);
+  ctx.quadraticCurveTo(hx - 14, hy - 4 + dip * 4, tipX, tipY - 2.5);
+  ctx.lineTo(tipX, tipY + 2.5);
+  ctx.quadraticCurveTo(hx - 12, hy + 8 + dip * 4, hx + 10, hy + 9);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(hx + 8, hy, 13, 11, 0.2, 0, 7); ctx.fill();
+  ctx.fillStyle = dark; ctx.beginPath(); ctx.ellipse(hx + 14, hy - 10, 4, 6, -0.4, 0, 7); ctx.fill();      // ear
+  ctx.fillStyle = '#16100c'; ctx.beginPath(); ctx.arc(hx + 3, hy - 3, 2, 0, 7); ctx.fill();               // eye
+  ctx.fillStyle = '#2b211a'; ctx.beginPath(); ctx.arc(tipX + 1, tipY, 2.4, 0, 7); ctx.fill();             // nose
+  ctx.restore();
+}
+
+// ------------------------------------------------------------------ red raiders
+// A few red ants come in from the edge, head for an egg and try to carry it off. Your ants chase them;
+// when one catches the thief they wrestle and the thief lets go. Tap a red ant to flick it away.
+let raid = null;
+let raidMode = store.get('raid', 'rare');
+const RAID_GAP = { rare: [70000, 160000], often: [25000, 50000] };
+let nextRaid = performance.now() + rand(50000, 100000);
+function maybeRaid(now) {
+  if (raid || raidMode === 'off' || now < nextRaid || query || !nest || sheetOpen()) return;
+  const side = Math.random() < .5 ? -1 : 1, list = [];
+  for (let i = 0; i < 3; i++) {
+    const a = newAnt(side < 0 ? -16 - i * 22 : W + 16 + i * 22, LANE);
+    a.red = true; a.h = side < 0 ? 0 : Math.PI; list.push(a);
+  }
+  raid = { side, ants: list, target: null, flee: false, start: now };
+}
+function stepRaid(dt, now) {
+  const R = raid;
+  if (!R) return;
+  const lead = R.ants[0];
+  if (now - R.start > 70000) R.flee = true;
+  for (const a of R.ants.slice()) {
+    stepAntRed(a, dt, now, a === lead);
+  }
+  if (!R.ants.length) {
+    raid = null;
+    const [lo, hi] = RAID_GAP[raidMode] || RAID_GAP.rare;
+    nextRaid = now + lo + Math.random() * (hi - lo);
+  }
+}
+function stepAntRed(a, dt, now, lead) {
+  const R = raid;
+  if (a.tumble) { stepTumble(a, dt, now); return; }
+  if (a.tussle) {
+    if (now < a.tussle) { a.h += Math.sin(now * 0.06 + a.id) * 0.3; a.legs += 0.6 * dt; return; }
+    a.tussle = 0; a.calm = now + 2500;
+    if (a.carry) { dropCarry(a); R.flee = true; }
+    else if (Math.random() < 0.5) R.flee = true;          // beaten off, or it tries again
+    else if (a.job && a.job.type === 'steal') { if (a.job.egg.claim === a) a.job.egg.claim = null; a.job = null; R.target = null; }
+  }
+  if (R.flee && (!a.job || a.job.type !== 'flee')) {
+    if (a.carry && a.job && a.job.type === 'steal' && a.job.phase === 'out') { /* got away with it: keep going */ }
+    else {
+      if (a.carry) dropCarry(a);
+      a.job = { type: 'flee', side: R.side };
+      if (!routeOut(a, nearSide(a.x))) { a.path = [{ x: a.x, y: LANE }, { x: nearSide(a.x) < 0 ? -20 : W + 20, y: LANE }]; a.pi = 0; }
+    }
+  }
+  if (!a.job && !R.flee) {
+    if (lead) {
+      if (!R.target || R.target.state !== 'slot' || R.target.claim) {
+        const ex = cellX(nest.entrance);
+        const prey = eggs.filter(e => e.kind === 'resident' && e.state === 'slot' && !e.claim && !isGuarded(e))
+                         .sort((p, q) => Math.hypot(p.x - ex, p.y - GROUND) - Math.hypot(q.x - ex, q.y - GROUND));
+        R.target = prey[Math.floor(Math.random() * Math.min(3, prey.length))] || null;
+      }
+      if (!R.target) { R.flee = true; return; }
+      R.target.claim = a;
+      a.job = { type: 'steal', egg: R.target, phase: 'get' };
+      if (!route(a, R.target.x, R.target.y + R.target.r * 0.5)) { R.target.claim = null; R.flee = true; a.job = null; }
+    } else {
+      a.job = { type: 'follow', next: 0 };
+    }
+  }
+  const j = a.job;
+  if (j && j.type === 'follow' && now > j.next) {
+    j.next = now + 700;
+    const L = R.ants[0];
+    if (!L || L === a) a.job = null;
+    else route(a, L.x - Math.cos(L.h) * 16, L.y - Math.sin(L.h) * 16);
+  }
+  if (a.path) {
+    const p = a.path[a.pi], sp = antSpeed(a) * (a.carry ? 0.85 : 1) * dt;
+    const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
+    if (d <= sp + 0.5) { a.x = p.x; a.y = p.y; a.pi++; } else { a.x += dx / d * sp; a.y += dy / d * sp; }
+    if (d > 0.3) { let dh = Math.atan2(dy, dx) - a.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); a.h += dh * Math.min(1, 0.3 * dt); }
+    a.legs += sp * 0.6; a.moving = true;
+    if (a.pi >= a.path.length) { a.path = null; a.moving = false; redArrive(a, now); }
+  } else a.moving = false;
+}
+function redArrive(a, now) {
+  const R = raid, j = a.job;
+  if (!j) return;
+  if (j.type === 'flee' || (j.type === 'steal' && j.phase === 'out')) {
+    if (a.x < -10 || a.x > W + 10) {
+      R.ants.splice(R.ants.indexOf(a), 1);
+      if (a.carry && a.carry.type === 'egg') { const e = a.carry.egg; e.state = 'gone'; e.back = now + 20000; e.carrier = null; e.claim = null; a.carry = null; R.flee = true; }
+    } else a.job = null;
+    return;
+  }
+  if (j.type === 'steal' && j.phase === 'get') {
+    const e = j.egg;
+    if (e.claim === a && e.state === 'slot' && Math.hypot(e.x - a.x, e.y - a.y) < 18 + e.r) {
+      pickUp(a, e); j.phase = 'out';
+      if (!routeOut(a, R.side)) { dropCarry(a); R.flee = true; }
+    } else { if (e.claim === a) e.claim = null; a.job = null; R.target = null; }
+  } else if (j.type === 'follow') j.next = 0;
+}
+/** Is there trouble this worker should deal with? Up to four defenders at a time. */
+function alarmFor(a) {
+  const defenders = ants.filter(x => x.job && x.job.type === 'defend').length;
+  if (defenders >= 4) return null;
+  if (anteater && anteater.tongue && !anteater.scared && anteater.tongue.len > 30) {
+    const p = tongueTip(); if (Math.hypot(p.x - a.x, p.y - a.y) < 240) return 'tongue';
+  }
+  if (raid && !raid.flee) {
+    const thief = raid.ants.find(r => r.carry) || raid.ants[0];
+    if (thief && Math.hypot(thief.x - a.x, thief.y - a.y) < 260 && thief.y > GROUND + 20) return thief;
+  }
+  return null;
+}
+function foePos(foe) {
+  if (foe === 'tongue') return anteater && anteater.tongue && !anteater.scared ? tongueTip() : null;
+  if (!raid || raid.flee || !raid.ants.includes(foe) || foe.tumble) return null;
+  return foe;
+}
+function strike(a, foe, now) {
+  if (foe === 'tongue') {
+    const p = tongueTip();
+    crumbs(p.x, p.y, 6, '#f08ba6');
+    scareAnteater(); buzz(10);
+  } else {
+    if (foe.tussle || now < (foe.calm || 0)) { a.wait = now + 600; a.job = null; a.path = null; return; }   // already wrestling: wait a moment
+    a.tussle = now + 1100; foe.tussle = now + 1100; foe.path = null;
+    a.h = Math.atan2(foe.y - a.y, foe.x - a.x);
+  }
+  a.job = null; a.path = null; a.wait = now + 1200;
+}
+/** Every few moments, idle workers near trouble drop what they're doing and go for it. */
+let nextAlarm = 0;
+function rally(now) {
+  if (now < nextAlarm) return;
+  nextAlarm = now + 500;
+  if (!(anteater && anteater.tongue) && !(raid && !raid.flee)) return;
+  for (const a of ants) {
+    if (a.tumble || a.carry || (a.job && a.job.type !== 'wander' && a.job.type !== 'look' && a.job.type !== 'forage')) continue;
+    const foe = alarmFor(a);
+    if (foe) { cancelJob(a); a.job = { type: 'defend', foe, next: 0 }; }
+  }
+}
+
+// ------------------------------------------------------------------ rain
+// Clouds roll in, rain falls on the grass and runs down the shaft into a room. The ants carry its eggs
+// to a dry room, and back again once the water has soaked away. Tap the clouds to clear them.
+let rain = null;
+let rainMode = store.get('rain', 'rare');
+const RAIN_GAP = { rare: [120000, 260000], often: [40000, 80000] };
+let nextRain = performance.now() + rand(60000, 140000);
+function maybeRain(now) {
+  if (rain || rainMode === 'off' || simple() || now < nextRain || query || !nest || sheetOpen()) return;
+  const side = Math.random() < .5 ? -1 : 1;
+  rain = { phase: 'in', side, t0: now, until: now + rand(22000, 38000), fade: 0, level: 0, ch: null, stream: null, flow: 0,
+           clouds: Array.from({ length: 5 }, (_, i) => ({ x: W * (i + 0.5) / 5 + rand(-20, 20), y: rand(0.18, 0.42), s: rand(0.8, 1.3), off: -side * (W + 120 + i * 40) })),
+           drops: [] };
+}
+function stepRain(dt, now) {
+  const R = rain; if (!R) return;
+  R.fade = R.phase === 'out' ? Math.max(0, R.fade - 0.012 * dt) : Math.min(1, R.fade + 0.015 * dt);
+  for (const c of R.clouds) c.off *= Math.pow(R.phase === 'out' ? 1.06 : 0.95, dt);
+  if (R.phase === 'out') for (const c of R.clouds) if (Math.abs(c.off) < 2) c.off = R.side * 3;
+  if (R.phase === 'in' && now - R.t0 > 2500) {
+    R.phase = 'rain';
+    const ready = nurseries().filter(c => c.eggs.length);
+    R.ch = ready.length ? ready[ready.length - 1] : null;
+    if (R.ch) {
+      const g = roomGeo(R.ch), ex = cellX(nest.entrance);
+      const p = pathBetween(ex, GROUND + CH, g.x, g.floor - 3);
+      if (p) { p.unshift({ x: ex, y: GROUND - 2 }); R.stream = { pts: p, total: pathLength(p) }; } else R.ch = null;
+    }
+  }
+  if (R.phase === 'rain' || R.phase === 'out') {
+    const n = R.phase === 'rain' ? 3 : R.fade * 2;
+    for (let i = 0; i < n * dt; i++) R.drops.push({ x: Math.random() * W, y: rand(TOP + 20, GROUND * 0.5), v: rand(7, 10) });
+  }
+  for (let i = R.drops.length - 1; i >= 0; i--) {
+    const d = R.drops[i]; d.y += d.v * dt; d.x += R.side * 0.6 * dt;
+    if (d.y > laneY(d.x) + 2) { if (Math.random() < 0.15) sparks.push({ x: d.x, y: laneY(d.x), vx: rand(-1, 1), vy: -rand(0.5, 1.5), r: 1, a: 0.6, col: '#cde6ff', g: 0.12 }); R.drops.splice(i, 1); }
+  }
+  if (R.stream) {
+    if (R.phase === 'rain') {
+      R.flow = Math.min(R.stream.total, R.flow + 6 * dt);
+      if (R.flow >= R.stream.total) R.level = Math.min(0.62, R.level + 0.0007 * dt);
+    } else {
+      R.flow = Math.max(0, R.flow - 8 * dt);
+      R.level = Math.max(0, R.level - 0.0011 * dt);
+    }
+    if (R.level > 0.04 && R.ch) {                  // evacuate: every egg in the wet room gets a dry room for now
+      const dry = nurseries().filter(c => c !== R.ch);
+      const spare = dry.length ? dry : [guestRoom()].filter(c => c && c !== R.ch);
+      for (const e of eggs) {
+        if (e.tmp || (e.at !== R.ch.id && (roomOf(e) !== R.ch || e.state === 'gone'))) continue;
+        if (!spare.length) break;
+        e.tmp = spare.slice().sort((a, b) => a.eggs.length / slotList(a).length - b.eggs.length / slotList(b).length)[0].id;
+      }
+    }
+  }
+  if (R.phase === 'rain' && now > R.until) R.phase = 'out';
+  if (R.phase === 'out' && R.fade <= 0 && R.level <= 0) {
+    for (const e of eggs) e.tmp = null;
+    rain = null;
+    const [lo, hi] = RAIN_GAP[rainMode] || RAIN_GAP.rare;
+    nextRain = now + lo + Math.random() * (hi - lo);
+  }
+}
+function clearRain() { if (rain && rain.phase !== 'out') { rain.phase = 'out'; } }
+function hitClouds(x, y) {
+  if (!rain || rain.phase === 'out' || y > GROUND - 10) return false;
+  return rain.clouds.some(c => Math.hypot(x - (c.x + c.off), y - (TOP + (GROUND - TOP) * c.y)) < 50 * c.s);
+}
+function drawClouds() {
+  const R = rain;
+  ctx.save(); ctx.globalAlpha = R.fade;
+  ctx.fillStyle = 'rgba(40,48,66,.32)'; ctx.fillRect(0, 0, W, GROUND);
+  for (const c of R.clouds) {
+    const x = c.x + c.off, y = TOP + (GROUND - TOP) * c.y, s = c.s;
+    ctx.fillStyle = '#7b8494';
+    ctx.beginPath(); ctx.arc(x - 26 * s, y + 4 * s, 16 * s, 0, 7); ctx.arc(x, y - 6 * s, 22 * s, 0, 7); ctx.arc(x + 26 * s, y + 3 * s, 17 * s, 0, 7);
+    ctx.rect(x - 26 * s, y + 4 * s, 52 * s, 15 * s); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(x - 4 * s, y - 12 * s, 12 * s, 0, 7); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(205,228,255,.6)'; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (const d of R.drops) { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - R.side * 1.5, d.y - 7); }
+  ctx.stroke();
+  ctx.restore();
+}
+function drawWater() {   // drawn behind the soil, so it only shows in the tunnels
+  const R = rain;
+  if (R.stream && R.flow > 0) {
+    const pts = R.stream.pts;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    let left = R.flow;
+    for (let k = 1; k < pts.length; k++) {
+      const d = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+      if (left < d) { const u = left / (d || 1); ctx.lineTo(pts[k - 1].x + (pts[k].x - pts[k - 1].x) * u, pts[k - 1].y + (pts[k].y - pts[k - 1].y) * u); break; }
+      left -= d; ctx.lineTo(pts[k].x, pts[k].y);
+    }
+    ctx.strokeStyle = 'rgba(96,160,220,.55)'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.setLineDash([4, 9]); ctx.lineDashOffset = -t * 0.06;
+    ctx.strokeStyle = 'rgba(220,240,255,.7)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+  }
+  if (R.ch && R.level > 0) {
+    const g = roomGeo(R.ch), bottom = g.y + g.ryb + CH, top = bottom - (g.ry + g.ryb + CH) * R.level;
+    ctx.fillStyle = 'rgba(70,130,200,.55)';
+    ctx.beginPath(); ctx.moveTo(g.x - g.rx - 30, bottom);
+    for (let x = -g.rx - 30; x <= g.rx + 30; x += 6) ctx.lineTo(g.x + x, top + Math.sin(x * 0.12 + t * 0.004) * 1.5);
+    ctx.lineTo(g.x + g.rx + 30, bottom); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,240,255,.6)'; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let x = -g.rx - 30; x <= g.rx + 30; x += 6) ctx.lineTo(g.x + x, top + Math.sin(x * 0.12 + t * 0.004) * 1.5);
+    ctx.stroke();
+  }
+}
+
+// ------------------------------------------------------------------ the earthworm
+// Wriggles through the soil (it doesn't dig the ants' tunnels). When it pokes into a tunnel the ants come to look.
+let worm = null;
+let wormMode = store.get('worm', 'on');
+let nextWorm = performance.now() + rand(9000, 22000);
+function maybeWorm(now) {
+  if (worm || wormMode === 'off' || simple() || now < nextWorm || !nest) return;
+  const side = Math.random() < .5 ? -1 : 1, x = side < 0 ? -12 : W + 12, y = rand(GROUND + 70, H - 60);
+  worm = { h: side < 0 ? 0 : Math.PI, segs: Array.from({ length: 18 }, (_, i) => ({ x: x - Math.cos(side < 0 ? 0 : Math.PI) * i * 3.6, y })),
+           until: now + rand(40000, 75000), flee: false, peek: 0, turn: 0 };
+}
+function stepWorm(dt, now) {
+  const w = worm; if (!w) return;
+  const hd = w.segs[0];
+  const leaving = w.flee || now > w.until;
+  w.turn += (Math.random() - .5) * 0.02 * dt; w.turn *= Math.pow(0.96, dt);
+  let want = w.h + w.turn;
+  if (!leaving) {
+    if (hd.y < GROUND + 40) want += 0.04 * dt * (Math.cos(w.h) > 0 ? 1 : -1);
+    if (hd.y > H - 30) want -= 0.04 * dt * (Math.cos(w.h) > 0 ? 1 : -1);
+    if (hd.x < 20 && Math.cos(w.h) < 0) want += 0.05 * dt; if (hd.x > W - 20 && Math.cos(w.h) > 0) want += 0.05 * dt;
+  } else if (w.flee) want += (Math.atan2(1, Math.cos(w.h) > 0 ? 1 : -1) - w.h) * 0.05 * dt;
+  w.h = want;
+  const sp = (w.flee ? 2.4 : 0.38) * dt;
+  hd.x += Math.cos(w.h) * sp; hd.y += Math.sin(w.h) * sp;
+  if (!leaving) hd.y = clamp(hd.y, GROUND + 25, H - 15);
+  for (let i = 1; i < w.segs.length; i++) {
+    const a = w.segs[i - 1], b = w.segs[i], d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    if (d > 3.6) { b.x = a.x + (b.x - a.x) * 3.6 / d; b.y = a.y + (b.y - a.y) * 3.6 / d; }
+  }
+  if (!w.flee && now > w.peek && dug[cellAt(hd.x, hd.y)] && hd.y > GROUND) {    // poked into a tunnel
+    w.peek = now + 12000;
+    for (const a of ants.filter(a => !a.carry && !a.tumble && (!a.job || a.job.type === 'wander') && Math.hypot(a.x - hd.x, a.y - hd.y) < 150).slice(0, 3)) {
+      a.job = { type: 'look' }; if (!route(a, hd.x + rand(-12, 12), hd.y)) a.job = null;
+    }
+  }
+  const tail = w.segs[w.segs.length - 1];
+  if (leaving && (tail.x < -30 || tail.x > W + 30 || tail.y > H + 30)) { worm = null; nextWorm = now + rand(45000, 120000); }
+  else if (leaving && !w.flee && hd.x > 0 && hd.x < W) { const side = hd.x < W / 2 ? Math.PI : 0; w.h += Math.atan2(Math.sin(side - w.h), Math.cos(side - w.h)) * 0.02 * dt; }
+}
+function hitWorm(x, y) { return worm && worm.segs.some(s => Math.hypot(s.x - x, s.y - y) < 16); }
+function wormFlee() { if (worm) { worm.flee = true; worm.h = Math.PI / 2 + (Math.random() - .5); } }
+function drawWorm(w) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const amp = w.flee ? 2.4 : 1.1, n = w.segs.length;
+  const pts = w.segs.map((s, i) => {
+    const a = w.segs[Math.max(0, i - 1)], b = w.segs[Math.min(n - 1, i + 1)], ang = Math.atan2(b.y - a.y, b.x - a.x);
+    const off = Math.sin(t * 0.012 - i * 0.7) * amp;
+    return { x: s.x - Math.sin(ang) * off, y: s.y + Math.cos(ang) * off };
+  });
+  for (let i = n - 1; i >= 0; i--) {
+    const p = pts[i], r = 3.6 * Math.min(1, 0.55 + Math.min(i, n - 1 - i) * 0.18);
+    ctx.fillStyle = i >= 4 && i <= 6 ? '#c46f73' : i % 2 ? '#d98d8a' : '#e09d97';
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.28)';
+  for (let i = 0; i < n; i += 2) { const p = pts[i]; ctx.beginPath(); ctx.arc(p.x - 0.8, p.y - 1.2, 1, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+
+// ------------------------------------------------------------------ scenery: sky, soil, grass and the mound
+let backC = null, soilC = null, wall = null, wallFit = null;
+let blades = [], skyKey = '';
+const DIRT = '#7a4b2a';
+function skyLook() {
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+  if (simple()) return h < 6 || h >= 21 ? { key: 's-night', top: '#3f3d52', bottom: '#56516a', night: true } : { key: 's-day', top: '#eadcc0', bottom: '#f3e8d3', night: false };
+  if (h < 5 || h >= 21.5) return { key: 'night', top: '#0b1530', bottom: '#28345a', night: true, h };
+  if (h < 7.5) return { key: 'dawn', top: '#5c7cc4', bottom: '#f6c08a', night: false, h };
+  if (h < 18.5) return { key: 'day', top: '#5ab4e8', bottom: '#cfeaf3', night: false, h };
+  return { key: 'dusk', top: '#47417e', bottom: '#f2a46f', night: false, h };
+}
+function renderBack() {
+  const c = document.createElement('canvas'); c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  const sk = skyLook(); skyKey = sk.key; night = sk.night;
+  const g = x.createLinearGradient(0, 0, 0, GROUND);
+  g.addColorStop(0, sk.top); g.addColorStop(1, sk.bottom);
+  x.fillStyle = g; x.fillRect(0, 0, W, GROUND + 2);
+  if (!simple()) {
+    const rng = mulberry(7);
+    if (sk.night) {
+      for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(255,255,240,${0.3 + rng() * 0.6})`; x.beginPath(); x.arc(rng() * W, rng() * (GROUND - 12), rng() * 1.2 + 0.3, 0, 7); x.fill(); }
+      const mx = W * 0.78, my = TOP + (GROUND - TOP) * 0.42;
+      x.fillStyle = '#f4efd8'; x.beginPath(); x.arc(mx, my, 11, 0, 7); x.fill();
+      x.fillStyle = sk.top; x.beginPath(); x.arc(mx + 5, my - 3, 9.5, 0, 7); x.fill();
+    } else {
+      const f = clamp(((sk.h || 12) - 6) / 14, 0, 1), sx = W * (0.12 + f * 0.76), sy = TOP + (GROUND - TOP) * (0.62 - Math.sin(f * Math.PI) * 0.3);
+      const sg = x.createRadialGradient(sx, sy, 4, sx, sy, 40);
+      sg.addColorStop(0, 'rgba(255,248,210,.9)'); sg.addColorStop(0.3, 'rgba(255,236,170,.35)'); sg.addColorStop(1, 'rgba(255,236,170,0)');
+      x.fillStyle = sg; x.fillRect(sx - 40, sy - 40, 80, 80);
+      x.fillStyle = '#fff6cf'; x.beginPath(); x.arc(sx, sy, 10, 0, 7); x.fill();
+    }
+  }
+  // behind the tunnels: the back of the farm, or the owner's picture through the glass
+  x.save(); x.beginPath(); x.rect(0, GROUND, W, H - GROUND); x.clip();
+  if (wallFit) {
+    const cw = wallFit.width / DPR, ch = wallFit.height / DPR;
+    x.drawImage(wallFit, (W - cw) / 2, (H - ch) / 2, cw, ch);
+    x.fillStyle = simple() ? 'rgba(60,36,20,.25)' : 'rgba(40,22,10,.35)'; x.fillRect(0, GROUND, W, H - GROUND);
+  } else if (simple()) {
+    x.fillStyle = '#6e4630'; x.fillRect(0, GROUND, W, H - GROUND);
+  } else {
+    const b = x.createLinearGradient(0, GROUND, 0, H);
+    b.addColorStop(0, '#3a2213'); b.addColorStop(1, '#1f1209');
+    x.fillStyle = b; x.fillRect(0, GROUND, W, H - GROUND);
+    const rng = mulberry(11);
+    for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(${90 + rng() * 60},${60 + rng() * 40},${30 + rng() * 20},.18)`; x.fillRect(rng() * W, GROUND + rng() * (H - GROUND), 1.5, 1.5); }
+  }
+  x.restore();
+  return c;
+}
+/** The earth, with the tunnels cut out of it. */
+function renderSoil() {
+  if (!nest || !W) return;
+  const c = document.createElement('canvas'); c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  const rng = mulberry(nest.seed ^ 0x5bd1), S = H - GROUND;
+  if (simple()) {
+    x.fillStyle = '#c0824f'; x.fillRect(0, GROUND, W, S);
+    x.fillStyle = '#a96f43'; x.fillRect(0, GROUND, W, 10);
+    for (let i = 0; i < 14; i++) { x.fillStyle = i % 2 ? '#d29a63' : '#a8683e'; x.beginPath(); x.ellipse(rng() * W, GROUND + 30 + rng() * (S - 40), 4 + rng() * 7, 3 + rng() * 4, 0, 0, 7); x.fill(); }
+  } else {
+    const g = x.createLinearGradient(0, GROUND, 0, H);
+    g.addColorStop(0, '#3c2616'); g.addColorStop(0.07, '#5a3820'); g.addColorStop(0.35, '#7c4c2b'); g.addColorStop(0.7, '#8e5c35'); g.addColorStop(1, '#7a4a29');
+    x.fillStyle = g; x.fillRect(0, GROUND, W, S);
+    for (let k = 0; k < 7; k++) {                 // gentle strata
+      const y0 = GROUND + S * (0.12 + k * 0.13 + rng() * 0.04), hh = 10 + rng() * 26, ph = rng() * 6;
+      x.fillStyle = k % 2 ? 'rgba(255,214,160,.06)' : 'rgba(30,14,4,.08)';
+      x.beginPath(); x.moveTo(0, y0);
+      for (let px = 0; px <= W; px += 12) x.lineTo(px, y0 + Math.sin(px * 0.013 + ph) * 6);
+      for (let px = W; px >= 0; px -= 12) x.lineTo(px, y0 + hh + Math.sin(px * 0.011 + ph + 1) * 6);
+      x.fill();
+    }
+    for (let i = 0; i < 1500; i++) {              // grains
+      const l = rng();
+      x.fillStyle = l < .5 ? `rgba(40,20,8,${0.2 + rng() * 0.3})` : `rgba(230,190,140,${0.12 + rng() * 0.2})`;
+      x.fillRect(rng() * W, GROUND + rng() * S, 0.8 + rng() * 1.4, 0.8 + rng() * 1.4);
+    }
+    for (let i = 0; i < 26; i++) {                // pebbles
+      const px = rng() * W, py = GROUND + 20 + rng() * (S - 24), rx = 2 + rng() * 5, ry = 1.5 + rng() * 3.5;
+      x.fillStyle = pick(['#8d7e6c', '#9a8a72', '#6f6253', '#a58f74']);
+      x.beginPath(); x.ellipse(px, py, rx, ry, rng() * 3, 0, 7); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.ellipse(px - rx * 0.3, py - ry * 0.35, rx * 0.4, ry * 0.3, 0, 0, 7); x.fill();
+    }
+    x.strokeStyle = 'rgba(214,184,138,.35)'; x.lineCap = 'round';   // roots from the grass
+    for (let i = 0; i < 30; i++) {
+      let px = rng() * W, py = GROUND; x.lineWidth = 1.2;
+      x.beginPath(); x.moveTo(px, py);
+      for (let s = 0; s < 4; s++) { px += (rng() - .5) * 10; py += 5 + rng() * 9; x.lineTo(px, py); }
+      x.stroke();
+    }
+    const sh = x.createLinearGradient(0, GROUND, W, H);   // a sheen on the glass
+    sh.addColorStop(0.25, 'rgba(255,255,255,0)'); sh.addColorStop(0.32, 'rgba(255,255,255,.05)'); sh.addColorStop(0.4, 'rgba(255,255,255,0)');
+    x.fillStyle = sh; x.fillRect(0, GROUND, W, S);
+  }
+  soilC = c;
+  const all = [];
+  for (let i = AIR * GX; i < dug.length; i++) if (dug[i]) all.push(i);
+  carve(all);
+}
+function carve(list) {
+  if (!soilC || !list.length) return;
+  const x = soilC.getContext('2d');
+  x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const R = Math.max(CW, CH) * 0.78;
+  x.save();
+  x.globalCompositeOperation = 'source-atop';                // a darker lip round every tunnel
+  x.fillStyle = simple() ? 'rgba(90,50,25,.35)' : 'rgba(26,12,4,.42)';
+  x.beginPath();
+  for (const i of list) { const c = i % GX, r = (i - c) / GX, px = cellX(c), py = cellY(r); x.moveTo(px + R + 2.6, py); x.arc(px, py, R + 2.6, 0, 7); }
+  x.fill();
+  x.globalCompositeOperation = 'destination-out';
+  x.beginPath();
+  for (const i of list) { const c = i % GX, r = (i - c) / GX, px = cellX(c), py = cellY(r); x.moveTo(px + R, py); x.arc(px, py, R, 0, 7); }
+  x.fill();
+  x.restore();
+}
+function moundShape() {
+  const ex = cellX(nest.entrance), m = nest.mound, hole = CW * 1.9;
+  return { ex, hole, w: 16 + 40 * m, h: 3 + 15 * m };
+}
+/** The ground line, raised over the mound of dug-out earth. */
+function laneY(x) {
+  if (!nest) return LANE;
+  const M = moundShape(), d = Math.abs(x - M.ex) - M.hole;
+  if (d < 0 || d > M.w) return LANE;
+  const u = d / M.w;
+  return LANE - M.h * Math.sin(Math.min(1, (1 - u) * 1.3) * Math.PI / 2) * (u < 0.1 ? u / 0.1 : 1);
+}
+function makeBlades() {
+  const rng = mulberry(3);
+  blades = [];
+  for (let x = 2; x < W; x += 3 + rng() * 4) blades.push({ x, h: 5 + rng() * 11, p: rng() * 6, c: rng() < .5 ? 0 : 1, lean: (rng() - .5) * 3 });
+}
+function drawSurface() {
+  const M = moundShape();
+  // the mound: two heaps of earth each side of the hole
+  const sh = simple() ? '#a8683e' : '#80502c', hi = simple() ? '#bd7c4c' : '#a06a3c';
+  for (const s of [-1, 1]) {
+    const x0 = M.ex + s * M.hole, x1 = M.ex + s * (M.hole + M.w);
+    const g = ctx.createLinearGradient(0, GROUND - M.h - 2, 0, GROUND + 2);
+    g.addColorStop(0, hi); g.addColorStop(1, sh);
+    ctx.fillStyle = simple() ? sh : g;
+    ctx.beginPath(); ctx.moveTo(x0 - s * 3, GROUND + 3);
+    ctx.quadraticCurveTo(x0 + s * 2, GROUND - M.h * 1.05, x0 + s * M.w * 0.3, GROUND - M.h);
+    ctx.quadraticCurveTo(x0 + s * M.w * 0.7, GROUND - M.h * 0.9, x1, GROUND + 2);
+    ctx.closePath(); ctx.fill();
+  }
+  if (!simple()) {
+    ctx.fillStyle = 'rgba(40,20,8,.45)';
+    const rng = mulberry(21);
+    for (let i = 0; i < 26; i++) {
+      const s = rng() < .5 ? -1 : 1, u = rng(), px = M.ex + s * (M.hole + u * M.w);
+      const top = laneY(px) + 4;
+      ctx.fillRect(px, top + rng() * (GROUND + 2 - top), 1.4, 1.4);
+    }
+  }
+  // grass, swaying
+  const wind = (rain ? 3 * rain.fade : 0) + 1.5, calm = simple() ? 0.3 : 1;
+  ctx.lineCap = 'round';
+  for (const pass of [0, 1]) {
+    ctx.strokeStyle = simple() ? (pass ? '#8fae6b' : '#6f9255') : (pass ? '#7fbf4a' : '#4f8a32');
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    for (const b of blades) {
+      if (b.c !== pass || Math.abs(b.x - M.ex) < M.hole + M.w * 0.85) continue;
+      const sway = (Math.sin(t * 0.0016 + b.p) * wind + b.lean + tilt.x * 3) * calm;
+      ctx.moveTo(b.x, GROUND + 1); ctx.quadraticCurveTo(b.x + sway * 0.3, GROUND - b.h * 0.6, b.x + sway, GROUND - b.h);
+    }
+    ctx.stroke();
+  }
+}
+function drawPantry() {
+  const p = pantryRoom(); if (!p) return;
+  const g = roomGeo(p), n = Math.round(nest.pantry), per = Math.max(3, Math.floor(g.rx * 1.6 / 6));
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / per), k = i % per, cnt = Math.min(per - row, per);
+    const x = g.x + (k - (per - 1) / 2) * 6 + (row % 2) * 3, y = g.floor - 2 - row * 4;
+    if (k >= cnt) continue;
+    ctx.fillStyle = i % 5 === 3 ? '#7bab4a' : i % 3 ? '#d9b97c' : '#c39a5c';
+    ctx.beginPath(); ctx.ellipse(x, y, 2.8, 1.9, (i * 1.3) % 3, 0, 7); ctx.fill();
+  }
+}
+function drawBrood() {
+  if (!queen.placed) return;
+  const ch = royalRoom(), g = roomGeo(ch), n = nest.brood;
+  for (let i = 0; i < n; i++) {
+    const row = i < 5 ? 0 : 1, k = row ? i - 5 : i, x = g.x + g.rx * 0.5 + (k - 2) * 7 + row * 3.5, y = g.floor - 3 - row * 6;
+    ctx.fillStyle = '#fbf4e4'; ctx.beginPath(); ctx.ellipse(x, y, 2.6, 3.6, 0.3, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,60,30,.35)'; ctx.lineWidth = 0.8; ctx.stroke();
+  }
+}
+
+// ------------------------------------------------------------------ wallpaper
+// The owner's picture behind the glass: it shows wherever the ants (or you) have dug.
+const WALL_KEY = 'ah-wallpaper';
+function loadWall() {
+  const url = localStorage.getItem(WALL_KEY);
+  wallBtns(!!url);
+  if (!url) { wall = wallFit = null; backC = renderBack(); return; }
+  const img = new Image();
+  img.onload = () => { wall = img; fitWall(); backC = renderBack(); };
+  img.src = url;
+}
+function fitWall() {
+  if (!wall) { wallFit = null; return; }
+  const k = Math.max(W / wall.width, H / wall.height);
+  const c = document.createElement('canvas');
+  c.width = Math.round(wall.width * k * DPR); c.height = Math.round(wall.height * k * DPR);
+  c.getContext('2d').drawImage(wall, 0, 0, c.width, c.height);
+  wallFit = c;
+}
+function wallBtns(on) { const off = document.getElementById('sWallOff'); if (off) off.style.display = on ? '' : 'none'; }
+function setWall(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const max = Math.round(Math.max(W, H) * Math.min(window.devicePixelRatio || 1, 2));
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    for (const q of [0.85, 0.7, 0.55]) {
+      try { localStorage.setItem(WALL_KEY, c.toDataURL('image/jpeg', q)); break; } catch (e) { /* too big: try smaller */ }
+    }
+    loadWall();
+  };
+  img.src = url;
+}
+
+// ------------------------------------------------------------------ tilt and shake
+// Tilt: eggs lean in their rooms and loose ones roll downhill. Shake: the eggs jump, earth trickles down,
+// the ants scatter; a real shake brings back every egg that was taken and sends the critters packing.
+let tilt = { x: 0, y: 0 }, tiltTarget = { x: 0, y: 0 }, lastShake = 0;
+window.addEventListener('deviceorientation', e => {
+  if (e.gamma == null) return;
+  tiltTarget.x = Math.max(-1.2, Math.min(1.2, e.gamma / 30));
+  tiltTarget.y = Math.max(-1.2, Math.min(1.2, (e.beta - 40) / 40));
+});
+window.addEventListener('devicemotion', e => {
+  const a = e.acceleration && e.acceleration.x != null ? e.acceleration : null;
+  if (!a) return;
+  const mag = Math.hypot(a.x, a.y, a.z || 0), now = performance.now();
+  if (mag > 11 && now - lastShake > 200) { lastShake = now; shake(Math.min(2.5, mag / 14)); }
+});
+function shake(power = 1) {
+  wake(3000);
+  if (!nest) return;
+  const now = performance.now();
+  for (const e of eggs) if (e.state === 'slot' || e.state === 'grass') { e.jv = -rand(2, 5) * power; }
+  for (let i = 0; i < 18 * power; i++) {       // earth trickles from the tunnel roofs
+    const k = AIR * GX + Math.floor(Math.random() * (dug.length - AIR * GX));
+    if (dug[k] && !dug[k - GX]) { const p = ptOf(k); crumbs(p.x, p.y - CH * 0.6, 1, DIRT); }
+  }
+  for (const a of ants) if (!a.carry && !a.tumble && (!a.job || a.job.type === 'wander' || a.job.type === 'look')) {
+    a.startled = now + 1500; a.job = null; a.wait = 0;
+  }
+  if (power > 0.8) { rescue(); if (raid) raid.flee = true; }
+  if (power > 1.2) { scareAnteater(); if (rain) clearRain(); wormFlee(); }
+}
+/** Every egg that was taken comes straight back to its room. */
+function rescue() {
+  for (const e of eggs) {
+    if (e.kind !== 'resident') continue;
+    if (e.state === 'gone' || e.state === 'tongue') {
+      if (e.state === 'tongue' && anteater && anteater.tongue) anteater.tongue.egg = null;
+      const ch = roomOf(e);
+      if (ch) { dropInto(e, ch, true); sparkle(e.x, e.y, 8, '#fff6e0'); e.back = 0; }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ the frame
+function layout() {
+  const nowSky = skyLook().key;
+  GROUND = Math.round(TOP + Math.max(84, H * 0.12));
+  LANE = GROUND - 4;
+  CW = W / GX;
+  CH = nest ? (H - GROUND) / GYS : CW;
+  makeBlades();
+  fitWall();
+  backC = renderBack();
+  if (nest) renderSoil();
+  skyKey = nowSky;
+  for (const ch of rooms) ch.slotKey = '';
+  for (const a of ants) { a.path = null; if (a.job && a.job.type !== 'dig') { if (a.job.egg && a.job.egg.claim === a && !a.carry) a.job.egg.claim = null; a.job = a.carry ? a.job : null; }
+                          const p = ptOf(nearestOpen(cellAt(a.x, a.y))); a.x = p.x; a.y = p.y;
+                          if (a.carry && a.carry.type === 'egg' && a.job) bring(a, a.carry.egg); }
+  if (raid) raid.flee = true;
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  if (w === W && h === H) return;
+  if (W && w === W && h < H * 0.86) return;    // the keyboard: leave the farm as it is
+  W = w; H = h;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  layout();
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.drawImage(backC, 0, 0, W, H);
+  if (rain) drawClouds();
+  // behind the soil, so they only show in the tunnels
+  if (rain) drawWater();
+  if (anteater && anteater.tongue) drawTongue();
+  if (soilC) ctx.drawImage(soilC, 0, 0, W, H);
+  if (!nest) return;
+  drawSurface();
+  drawPantry(); drawBrood();
+  if (worm) drawWorm(worm);
+  for (const e of eggs) if (e.state === 'slot' || e.state === 'loose' || e.state === 'grass' || e.state === 'roll' || e.state === 'tongue') drawEgg(e);
+  if (queen.placed) drawAnt(queen);
+  for (const a of ants) drawAnt(a);
+  if (raid) for (const a of raid.ants) drawAnt(a);
+  for (const e of eggs) if (e.state === 'carry') drawEgg(e);
+  if (anteater) drawAnteater(anteater);
+  if (drag.e && drag.e.state === 'drag') drawEgg(drag.e);
+  if (showLabels) drawLabels();
+  for (const p of sparks) { ctx.globalAlpha = Math.max(0, p.a); ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const r of ripples) { ctx.strokeStyle = `rgba(240,220,190,${r.a})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke(); }
+}
+function drawEgg(e) {
+  if (!e.sprite) return;
+  const dim = matches(e) ? 1 : 0.25;
+  let s = 1, a = e.alpha * dim;
+  if (e.pop) { const k = Math.min(1, (performance.now() - e.pop) / 220); s *= 1 + k * 0.35; a *= 1 - k; }
+  if (e === drag.e) s *= 1.12;
+  const size = (e.r + 4) * 2 * s, y = e.y + (e.jy || 0);
+  ctx.globalAlpha = a;
+  if (query && e.kind !== 'search' && matches(e)) {          // a match in the nest: it glows
+    ctx.fillStyle = 'rgba(255,214,120,.38)'; ctx.beginPath(); ctx.arc(e.x, y, e.r * 1.3, 0, 7); ctx.fill();
+  }
+  if (e.spin) {
+    ctx.save(); ctx.translate(e.x, y); ctx.rotate(e.spin); ctx.drawImage(e.sprite, -size / 2, -size / 2, size, size); ctx.restore();
+  } else ctx.drawImage(e.sprite, e.x - size / 2, y - size / 2, size, size);
+  ctx.globalAlpha = 1;
+}
+/** A label drawn once (with its shadow) and reused every frame: text is slow to draw. */
+const labelCache = new Map(), fitCache = new Map();
+function labelImg(text) {
+  let c = labelCache.get(text);
+  if (c && c.dpr === DPR) return c;
+  const w = Math.ceil(ctx.measureText(text).width) + 4;
+  c = document.createElement('canvas'); c.width = Math.ceil(w * DPR); c.height = Math.ceil(15 * DPR); c.w = w; c.dpr = DPR;
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  x.font = ctx.font; x.textAlign = 'center'; x.textBaseline = 'top';
+  x.fillStyle = 'rgba(20,10,4,.75)'; x.fillText(text, w / 2 + 1, 1);
+  x.fillStyle = '#fff6e6'; x.fillText(text, w / 2, 0);
+  if (labelCache.size > 300) labelCache.clear();
+  labelCache.set(text, c);
+  return c;
+}
+function fit(text, width) {
+  const key = text + '|' + Math.round(width);
+  if (fitCache.has(key)) return fitCache.get(key);
+  let s = text;
+  while (s.length > 1 && ctx.measureText(s).width > width) s = s.slice(0, -1);
+  if (s !== text) s = s.slice(0, -1) + '…';
+  fitCache.set(key, s);
+  return s;
+}
+function drawLabels() {
+  ctx.font = '600 10px system-ui, sans-serif';
+  const width = baseR() * 2.2 + 6;
+  for (const e of eggs) {
+    if (!e.sprite || e.pop || (e.state !== 'slot' && e.state !== 'grass')) continue;
+    const img = labelImg(fit(e.label, width));
+    ctx.globalAlpha = e.alpha * (matches(e) ? 1 : 0.25);
+    ctx.drawImage(img, e.x - img.w / 2, e.y + e.r + 2, img.w, 15);
+  }
+  ctx.globalAlpha = 1;
+}
+/** An ant from above: gaster, waist, thorax, head, six legs walking in tripods, feelers. */
+function drawAnt(a) {
+  const q = a.queen, s = q ? 1.9 : a.red ? 1.2 : 1.25;
+  let x = a.x, y = a.y;
+  if (a.moving) { const w = Math.sin(a.legs * 0.9) * 0.6; x += -Math.sin(a.h) * w; y += Math.cos(a.h) * w; }
+  if (a.tussle) { x += rand(-1.2, 1.2); y += rand(-1.2, 1.2); }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a.h + (a.tumble ? a.tumble.spin : 0)); ctx.scale(s, s);
+  if (q && queen.wig && t - queen.wig < 900) ctx.rotate(Math.sin((t - queen.wig) * 0.03) * 0.15);
+  const body = a.red ? '#a3241a' : simple() ? '#3a2a20' : '#22150d', shine = a.red ? '#e05a46' : '#6b4a33';
+  const go = a.moving || a.tumble || a.tussle || (a.job && a.job.type === 'dig' && a.job.phase === 'dig');
+  ctx.strokeStyle = body; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  const fwd = [1.3, 0, -1.4], foot = [3.0, 0.4, -3.2];
+  for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) {
+    const ph = a.legs + ((i % 2 === 0) === (sd < 0) ? 0 : Math.PI);
+    const sw = go ? Math.sin(ph) * 1.2 : 0;
+    const hx = 0.6 - i * 0.6;
+    ctx.moveTo(hx, sd * 0.6); ctx.lineTo(hx + fwd[i] + sw * 0.4, sd * 2.3); ctx.lineTo(hx + foot[i] + sw, sd * (3.9 + (i === 1 ? 0.4 : 0)));
+  }
+  const aw = Math.sin(t * (a.groom && t < a.groom ? 0.025 : 0.01) + a.id) * 0.5;
+  for (const sd of [-1, 1]) { ctx.moveTo(4.6, sd * 0.6); ctx.lineTo(6.0, sd * (1.9 + aw * sd)); ctx.lineTo(7.9, sd * (1.3 + aw)); }
+  ctx.stroke();
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(q ? -6.4 : -4.4, 0, q ? 5.4 : 3.1, q ? 3.2 : 2.3, 0, 0, 7); ctx.fill();   // gaster
+  ctx.beginPath(); ctx.arc(-1.4, 0, 0.85, 0, 7); ctx.fill();                                               // waist
+  ctx.beginPath(); ctx.ellipse(0.6, 0, 1.9, 1.25, 0, 0, 7); ctx.fill();                                   // thorax
+  ctx.beginPath(); ctx.ellipse(3.5, 0, 1.75, 1.6, 0, 0, 7); ctx.fill();                                    // head
+  ctx.fillStyle = shine;
+  ctx.beginPath(); ctx.ellipse(q ? -7 : -4.9, -0.9, q ? 2.4 : 1.4, q ? 1 : 0.65, 0, 0, 7); ctx.fill();
+  if (q) {                                                                                                     // the queen's crown of wing scars
+    ctx.fillStyle = 'rgba(255,240,200,.5)'; ctx.beginPath(); ctx.ellipse(0.6, 0, 0.7, 0.5, 0, 0, 7); ctx.fill();
+  }
+  const c = a.carry;
+  if (c && c.type !== 'egg') {
+    ctx.fillStyle = c.type === 'dirt' ? '#8a5a32' : c.type === 'leaf' ? '#6fae3c' : '#e2c48a';
+    ctx.beginPath();
+    if (c.type === 'leaf') { ctx.moveTo(5.2, 0); ctx.quadraticCurveTo(7.5, -3.5, 10.5, -0.5); ctx.quadraticCurveTo(7.5, 2.5, 5.2, 0); }
+    else ctx.ellipse(6.4, 0, 1.7, 1.4, 0, 0, 7);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---- crumbs, sparkles, dust rings
+const sparks = [], ripples = [];
+function crumbs(x, y, n, col) {
+  for (let i = 0; i < n; i++) sparks.push({ x: x + rand(-2, 2), y: y + rand(-2, 2), vx: rand(-0.8, 0.8), vy: rand(-1.4, 0), r: rand(0.8, 1.7), a: 0.9, col, g: 0.15 });
+}
+function sparkle(x, y, n, col) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 7; sparks.push({ x, y, vx: Math.cos(a) * 1.8, vy: Math.sin(a) * 1.8, r: rand(1, 2.2), a: 0.9, col, g: 0 }); }
+}
+function animateBits(dt) {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i]; p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a -= 0.025 * dt;
+    if (p.a <= 0 || p.y > H + 5) sparks.splice(i, 1);
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) { const r = ripples[i]; r.r += 1.6 * dt; r.a -= 0.03 * dt; if (r.a <= 0) ripples.splice(i, 1); }
+  tilt.x += (tiltTarget.x - tilt.x) * Math.min(1, 0.1 * dt);
+  tilt.y += (tiltTarget.y - tilt.y) * Math.min(1, 0.1 * dt);
+}
+
+// Frame pacing, to save battery: about 60 frames a second while something is happening (a touch, a critter,
+// a shake), 30 while the ants just go about their business, none while a full-screen panel covers the farm.
+// The simulation always advances in steps of at most one 60 Hz frame, so it behaves the same at any rate.
+let running = true, busyUntil = 0, coveredAt = 0, nextSky = 0, nextHomes = 0;
+const wake = (ms = 2500) => { busyUntil = Math.max(busyUntil, performance.now() + ms); };
+function covered(now) {
+  const on = picker.classList.contains('open') ||
+    (drawer.classList.contains('open') && !drawer.classList.contains('dragging') && !drawer.style.transform);
+  if (!on) { coveredAt = 0; return false; }
+  if (!coveredAt) coveredAt = now;
+  return now - coveredAt > 450;
+}
+function lively() {
+  return anteater || raid || (rain && rain.phase !== 'rain') || drag.e || query || sparks.length > 4 || ripples.length ||
+    eggs.some(e => e.pop || e.state === 'roll' || (e.state === 'loose' && e.vy) || e.jv) || ants.some(a => a.tumble);
+}
+function frame(now) {
+  if (!running) return;
+  requestAnimationFrame(frame);
+  if (covered(now)) { last = now; return; }
+  if (lively()) busyUntil = Math.max(busyUntil, now + 400);
+  const gap = now - last;
+  if (gap < (now < busyUntil ? 10 : 28)) return;      // skip this refresh
+  const total = Math.min(3, gap / 16.67), n = Math.ceil(total - 0.05), dt = total / n;
+  const t0 = last;
+  last = now;
+  if (now > nextSky) { nextSky = now + 60000; if (skyLook().key !== skyKey) backC = renderBack(); }
+  if (now > nextHomes && nest) { nextHomes = now + 4000; assignHomes(); }
+  for (let i = 1; i <= n; i++) {
+    const at = t0 + (now - t0) * i / n;
+    t = at;
+    animateBits(dt);
+    if (!nest) continue;
+    maybeVisit(at); stepVisitors(at); stepOutside(at); balance(at); tidy(at); rally(at); stepBrood(at);
+    maybeAnteater(at); stepAnteater(dt, at);
+    maybeRaid(at); stepRaid(dt, at);
+    maybeRain(at); stepRain(dt, at);
+    maybeWorm(at); stepWorm(dt, at);
+    for (const a of ants.slice()) stepAnt(a, dt, at);
+    stepQueen(dt, at);
+    stepEggs(dt, at);
+  }
+  draw();
+}
+
+// ------------------------------------------------------------------ touch
+const drag = { e: null, id: null, sx: 0, sy: 0, st: 0, moved: false, ox: 0, oy: 0, timer: null };
+let swipe = null;
+function hitEgg(x, y) {
+  let best = null, bd = Infinity;
+  for (const e of eggs) {
+    if (e.state === 'gone' || e.state === 'roll' || e.state === 'tongue' || e.state === 'new' || e.state === 'place' || !matches(e) || e.pop) continue;
+    const d = Math.hypot(x - e.x, y - e.y - (e.jy || 0));
+    if (d <= e.r + 9 && d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+function dust(x, y) {
+  ripples.push({ x, y, r: 3, a: 0.7 });
+  if (y > GROUND && solidAt(x, y)) crumbs(x, y, 4, DIRT);
+}
+cv.addEventListener('pointerdown', e => {
+  wake();
+  closeSheet(); closeMenu();
+  const x = e.clientX, y = e.clientY;
+  if (hitClouds(x, y)) { clearRain(); buzz(10); ripples.push({ x, y, r: 6, a: 0.7 }); return; }
+  const red = raid && raid.ants.find(a => !a.tumble && Math.hypot(a.x - x, a.y - y) < 20);
+  if (red) { flickAnt(red, x, y); raid.flee = true; buzz(15); return; }
+  if (anteater && hitAnteater(x, y)) { scareAnteater(); buzz(15); ripples.push({ x, y, r: 6, a: 0.7 }); return; }
+  if (hitWorm(x, y)) { wormFlee(); buzz(12); return; }
+  const egg = hitEgg(x, y);
+  if (egg) {
+    cv.setPointerCapture(e.pointerId);
+    Object.assign(drag, { e: egg, id: e.pointerId, sx: x, sy: y, st: performance.now(), moved: false, ox: egg.x - x, oy: egg.y - y });
+    drag.timer = setTimeout(() => {               // long press: the menu
+      if (drag.e === egg && !drag.moved) { buzz(20); const target = egg; endDrag(); openMenu(target); }
+    }, 550);
+    return;
+  }
+  if (bar.classList.contains('searching')) { closeSearch(); dust(x, y); return; }
+  const ant = ants.find(a => !a.tumble && Math.hypot(a.x - x, a.y - y) < 15);
+  if (ant) { flickAnt(ant, x, y); buzz(8); return; }
+  if (hitQueen(x, y)) { tickleQueen(); buzz(10); return; }
+  dust(x, y);
+  if (y > GROUND && !solidAt(x, y)) curious(x, y);
+  swipe = { id: e.pointerId, x, y, t: performance.now(), lx: x, ly: y, lt: performance.now(), mode: null };
+});
+cv.addEventListener('pointermove', e => {
+  wake(1500);
+  const x = e.clientX, y = e.clientY;
+  if (swipe && e.pointerId === swipe.id) {
+    const dx = x - swipe.x, dy = y - swipe.y;
+    if (!swipe.mode) {
+      if (dy < -14 && -dy > Math.abs(dx) * 1.2) { swipe.mode = 'pull'; prepareDrawer(); drawer.classList.add('dragging'); }
+      else if (Math.hypot(dx, dy) > 12) swipe.mode = fingerDig && swipe.y > GROUND ? 'dig' : 'shoo';
+    }
+    if (swipe.mode === 'pull') {
+      const now = performance.now();
+      swipe.vy = (y - swipe.ly) / Math.max(8, now - swipe.lt); swipe.ly = y; swipe.lt = now;
+      drawerAt(Math.max(0, H - drawer.offsetTop + dy));
+      return;
+    }
+    if (swipe.mode === 'dig') digLine(swipe.lx, swipe.ly, x, y);
+    if (swipe.mode) shoo(x, y);
+    swipe.lx = x; swipe.ly = y; swipe.lt = performance.now();
+    return;
+  }
+  if (!drag.e || e.pointerId !== drag.id) return;
+  if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) > 10) {
+    drag.moved = true;
+    const g = drag.e;
+    if (g.carrier) {                      // taken from whoever was carrying it
+      const a = g.carrier; a.carry = null; if (a.job) { a.job = null; a.path = null; } if (a.red && raid) raid.flee = true;
+    }
+    if (g.claim && g.claim.job && g.claim.job.egg === g) { g.claim.job = null; g.claim.path = null; }
+    removeFromRoom(g);
+    g.claim = null; g.carrier = null; g.from = g.state; g.state = 'drag';
+  }
+  if (drag.moved) { drag.e.x = x + drag.ox; drag.e.y = y + drag.oy; }
+});
+cv.addEventListener('pointerup', e => {
+  if (swipe && e.pointerId === swipe.id) {
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, quick = performance.now() - swipe.t < 800;
+    if (swipe.mode === 'pull') settleDrawer(dy < -H * 0.28 || (swipe.vy || 0) < -0.35);     // up: all apps
+    else if (dy > 90 && Math.abs(dx) < dy && quick && swipe.y < TOP + 90) {                   // down from the top edge: notifications
+      if (!(G && G.expandNotifications())) document.getElementById('find').click();
+    }
+    swipe = null;
+  }
+  if (!drag.e || e.pointerId !== drag.id) return;
+  const g = drag.e;
+  if (!drag.moved && performance.now() - drag.st < 450) { endDrag(); launch(g); return; }
+  if (drag.moved) dropEgg(g, g.x, g.y);
+  endDrag();
+});
+cv.addEventListener('pointercancel', () => {
+  if (swipe && swipe.mode === 'pull') settleDrawer(false);
+  swipe = null;
+  if (drag.e && drag.moved) dropEgg(drag.e, drag.e.x, drag.e.y);
+  endDrag();
+});
+function endDrag() { clearTimeout(drag.timer); drag.e = null; drag.id = null; }
+
+/** Let go of a dragged egg: into a room it stays there (the ants leave it be); anywhere else the ants fetch it. */
+function dropEgg(e, x, y) {
+  if (e.kind === 'search') { e.state = 'grass'; e.vy = 0; layoutGrass(false); return; }
+  const ch = roomAt(x, y);
+  const fits = ch && (ch.type === 'nursery' || (ch.type === 'guest' && e.kind === 'visitor'));
+  if (fits && !(rain && rain.ch === ch && rain.level > 0.04)) {
+    if (e.kind === 'resident') {
+      e.home = ch.id; e.tmp = null;
+      if (!pins.includes(e.key)) { pins.push(e.key); store.set('pins', pins); }
+      saveHomes();
+    }
+    const s = slotList(ch);                      // the place nearest the finger
+    let at = 0, bd = Infinity;
+    for (let i = 0; i <= ch.eggs.length; i++) { const p = i < s.length ? s[i] : slotPos(ch, i); const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; at = i; } }
+    dropInto(e, ch, false, at);
+    buzz(6);
+    assignHomes();
+    return;
+  }
+  e.state = 'loose'; e.vy = 0;
+  if (y > GROUND && solidAt(x, y)) { const p = ptOf(nearestOpen(cellAt(x, y))); e.x = p.x; e.y = p.y; }
+}
+
+/** Dragging a finger through the soil digs a tunnel. */
+let fingerDig = store.get('dig', true);
+function digLine(x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / (CW * 0.6)));
+  let got = 0;
+  for (let k = 1; k <= n; k++) {
+    const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n;
+    if (y < GROUND + 2 || x < 0 || x > W) continue;
+    got += digAround(cellAt(x, y), 1.4, true);
+  }
+  if (got) { crumbs(x1, y1, Math.min(5, got), DIRT); if (Math.random() < 0.3) buzz(3); }
+}
+
+function launchApp(a) {     // from the app list
+  usage[a.pkg] = (usage[a.pkg] || 0) + 1; store.set('usage', usage);
+  buzz(12);
+  if (G) G.launch(a.pkg, a.activity);
+  setTimeout(closeDrawer, 300);
+}
+/** Tapped: the egg hatches (in a puff of shell) and the app opens. */
+function launch(e) {
+  if (e.pop) return;
+  e.pop = performance.now();
+  for (let i = 0; i < 12; i++) {
+    const a = Math.random() * 7;
+    sparks.push({ x: e.x + Math.cos(a) * e.r * 0.7, y: e.y + Math.sin(a) * e.r, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2 - 0.5,
+                  r: rand(1.2, 2.6), a: 0.95, col: i % 3 ? '#fbf3e2' : '#e9d9b8', g: 0.06 });
+  }
+  buzz(12);
+  usage[e.pkg] = (usage[e.pkg] || 0) + 1; store.set('usage', usage);
+  setTimeout(() => {
+    if (G) G.launch(e.pkg, e.activity);
+    closeSearch();
+    setTimeout(() => { e.pop = 0; sizeEggs(); }, 400);
+  }, 170);
+}
+
+// ------------------------------------------------------------------ search & settings
+const bar = document.getElementById('bar'), input = document.getElementById('search');
+document.getElementById('find').onclick = () => {
+  if (bar.classList.contains('searching')) { closeSearch(); return; }
+  bar.classList.add('searching'); input.value = ''; query = ''; input.focus();
+  if (window.genie) window.genie.screen.showKeyboard();
+};
+input.oninput = () => { query = input.value.trim().toLowerCase(); searchEggs(); wake(); };
+input.onkeydown = e => {
+  if (e.key === 'Enter') {
+    const m = eggs.filter(x => matches(x) && x.state !== 'gone' && x.state !== 'roll').sort((a, b) => (b.kind === 'resident') - (a.kind === 'resident'));
+    if (m.length) launch(m[0]);
+  }
+  if (e.key === 'Escape') closeSearch();
+};
+function closeSearch() { bar.classList.remove('searching'); query = ''; input.value = ''; input.blur(); searchEggs(); }
+// Android hides the keyboard on Back without telling the page, so watch the window grow back instead.
+let fullH = innerHeight, fullW = innerWidth, kbUp = false;
+window.addEventListener('resize', () => {
+  if (innerWidth !== fullW) { fullW = innerWidth; fullH = innerHeight; kbUp = false; return; }   // rotated
+  if (innerHeight > fullH) fullH = innerHeight;
+  const up = innerHeight < fullH * 0.82;
+  if (kbUp && !up && document.activeElement === input) closeSearch();
+  if (kbUp && !up && document.activeElement === filter) filter.blur();
+  kbUp = up;
+});
+input.addEventListener('blur', () => setTimeout(() => {
+  if (bar.classList.contains('searching') && document.activeElement !== input && !query) closeSearch();
+}, 150));
+
+const sheet = document.getElementById('sheet');
+const sheetOpen = () => sheet.classList.contains('open');
+document.getElementById('gear').onclick = () => sheet.classList.toggle('open');
+function closeSheet() { sheet.classList.remove('open'); setTimeout(() => sheet.classList.contains('open') || sheet.classList.remove('foes'), 260); }
+document.getElementById('sFoes').onclick = () => sheet.classList.add('foes');
+document.getElementById('sFoesBack').onclick = () => sheet.classList.remove('foes');
+const updateFoesInfo = () => document.getElementById('sFoesInfo').textContent =
+  `Anteater ${anteaterMode} · Raiders ${raidMode} · Rain ${rainMode} · Worm ${wormMode}`;
+document.getElementById('sClose').onclick = closeSheet;
+document.getElementById('sHome').onclick = () => { closeSheet(); if (G) G.homeSettings(); };
+const wallFile = document.getElementById('wallFile');
+document.getElementById('sWall').onclick = () => { closeSheet(); wallFile.value = ''; wallFile.click(); };
+wallFile.onchange = () => { if (wallFile.files[0]) setWall(wallFile.files[0]); };
+document.getElementById('sWallOff').onclick = () => { closeSheet(); localStorage.removeItem(WALL_KEY); loadWall(); };
+const skinBtn = document.getElementById('sSkin');
+function applySkin() {
+  skinBtn.firstChild.textContent = 'Look: ' + (simple() ? 'Simple' : 'Ant farm');
+  skinBtn.querySelector('small').textContent = simple() ? 'Flat and quiet: no rain, no worm' : 'Sky, grass and a glass of earth';
+  document.body.classList.toggle('simple', simple());
+  if (W) { backC = renderBack(); renderSoil(); }
+  if (simple()) { if (rain) clearRain(); wormFlee(); }
+}
+skinBtn.onclick = () => { skin = simple() ? 'farm' : 'simple'; store.set('skin', skin); applySkin(); };
+let statusShown = store.get('statusBar', true);
+const statusBtn = document.getElementById('sStatus');
+function readInset() {   // keep the grass and the buttons clear of the status bar drawn over the farm
+  const g = window.genie;
+  const top = g && statusShown ? g.screen.insetTop() : 0;
+  document.documentElement.style.setProperty('--sat', top + 'px');
+  if (top !== TOP) { TOP = top; if (W) layout(); }
+}
+window.addEventListener('genie:insets', readInset);
+function applyStatus() {
+  const g = window.genie;
+  if (g) g.screen.underStatusBar(true);     // the sky reaches the top edge either way
+  if (g) g.screen.statusBar(statusShown);
+  readInset(); setTimeout(readInset, 300);
+  statusBtn.firstChild.textContent = 'Status bar: ' + (statusShown ? 'shown' : 'hidden');
+  statusBtn.querySelector('small').textContent = statusShown ? 'Clock and icons over the sky' : 'Anthill fills the screen up to the top edge';
+}
+statusBtn.onclick = () => { statusShown = !statusShown; store.set('statusBar', statusShown); applyStatus(); };
+const lbl = document.getElementById('sLabels');
+const setLbl = () => lbl.textContent = 'Labels: ' + (showLabels ? 'on' : 'off');
+setLbl();
+lbl.onclick = () => { showLabels = !showLabels; store.set('labels', showLabels); setLbl(); };
+document.getElementById('sReset').onclick = () => { usage = {}; store.set('usage', usage); sizeEggs(); closeSheet(); };
+const sizeInput = document.getElementById('sSize');
+sizeInput.value = eggScale;
+sizeInput.oninput = () => { eggScale = +sizeInput.value; store.set('size', eggScale); sizeEggs(); for (const c of rooms) c.slotKey = ''; assignHomes(); wake(); };
+const antsInput = document.getElementById('sAnts'), antsN = document.getElementById('sAntsN');
+antsInput.value = antTarget; antsN.textContent = antTarget;
+antsInput.oninput = () => { antTarget = +antsInput.value; store.set('ants', antTarget); antsN.textContent = antTarget; nextBalance = 0; };
+const MOVE_TEXT = { busy: 'Favourites move up to the top, and they shuffle the rest about', calm: 'Now and then, to keep the ones you use most near the top', off: 'Only when they must (a new room, rain, an egg you dropped)' };
+const moveBtn = document.getElementById('sMove');
+function setMoveLbl() { moveBtn.firstChild.textContent = 'Ants move eggs: ' + moveMode; moveBtn.querySelector('small').textContent = MOVE_TEXT[moveMode]; }
+setMoveLbl();
+moveBtn.onclick = () => { moveMode = { busy: 'calm', calm: 'off', off: 'busy' }[moveMode]; store.set('move', moveMode); setMoveLbl(); nextTidy = performance.now() + 3000; };
+const digBtn = document.getElementById('sDig');
+const setDigLbl = () => digBtn.firstChild.textContent = 'Dig with your finger: ' + (fingerDig ? 'on' : 'off');
+setDigLbl();
+digBtn.onclick = () => { fingerDig = !fingerDig; store.set('dig', fingerDig); setDigLbl(); };
+const freshBtn = document.getElementById('sFresh');
+let freshArmed = 0;
+freshBtn.onclick = () => {
+  if (performance.now() > freshArmed) {
+    freshArmed = performance.now() + 3500;
+    freshBtn.classList.add('warn'); freshBtn.firstChild.textContent = 'Tap again to fill in every tunnel';
+    setTimeout(() => { if (performance.now() > freshArmed) { freshBtn.classList.remove('warn'); freshBtn.firstChild.textContent = 'Fresh soil'; } }, 3600);
+    return;
+  }
+  freshArmed = 0; freshBtn.classList.remove('warn'); freshBtn.firstChild.textContent = 'Fresh soil';
+  closeSheet(); freshSoil();
+};
+/** Fill in every tunnel and start a new nest; the eggs are tucked straight into the new rooms. */
+function freshSoil() {
+  anteater = null; raid = null; rain = null;
+  for (const e of eggs.slice()) { if (e.kind !== 'resident') { forget(e); continue; } e.at = null; e.home = null; e.tmp = null; e.claim = null; e.carrier = null; e.state = 'place'; }
+  pins = []; store.set('pins', pins);
+  for (const a of ants) { a.job = null; a.path = null; a.carry = null; }
+  makeNest();
+  for (const a of ants) { const p = ptOf(nearestOpen(cellAt(a.x, a.y))); a.x = p.x; a.y = p.y; }
+  queen.placed = false;
+  assignHomes();
+  for (const e of eggs) if (e.state === 'place') { const ch = roomOf(e); if (ch) dropInto(e, ch, true); else { e.state = 'gone'; e.back = performance.now() + 2000; } }
+  shake(0.5);
+}
+function cycleBtn(id, label, get, set, order, after) {
+  const btn = document.getElementById(id);
+  const show = () => { btn.firstChild.textContent = label + ': ' + get(); updateFoesInfo(); };
+  btn.onclick = () => { set(order[get()]); show(); after && after(get()); };
+  show();
+}
+cycleBtn('sAnteater', 'Anteater', () => anteaterMode, v => { anteaterMode = v; store.set('anteater', v); }, { off: 'rare', rare: 'often', often: 'off' },
+  v => { if (v === 'off') scareAnteater(); else nextAnteater = performance.now() + rand(4000, 9000); });
+cycleBtn('sRaid', 'Raiders', () => raidMode, v => { raidMode = v; store.set('raid', v); }, { off: 'rare', rare: 'often', often: 'off' },
+  v => { if (v === 'off') { if (raid) raid.flee = true; } else nextRaid = performance.now() + rand(4000, 9000); });
+cycleBtn('sRain', 'Rain', () => rainMode, v => { rainMode = v; store.set('rain', v); }, { off: 'rare', rare: 'often', often: 'off' },
+  v => { if (v === 'off') clearRain(); else nextRain = performance.now() + rand(4000, 9000); });
+cycleBtn('sWorm', 'Earthworm', () => wormMode, v => { wormMode = v; store.set('worm', v); }, { on: 'off', off: 'on' },
+  v => { if (v === 'off') wormFlee(); else nextWorm = performance.now() + 2500; });
+document.getElementById('sPick').onclick = () => { closeSheet(); openPicker(); };
+const updatePickInfo = () => document.getElementById('sPickInfo').textContent =
+  `${tank ? tank.length : 0} in the nest · ${hidden.length} hidden · the rest visit`;
+
+// ---- picker: which group each app is in
+const picker = document.getElementById('picker'), pickList = document.getElementById('pickList');
+function iconEl(a) {
+  const icon = iconFor(a);
+  if (icon instanceof HTMLCanvasElement) { const c = document.createElement('img'); c.src = icon.toDataURL(); return c; }
+  return icon.cloneNode();
+}
+const GROUPS = [['protected', 'Protected', 'Always here, safe from the critters'], ['always', 'Always', 'Always in the nest'],
+                ['visits', 'Visits', 'Carried in now and then'], ['hidden', 'Hidden', 'Only in the app list']];
+const pickPop = document.getElementById('pickPop');
+function closePickPop() { pickPop.classList.remove('open'); }
+function openPickPop(pill, key) {
+  pickPop.innerHTML = '';
+  for (const [g, label, hint] of GROUPS) {
+    const btn = document.createElement('button');
+    btn.innerHTML = `${label}<small>${hint}</small>`;
+    btn.classList.toggle('on', groupOf(key) === g);
+    btn.onclick = () => { setGroup(key, g); pill.refresh(); countPick(); closePickPop(); };
+    pickPop.append(btn);
+  }
+  pickPop.classList.add('open');
+  const r = pill.getBoundingClientRect(), w = pickPop.offsetWidth, h = pickPop.offsetHeight;
+  pickPop.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.right - w)) + 'px';
+  pickPop.style.top = (r.bottom + 6 + h < innerHeight - 10 ? r.bottom + 6 : Math.max(10, r.top - h - 6)) + 'px';
+}
+picker.addEventListener('pointerdown', e => { if (!pickPop.contains(e.target) && !e.target.closest('.pill')) closePickPop(); });
+pickList.addEventListener('scroll', closePickPop);
+function openPicker() {
+  pickList.innerHTML = '';
+  for (const a of allApps) {
+    const key = keyOf(a), li = document.createElement('li'), pill = document.createElement('button');
+    pill.refresh = () => { const g = groupOf(key); pill.className = 'pill g-' + g; pill.textContent = GROUPS.find(x => x[0] === g)[1]; };
+    pill.refresh();
+    pill.onclick = () => pickPop.classList.contains('open') ? closePickPop() : openPickPop(pill, key);
+    li.append(iconEl(a), Object.assign(document.createElement('span'), { textContent: a.label }), pill);
+    pickList.append(li);
+  }
+  countPick();
+  picker.classList.add('open');
+}
+function countPick() {
+  document.getElementById('pickCount').textContent = `${guarded.length} protected · ${tank.length - guarded.length} always · ${hidden.length} hidden · the rest visit`;
+  updatePickInfo();
+}
+document.getElementById('pickDone').onclick = () => { closePickPop(); picker.classList.remove('open'); };
+
+// ---- all apps (swipe up)
+const drawer = document.getElementById('drawer'), grid = document.getElementById('drawerGrid'), filter = document.getElementById('drawerFilter');
+function prepareDrawer() {
+  if (drawer.classList.contains('open')) return;
+  closeSheet(); closeMenu(); closeSearch();
+  filter.value = '';
+  renderDrawer();
+  grid.scrollTop = 0;
+}
+function openDrawer() { prepareDrawer(); settleDrawer(true); }
+function closeDrawer() { settleDrawer(false); filter.blur(); }
+function drawerAt(y) { drawer.style.transform = `translate3d(0,${Math.max(0, y)}px,0)`; }
+function settleDrawer(open) {
+  drawer.classList.toggle('open', open);
+  drawer.classList.remove('dragging');
+  drawer.style.transform = '';
+}
+let pull = null;
+drawer.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1 || !drawer.classList.contains('open')) { pull = null; return; }
+  const tt = e.touches[0];
+  pull = { x: tt.clientX, y: tt.clientY, ly: tt.clientY, lt: performance.now(), vy: 0, on: false,
+           fromTop: !grid.contains(e.target) || grid.scrollTop <= 0 };
+}, { passive: true });
+drawer.addEventListener('touchmove', e => {
+  if (!pull) return;
+  const tt = e.touches[0], dx = tt.clientX - pull.x, dy = tt.clientY - pull.y;
+  if (!pull.on) {
+    if (pull.fromTop && dy > 6 && dy > Math.abs(dx) && grid.scrollTop <= 0) { pull.on = true; drawer.classList.add('dragging'); filter.blur(); }
+    else if (Math.abs(dy) > 6 || Math.abs(dx) > 6) { pull = null; return; }
+    else return;
+  }
+  e.preventDefault();
+  const now = performance.now();
+  pull.vy = (tt.clientY - pull.ly) / Math.max(8, now - pull.lt); pull.ly = tt.clientY; pull.lt = now;
+  drawerAt(dy);
+}, { passive: false });
+function endPull(e) {
+  if (!pull) return;
+  if (pull.on) {
+    const dy = pull.ly - pull.y;
+    settleDrawer(!(dy > 110 || pull.vy > 0.45));
+    if (e && e.cancelable) e.preventDefault();
+  }
+  pull = null;
+}
+drawer.addEventListener('touchend', endPull);
+drawer.addEventListener('touchcancel', endPull);
+function renderDrawer() {
+  const q = filter.value.trim().toLowerCase();
+  grid.innerHTML = '';
+  const list = allApps.filter(a => !q || a.label.toLowerCase().includes(q));
+  document.getElementById('drawerCount').textContent = list.length + ' apps';
+  for (const a of list) {
+    const li = document.createElement('li');
+    li.className = groupOf(keyOf(a)) === 'hidden' ? 'hidden' : '';
+    li.append(iconEl(a), Object.assign(document.createElement('span'), { textContent: a.label }));
+    let timer, long = false;
+    li.onpointerdown = e => { long = false; timer = setTimeout(() => { long = true; buzz(20); openMenu(a, e.clientX, e.clientY); }, 550); };
+    li.onpointerup = li.onpointerleave = li.onpointercancel = () => clearTimeout(timer);
+    li.onclick = () => { if (!long) launchApp(a); };
+    grid.append(li);
+  }
+}
+filter.oninput = renderDrawer;
+filter.onkeydown = e => { if (e.key === 'Enter') { const a = allApps.find(a => a.label.toLowerCase().includes(filter.value.trim().toLowerCase())); if (a) launchApp(a); } };
+document.getElementById('drawerDone').onclick = closeDrawer;
+
+// ---- long-press menu (eggs and the app list)
+const menu = document.getElementById('menu');
+let menuFor = null;
+function openMenu(a, x = a.x, y = a.y + (a.r || 0)) {
+  menuFor = a;
+  document.getElementById('menuTitle').textContent = a.label;
+  const g = groupOf(keyOf(a));
+  for (const [id, grp] of [['mProtected', 'protected'], ['mAlways', 'always'], ['mVisits', 'visits'], ['mHidden', 'hidden']]) {
+    document.getElementById(id).classList.toggle('on', g === grp);
+  }
+  const egg = eggs.find(e => e.key === keyOf(a) && e.kind === 'resident');
+  const pinBtn = document.getElementById('mPin');
+  pinBtn.style.display = document.getElementById('mPinLine').style.display = egg ? '' : 'none';
+  pinBtn.classList.toggle('on', !!egg && isPinned(egg));
+  menu.classList.add('open');
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(10, Math.min(W - w - 10, x - w / 2)) + 'px';
+  menu.style.top = Math.max(60, Math.min(H - h - 10, y + 8)) + 'px';
+}
+function closeMenu() { menu.classList.remove('open'); menuFor = null; }
+document.getElementById('mInfo').onclick = () => { const a = menuFor; closeMenu(); if (G) G.appInfo(a.pkg); };
+document.getElementById('mPin').onclick = () => {
+  const a = menuFor; closeMenu();
+  const key = keyOf(a), e = eggs.find(x => x.key === key && x.kind === 'resident');
+  if (pins.includes(key)) pins = pins.filter(k => k !== key);
+  else { pins.push(key); if (e && e.state === 'slot' && e.at) { const ch = roomById(e.at); if (ch && ch.type === 'nursery') { e.home = ch.id; saveHomes(); } } }
+  store.set('pins', pins);
+};
+for (const [id, grp] of [['mProtected', 'protected'], ['mAlways', 'always'], ['mVisits', 'visits'], ['mHidden', 'hidden']]) {
+  document.getElementById(id).onclick = () => {
+    const a = menuFor; closeMenu();
+    setGroup(keyOf(a), grp);
+    if (drawer.classList.contains('open')) renderDrawer();
+  };
+}
+/** A protected egg is let go of at once by whoever was after it. */
+function letGoOf(key) {
+  const e = eggs.find(x => x.key === key); if (!e) return;
+  if (anteater && anteater.tongue && (anteater.tongue.egg === e || anteater.tongue.want === e)) scareAnteater();
+  if (raid && e.carrier && e.carrier.red) { dropCarry(e.carrier); raid.flee = true; }
+  if (raid && e.claim && e.claim.red) { e.claim.job = null; e.claim = null; }
+}
+
+// ------------------------------------------------------------------ lifecycle
+let hiddenAt = 0;
+window.addEventListener('resize', resize);
+window.addEventListener('genie:resume', () => { loadApps(); for (const e of eggs) e.pop = 0; });
+window.addEventListener('genie:home', () => { closeSearch(); closeSheet(); closeMenu(); closeDrawer(); picker.classList.remove('open'); shake(0.5); });
+window.addEventListener('genie:back', () => {
+  if (sheet.classList.contains('open') && sheet.classList.contains('foes')) { sheet.classList.remove('foes'); return; }
+  closeSearch(); closeSheet(); closeMenu(); closeDrawer(); closePickPop(); picker.classList.remove('open'); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { running = false; hiddenAt = Date.now(); }
+  else if (!running) {
+    running = true; last = performance.now(); requestAnimationFrame(frame); loadApps();
+    if (hiddenAt && Date.now() - hiddenAt > 60000) catchUp(Date.now() - hiddenAt);
+  }
+});
+
+applyStatus();
+resize();
+if (loadNest()) { layout(); catchUp(Date.now() - store.get('seen', Date.now())); }
+loadWall();
+applySkin();
+loadApps();
+populate();
+updatePickInfo();
+setInterval(() => store.set('seen', Date.now()), 30000);
+window.addEventListener('pagehide', () => store.set('seen', Date.now()));
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

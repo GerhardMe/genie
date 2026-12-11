@@ -1,0 +1,15 @@
+id: io.github.gerhardme.anthill
+name: Anthill
+summary: A home screen where ants dig tunnels and look after your apps as their eggs
+description: |
+  Your home screen as a glass ant farm: the ants dig tunnels and rooms, and they carry your apps around as their eggs.
+  The ones you use most end up near the top. Drag an egg into a room and it stays put. Dig with your finger, and
+  watch out for the anteater, the red raiders and the rain. Set it as your home screen in its settings.
+categories: [Theming]
+color: "#8a5a33"
+icon: "An"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+capabilities: [launcher]
+background: "#3a2416"
