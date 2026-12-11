@@ -17,8 +17,14 @@ final class Look {
     static final String[] ICON_NAMES = {"Colour", "Themed", "Greyscale"};
     static final String[] SHAPES = {"system", "circle", "squircle", "rounded", "square", "teardrop"};
     static final String[] SHAPE_NAMES = {"System", "Circle", "Squircle", "Rounded", "Square", "Teardrop"};
-    static final String[] SCHEMES = {"auto", "light", "dark", "black", "wallpaper"};
-    static final String[] SCHEME_NAMES = {"Auto", "Light", "Dark", "Black", "Wallpaper"};
+    /** When the menus are in the Day colours and when in the Night ones (Time's themes). */
+    static final String[] THEMES = {"phone", "day", "night"};
+    static final String[] THEME_NAMES = {"As the phone", "Day", "Night"};
+    /** Two colours do everything, as in Time: {background, text}. Time's own pairs. */
+    static final int[][] DAY_PAIRS = {{0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446}, {0xFFEEF1EE, 0xFF465448},
+            {0xFFEEF1F5, 0xFF46526A}, {0xFFFBEFE9, 0xFF7A4A38}, {0xFFFFFFFF, 0xFF111111}};
+    static final int[][] NIGHT_PAIRS = {{0xFF000000, 0xFF8E8E8E}, {0xFF000000, 0xFF6E6E6E}, {0xFF000000, 0xFFB0B0B0},
+            {0xFF000000, 0xFFA0583A}, {0xFF0D1118, 0xFF8F9CB3}, {0xFF000000, 0xFFD0D0D0}};
 
     int cols = 4, rows = 5;
     /** Order of the list of all apps: most used first, A to Z, or least used first. */
@@ -29,7 +35,10 @@ final class Look {
     static final int ACCENT = 0xFF1793D1;
     /** The app in the ring's middle: a component, "" for the browser (Firefox if there), "none" for a point. */
     String centre = "";
-    String icons = "colour", shape = "system", scheme = "auto";
+    String icons = "colour", shape = "system", theme = "phone";
+    int dayBg = 0xFFFFFFFF, dayFg = 0xFF5C5C5C, nightBg = 0xFF000000, nightFg = 0xFF8E8E8E;
+    /** While choosing colours: show "day" or "night" whatever the time (not saved). */
+    String showing;
     boolean labels = true;
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
@@ -55,7 +64,11 @@ final class Look {
         l.centre = p.getString("centre", "");
         l.icons = p.getString("icons", "colour");
         l.shape = p.getString("shape", "system");
-        l.scheme = p.getString("scheme", "auto");
+        l.theme = p.getString("theme", "phone");
+        l.dayBg = p.getInt("dayBg", l.dayBg);
+        l.dayFg = p.getInt("dayFg", l.dayFg);
+        l.nightBg = p.getInt("nightBg", l.nightBg);
+        l.nightFg = p.getInt("nightFg", l.nightFg);
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
         l.ringSize = p.getFloat("ringSize", 0.8f);
@@ -68,7 +81,8 @@ final class Look {
 
     void save(Context c) {
         prefs(c).edit().putInt("cols", cols).putInt("rows", rows).putString("icons", icons)
-                .putString("shape", shape).putString("scheme", scheme).putBoolean("labels", labels)
+                .putString("shape", shape).putString("theme", theme).putInt("dayBg", dayBg).putInt("dayFg", dayFg)
+                .putInt("nightBg", nightBg).putInt("nightFg", nightFg).putBoolean("labels", labels)
                 .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putString("sort", sort).putString("centre", centre)
                 .putFloat("ringShadow", ringShadow).putInt("ringColor", ringColor)
                 .putInt("ringShadowColor", ringShadowColor).apply();
@@ -168,7 +182,8 @@ final class Look {
     void resolve(Context c) {
         boolean night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        dark = scheme.equals("dark") || scheme.equals("black") || ((scheme.equals("auto") || scheme.equals("wallpaper")) && night);
+        String when = showing != null ? showing : theme;
+        dark = when.equals("night") || (when.equals("phone") && night);
         boolean wallpaperLight = false;
         if (Build.VERSION.SDK_INT >= 31) {
             try {
@@ -177,27 +192,19 @@ final class Look {
             } catch (RuntimeException ignored) {
             }
         }
-        darkHomeText = scheme.equals("light") || (!scheme.equals("dark") && !scheme.equals("black") && wallpaperLight);
+        darkHomeText = wallpaperLight;   // the names on the wallpaper follow the wallpaper
+        int bg = dark ? nightBg : dayBg, fg = dark ? nightFg : dayFg;
+        // as Time's CSS: soft text, fills and lines mixed from the two (more of the text at night)
+        int field = mix(fg, bg, dark ? 0.17f : 0.11f);
+        set(bg & 0x00FFFFFF | 0xF5000000, fg, mix(fg, bg, dark ? 0.82f : 0.78f), ACCENT, field, field, fg);
+    }
 
-        if (scheme.equals("black")) {
-            set(0xFF000000, 0xFFB0B0B0, 0xFF8A8A8A, ACCENT, 0xFF1A1A1A, 0xFF1A1A1A, 0xFFB0B0B0);
-        } else if (scheme.equals("wallpaper") && Build.VERSION.SDK_INT >= 31) {
-            if (dark) {
-                set(c.getColor(android.R.color.system_neutral1_900) & 0x00FFFFFF | 0xF2000000,
-                        c.getColor(android.R.color.system_neutral1_50), c.getColor(android.R.color.system_neutral2_200),
-                        c.getColor(android.R.color.system_accent1_200), c.getColor(android.R.color.system_neutral2_800),
-                        c.getColor(android.R.color.system_neutral1_800), c.getColor(android.R.color.system_accent1_100));
-            } else {
-                set(c.getColor(android.R.color.system_neutral1_50) & 0x00FFFFFF | 0xF2000000,
-                        c.getColor(android.R.color.system_neutral1_900), c.getColor(android.R.color.system_neutral2_600),
-                        c.getColor(android.R.color.system_accent1_600), c.getColor(android.R.color.system_neutral2_100),
-                        c.getColor(android.R.color.system_accent1_100), c.getColor(android.R.color.system_accent1_700));
-            }
-        } else if (dark) {   // Time's Night: black and a soft grey
-            set(0xF5000000, 0xFF8E8E8E, 0xFF757575, ACCENT, 0xFF181818, 0xFF1E1E1E, 0xFF8E8E8E);
-        } else {             // Time's Day: white and a soft grey
-            set(0xF5FFFFFF, 0xFF5C5C5C, 0xFF7D7D7D, ACCENT, 0xFFECECEC, 0xFFEFEFEF, 0xFF5C5C5C);
-        }
+    /** a over b: the share of a. */
+    static int mix(int a, int b, float share) {
+        int r = Math.round(((a >> 16) & 255) * share + ((b >> 16) & 255) * (1 - share));
+        int g = Math.round(((a >> 8) & 255) * share + ((b >> 8) & 255) * (1 - share));
+        int bl = Math.round((a & 255) * share + (b & 255) * (1 - share));
+        return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 
     private void set(int panel, int text, int subtext, int accent, int field, int iconBg, int iconFg) {

@@ -126,6 +126,10 @@ public final class HomeSettings extends Activity {
     }
 
     private void go(String to) {
+        if (!to.equals("colours") && look.showing != null) {   // leaving the colours: the colours of now again
+            look.showing = null;
+            look.resolve(this);
+        }
         page = to;
         build();
     }
@@ -223,6 +227,9 @@ public final class HomeSettings extends Activity {
             case "apps":
                 appsPage();
                 break;
+            case "colours":
+                coloursPage();
+                break;
             default:
                 mainPage();
         }
@@ -246,8 +253,8 @@ public final class HomeSettings extends Activity {
         add(row("Categories", on.size() + " on the ring", v -> go("cats")));
         add(row("Page", look.cols + " columns \u00B7 " + name(Look.ICONS, Look.ICON_NAMES, look.icons).toLowerCase()
                 + " \u00B7 " + name(Look.SHAPES, Look.SHAPE_NAMES, look.shape).toLowerCase(), v -> go("page")));
-        add(row("All apps", name(Look.SORTS, Look.SORT_NAMES, look.sort).toLowerCase() + " \u00B7 "
-                + name(Look.SCHEMES, Look.SCHEME_NAMES, look.scheme).toLowerCase(), v -> go("apps")));
+        add(row("Colours", name(Look.THEMES, Look.THEME_NAMES, look.theme).toLowerCase(), v -> go("colours")));
+        add(row("All apps", name(Look.SORTS, Look.SORT_NAMES, look.sort).toLowerCase(), v -> go("apps")));
         Flow links = new Flow(this);
         links.addView(button("Wallpaper", false, v -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))));
         links.addView(button("Home app", false, v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
@@ -309,16 +316,73 @@ public final class HomeSettings extends Activity {
         })));
     }
 
+    /**
+     * The menus' colours, as Time's: when Day and when Night, and a pair of colours for each. The page
+     * shows the pair you last touched.
+     */
+    private void coloursPage() {
+        add(back("Colours"));
+        add(seg(Look.THEMES, Look.THEME_NAMES, look.theme, v -> {
+            look.theme = v;
+            look.showing = v.equals("phone") ? null : v;
+            rebuilt();
+        }));
+        heading("Day");
+        add(pairs(Look.DAY_PAIRS, false));
+        heading("Night");
+        add(pairs(Look.NIGHT_PAIRS, true));
+    }
+
+    /** A row of colour pairs: each a disc in the background colour with a ring in the text colour. */
+    private View pairs(int[][] list, boolean night) {
+        LinearLayout row = new LinearLayout(this);
+        for (int[] pr : list) {
+            boolean on = night ? look.nightBg == pr[0] && look.nightFg == pr[1] : look.dayBg == pr[0] && look.dayFg == pr[1];
+            View v = new View(this) {
+                private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override
+                protected void onMeasure(int w, int h) {
+                    setMeasuredDimension(dp(50), dp(50));
+                }
+
+                @Override
+                protected void onDraw(Canvas c) {
+                    float r = dp(18), cx = getWidth() / 2f, cy = getHeight() / 2f;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(pr[0]);
+                    c.drawCircle(cx, cy, r, p);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(dp(1.5f));
+                    p.setColor(pr[1]);
+                    c.drawCircle(cx, cy, r * 0.5f, p);
+                    p.setStrokeWidth(dp(on ? 1.6f : 0.8f));
+                    p.setColor(look.text);
+                    p.setAlpha(on ? 255 : 70);
+                    c.drawCircle(cx, cy, on ? r + dp(4) : r, p);
+                }
+            };
+            v.setOnClickListener(x -> {
+                if (night) {
+                    look.nightBg = pr[0];
+                    look.nightFg = pr[1];
+                } else {
+                    look.dayBg = pr[0];
+                    look.dayFg = pr[1];
+                }
+                look.showing = night ? "night" : "day";   // see the pair you chose
+                rebuilt();
+            });
+            row.addView(v);
+        }
+        return row;
+    }
+
     private void appsPage() {
         add(back("All apps"));
         heading("Order");
         add(seg(Look.SORTS, Look.SORT_NAMES, look.sort, v -> {
             look.sort = v;
-            rebuilt();
-        }));
-        heading("Colours");
-        add(seg(Look.SCHEMES, Look.SCHEME_NAMES, look.scheme, v -> {
-            look.scheme = v;
             rebuilt();
         }));
     }
