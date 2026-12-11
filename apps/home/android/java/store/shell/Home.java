@@ -119,7 +119,6 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private HomeGrid grid;
     private RingView ring;
     private Gear gear, widgetsBtn;
-    private AppTile.App centreApp;
     private View searchLine;
     private LinearLayout drawer, updateRow;
     private EditText search;
@@ -264,6 +263,10 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         refreshLook();
     }
 
+    /** No navigation buttons on the home screen: the ring's middle is the recent apps; a swipe from the edge shows them for a moment. */
+    @SuppressWarnings("deprecation")
+    private static final int NO_NAV = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+
     private int dp(float v) {
         return Math.round(v * density);
     }
@@ -386,7 +389,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         root.addView(fan, new FrameLayout.LayoutParams(-1, -1));
 
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | NO_NAV);
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (b - t != ob - ot) setProgress(progress);
         });
@@ -465,7 +468,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private void bars() {
         boolean darkIcons = progress > 0.5f ? !look.dark : look.darkHomeText;
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | NO_NAV;
         if (darkIcons) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         if (root.getSystemUiVisibility() != flags) root.setSystemUiVisibility(flags);
     }
@@ -578,31 +581,14 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     }
 
     @Override
-    public void openCentre(int x, int y, int size) {
-        if (centreApp != null) start(centreApp, ring, new Rect(x, y, x + size, y + size));
-    }
-
-    /** The middle app in the ring's colour, its own one-colour icon or a globe. */
-    private Bitmap centreIcon(AppTile.App app) {
-        int size = Math.round(ring.centreSize());
-        if (size <= 0) size = dp(48);
-        Drawable d = null;
+    public void openCentre() {
+        if (HomeAccess.recents()) return;
+        // the first time: Android lets only an accessibility service open the recent apps; turn Home's on
+        Toast.makeText(this, "Turn on \u201cHome: recent apps\u201d", Toast.LENGTH_LONG).show();
         try {
-            d = getPackageManager().getActivityIcon(app.cn);
-        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException ignored) {
         }
-        return Icons.mono(d, look.ringLine(), size, 1.4f * density);
-    }
-
-    /** The app in the ring's middle (Look.centre), or null. */
-    private AppTile.App centre() {
-        if ("none".equals(look.centre)) return null;
-        AppTile.App a = look.centre.isEmpty() ? null : byKey.get(look.centre);
-        if (a != null) return a;
-        String pkg = Look.browser(this);
-        if (pkg == null) return null;
-        for (AppTile.App x : apps) if (x.cn.getPackageName().equals(pkg)) return x;
-        return null;
     }
 
     @Override
@@ -805,8 +791,6 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     /** Makes the page's views again from the items (after loading, or a change of look). */
     private void rebuildHome() {
         ring.bind(Cats.ring(this), look);
-        centreApp = centre();
-        ring.setCentre(centreApp == null ? null : centreIcon(centreApp));
         pad();
         grid.removeAllViews();
         boolean dropped = false;
@@ -1020,7 +1004,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             line.setStyle(Paint.Style.STROKE);
             line.setStrokeWidth(1.5f * density);
             line.setColor(look.ringLine());
-            Look.shadow(line, 0.6f, look.ringShadowOf(), 200 * density);
+            Look.lineShadow(line, 0.6f, look.ringShadowOf(), density);
             fill.setColor(look.ringLine());
         }
 

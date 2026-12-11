@@ -96,8 +96,7 @@ final class Fan extends View {
         fromY = rawY - loc[1];
         this.glyphSize = glyphSize;
         arrange(insetTop, insetBottom);
-        float unit = radii.get(0);   // shadows as the ring's, so lines and names read on any wallpaper
-        for (Paint q : new Paint[]{line, glyph, dot, label, small}) Look.shadow(q, look.ringShadow, look.ringShadowOf(), unit);
+        for (Paint q : new Paint[]{line, glyph, dot, label, small}) Look.lineShadow(q, look.ringShadow, look.ringShadowOf(), density);
         animateTo(1);
     }
 

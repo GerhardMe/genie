@@ -17,14 +17,8 @@ final class Look {
     static final String[] ICON_NAMES = {"Colour", "Themed", "Greyscale"};
     static final String[] SHAPES = {"system", "circle", "squircle", "rounded", "square", "teardrop"};
     static final String[] SHAPE_NAMES = {"System", "Circle", "Squircle", "Rounded", "Square", "Teardrop"};
-    /** When the menus are in the Day colours and when in the Night ones (Time's themes). */
-    static final String[] THEMES = {"phone", "day", "night"};
-    static final String[] THEME_NAMES = {"As the phone", "Day", "Night"};
-    /** Two colours do everything, as in Time: {background, text}. Time's own pairs. */
-    static final int[][] DAY_PAIRS = {{0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446}, {0xFFEEF1EE, 0xFF465448},
-            {0xFFEEF1F5, 0xFF46526A}, {0xFFFBEFE9, 0xFF7A4A38}, {0xFFFFFFFF, 0xFF111111}};
-    static final int[][] NIGHT_PAIRS = {{0xFF000000, 0xFF8E8E8E}, {0xFF000000, 0xFF6E6E6E}, {0xFF000000, 0xFFB0B0B0},
-            {0xFF000000, 0xFFA0583A}, {0xFF0D1118, 0xFF8F9CB3}, {0xFF000000, 0xFFD0D0D0}};
+    /** Time's colours, as everything in Home's menus: two colours, by day and at night (as the phone is). */
+    static final int DAY_BG = 0xFFFFFFFF, DAY_FG = 0xFF5C5C5C, NIGHT_BG = 0xFF000000, NIGHT_FG = 0xFF8E8E8E;
 
     int cols = 4, rows = 5;
     /** Order of the list of all apps: most used first, A to Z, or least used first. */
@@ -33,12 +27,7 @@ final class Look {
     static final String[] SORT_NAMES = {"Most used", "A–Z", "Least used"};
     /** Arch's blue: a touch of it where the finger points (the line to the chosen app). */
     static final int ACCENT = 0xFF1793D1;
-    /** The app in the ring's middle: a component, "" for the browser (Firefox if there), "none" for a point. */
-    String centre = "";
-    String icons = "colour", shape = "system", theme = "phone";
-    int dayBg = 0xFFFFFFFF, dayFg = 0xFF5C5C5C, nightBg = 0xFF000000, nightFg = 0xFF8E8E8E;
-    /** While choosing colours: show "day" or "night" whatever the time (not saved). */
-    String showing;
+    String icons = "colour", shape = "system";
     boolean labels = true;
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
@@ -61,14 +50,8 @@ final class Look {
         l.cols = p.getInt("cols", 4);
         l.rows = p.getInt("rows", 5);
         l.sort = p.getString("sort", "used");
-        l.centre = p.getString("centre", "");
         l.icons = p.getString("icons", "colour");
         l.shape = p.getString("shape", "system");
-        l.theme = p.getString("theme", "phone");
-        l.dayBg = p.getInt("dayBg", l.dayBg);
-        l.dayFg = p.getInt("dayFg", l.dayFg);
-        l.nightBg = p.getInt("nightBg", l.nightBg);
-        l.nightFg = p.getInt("nightFg", l.nightFg);
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
         l.ringSize = p.getFloat("ringSize", 0.8f);
@@ -81,9 +64,8 @@ final class Look {
 
     void save(Context c) {
         prefs(c).edit().putInt("cols", cols).putInt("rows", rows).putString("icons", icons)
-                .putString("shape", shape).putString("theme", theme).putInt("dayBg", dayBg).putInt("dayFg", dayFg)
-                .putInt("nightBg", nightBg).putInt("nightFg", nightFg).putBoolean("labels", labels)
-                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putString("sort", sort).putString("centre", centre)
+                .putString("shape", shape).putBoolean("labels", labels)
+                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putString("sort", sort)
                 .putFloat("ringShadow", ringShadow).putInt("ringColor", ringColor)
                 .putInt("ringShadowColor", ringShadowColor).apply();
     }
@@ -91,7 +73,7 @@ final class Look {
     /** Everything the home page shows depends on: when it changes, the page is drawn again. */
     String pageKey() {
         return cols + "/" + rows + "/" + labels + "/" + labelShadow + "/" + iconKey() + "/" + darkHomeText + "/" + ringSize
-                + "/" + centre + "/" + ringShadow + "/" + ringColor + "/" + ringShadowColor + "/" + text + "/" + panel;
+                + "/" + ringShadow + "/" + ringColor + "/" + ringShadowColor + "/" + text + "/" + panel;
     }
 
     // ---- the ring's geometry, shared by Home, its settings and the circle of apps (Fan)
@@ -134,19 +116,6 @@ final class Look {
         return fallback;
     }
 
-    /** The package of the app in the middle by default: Firefox (or a build of it), else the default browser. */
-    static String browser(Context c) {
-        android.content.pm.PackageManager pm = c.getPackageManager();
-        for (String pkg : new String[]{"org.mozilla.firefox", "org.mozilla.fenix", "org.mozilla.fennec_fdroid",
-                "io.github.forkmaintainers.iceraven", "org.ironfoxoss.ironfox"}) {
-            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg;
-        }
-        android.content.Intent web = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.org"));
-        android.content.pm.ResolveInfo ri = pm.resolveActivity(web, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
-        if (ri != null && ri.activityInfo != null && !"android".equals(ri.activityInfo.packageName)) return ri.activityInfo.packageName;
-        return null;
-    }
-
     /** The names on the wallpaper, and their shadow's colour. */
     int homeText() {
         return darkHomeText ? 0xFF1F2328 : 0xFFFFFFFF;
@@ -174,6 +143,19 @@ final class Look {
         p.setShadowLayer(Math.max(1f, unit * (0.02f + 0.07f * amount) * 2), 0, unit * 0.012f, (color & 0x00FFFFFF) | (a << 24));
     }
 
+    /**
+     * A shadow for fine lines and small words (the ring, its signs, the circles of apps): close and dense,
+     * sized by the line, not the ring, so a hairline still casts one you can see. amount 0 none .. 1 strong.
+     */
+    static void lineShadow(android.graphics.Paint p, float amount, int color, float density) {
+        if (amount <= 0) {
+            p.clearShadowLayer();
+            return;
+        }
+        int a = Math.round(255 * Math.min(1, 0.45f + 0.55f * amount));
+        p.setShadowLayer(density * (0.8f + 3.2f * amount), 0, density * (0.3f + 0.9f * amount), (color & 0x00FFFFFF) | (a << 24));
+    }
+
     /** What the icons depend on: when it changes, they are drawn again. */
     String iconKey() {
         return icons + "/" + shape + "/" + iconBg + "/" + iconFg;
@@ -182,8 +164,7 @@ final class Look {
     void resolve(Context c) {
         boolean night = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        String when = showing != null ? showing : theme;
-        dark = when.equals("night") || (when.equals("phone") && night);
+        dark = night;
         boolean wallpaperLight = false;
         if (Build.VERSION.SDK_INT >= 31) {
             try {
@@ -193,7 +174,7 @@ final class Look {
             }
         }
         darkHomeText = wallpaperLight;   // the names on the wallpaper follow the wallpaper
-        int bg = dark ? nightBg : dayBg, fg = dark ? nightFg : dayFg;
+        int bg = dark ? NIGHT_BG : DAY_BG, fg = dark ? NIGHT_FG : DAY_FG;
         // as Time's CSS: soft text, fills and lines mixed from the two (more of the text at night)
         int field = mix(fg, bg, dark ? 0.17f : 0.11f);
         set(bg & 0x00FFFFFF | 0xF5000000, fg, mix(fg, bg, dark ? 0.82f : 0.78f), ACCENT, field, field, fg);

@@ -2,7 +2,6 @@ package store.shell;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -26,8 +25,8 @@ final class RingView extends View {
         /** Opens its circle; false if it can't now. */
         boolean openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
 
-        /** The app in the middle was tapped (x, y: its middle on the screen; size: its icon's). */
-        void openCentre(int x, int y, int size);
+        /** The middle was tapped: the recent apps. */
+        void openCentre();
     }
 
     private List<Cats.Cat> cats = new ArrayList<>();
@@ -42,8 +41,6 @@ final class RingView extends View {
     private int down = -1;   // the category pressed, or -1
     private float downX, downY;
     private boolean opened, centreDown;
-    private Bitmap centre;   // the app in the middle, drawn as its icon (a browser, unless chosen otherwise)
-    private final Paint bmp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF dst = new RectF();
     private ValueAnimator introAnim, focusAnim;
     private int focus = -1;     // the category whose circle is open: the others fold into dots
@@ -91,16 +88,10 @@ final class RingView extends View {
         focusAnim.start();
     }
 
-    /** The app in the middle, or null for just a point. */
-    void setCentre(Bitmap icon) {
-        centre = icon;
-        invalidate();
-    }
-
-    /** Its icon's size: a little larger than a category's. */
+    /** The middle's size: the recent apps' square, about a category's. */
     float centreSize() {
         measureRing();
-        return glyphSize * 1.7f;
+        return glyphSize * 1.4f;
     }
 
     /** The categories, and the look: colours and shadow. */
@@ -138,7 +129,7 @@ final class RingView extends View {
         cx = getWidth() / 2f;
         cy = getHeight() / 2f;
         if (look != null) {   // the shadow scales with the ring, as Time's clocks do
-            for (Paint p : new Paint[]{line, glyph, dot}) Look.shadow(p, look.ringShadow, look.ringShadowOf(), size / 2f);
+            for (Paint p : new Paint[]{line, glyph, dot}) Look.lineShadow(p, look.ringShadow, look.ringShadowOf(), density);
         }
     }
 
@@ -189,15 +180,19 @@ final class RingView extends View {
         }
         glyph.setAlpha(255);
         dot.setAlpha(255);
-        if (centre == null) {
-            c.drawCircle(cx, cy, 1.6f * density * intro, dot);   // the centre, as on Time's dials
-        } else {   // the app in the middle grows in last
-            float t = clamp(intro * 2 - 1), s = centreSize() / 2f * (0.6f + 0.4f * t) * (centreDown ? 0.92f : 1f);
-            bmp.setAlpha(Math.round(255 * t));
+        // the middle: the recent apps, as the square button; a fine square with a point in it, last to come
+        float t = clamp(intro * 2 - 1) * (1 - (focus >= 0 ? folded : 0)), s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
+        if (t > 0) {
+            glyph.setAlpha(Math.round(255 * t));
+            float sw = glyph.getStrokeWidth();
+            glyph.setStrokeWidth(Math.max(1f, 1.4f * density));
             dst.set(cx - s, cy - s, cx + s, cy + s);
-            c.drawBitmap(centre, null, dst, bmp);
-            if (centreDown) c.drawCircle(cx, cy, s + 5 * density, mark);
+            c.drawRoundRect(dst, s * 0.22f, s * 0.22f, glyph);
+            glyph.setStrokeWidth(sw);
+            glyph.setAlpha(255);
+            if (centreDown) c.drawCircle(cx, cy, s * 1.9f, mark);
         }
+        c.drawCircle(cx, cy, 1.6f * density * intro, dot);   // the centre point, as on Time's dials
     }
 
     private int catAt(float x, float y) {
@@ -245,7 +240,7 @@ final class RingView extends View {
             case MotionEvent.ACTION_DOWN:
                 down = catAt(e.getX(), e.getY());
                 opened = false;
-                centreDown = down < 0 && centre != null && Math.hypot(e.getX() - cx, e.getY() - cy) < centreSize() * 0.75f;
+                centreDown = down < 0 && Math.hypot(e.getX() - cx, e.getY() - cy) < Math.max(centreSize(), 28 * density);
                 if (centreDown) {
                     downX = e.getX();
                     downY = e.getY();
@@ -274,10 +269,8 @@ final class RingView extends View {
                 if (centreDown) {
                     centreDown = false;
                     invalidate();
-                    int[] loc = new int[2];
-                    getLocationOnScreen(loc);
-                    int size = Math.round(centreSize());
-                    opener.openCentre(Math.round(loc[0] + cx - size / 2f), Math.round(loc[1] + cy - size / 2f), size);
+                    performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    opener.openCentre();
                     return true;
                 }
                 if (down >= 0) {

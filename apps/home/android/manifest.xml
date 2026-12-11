@@ -27,3 +27,17 @@
     android:theme="@style/HomeSettingsTheme"
     android:screenOrientation="nosensor"
     android:configChanges="orientation|screenSize|uiMode" />
+<!-- Only so the middle of the ring can open the recent apps (the square button), which Android lets
+     no app do but an accessibility service. It reads nothing: no events, no window content. -->
+<service
+    android:name="store.shell.HomeAccess"
+    android:exported="true"
+    android:label="Home: recent apps"
+    android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+    <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+    </intent-filter>
+    <meta-data
+        android:name="android.accessibilityservice"
+        android:resource="@xml/home_access" />
+</service>

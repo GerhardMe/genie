@@ -68,7 +68,7 @@ public final class HomeSettings extends Activity {
             }
 
             @Override
-            public void openCentre(int x, int y, int size) {
+            public void openCentre() {
             }
         });
         root.addView(ring, new FrameLayout.LayoutParams(0, 0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
@@ -126,10 +126,6 @@ public final class HomeSettings extends Activity {
     }
 
     private void go(String to) {
-        if (!to.equals("colours") && look.showing != null) {   // leaving the colours: the colours of now again
-            look.showing = null;
-            look.resolve(this);
-        }
         page = to;
         build();
     }
@@ -161,40 +157,7 @@ public final class HomeSettings extends Activity {
 
     private void showRing() {
         ring.bind(Cats.ring(this), look);
-        ring.setCentre(centreIcon());
         place();
-    }
-
-    /** The middle app's icon, drawn as Home draws it. */
-    private Bitmap centreIcon() {
-        ComponentName cn = centreApp();
-        if (cn == null) return null;
-        try {
-            return Icons.mono(getPackageManager().getActivityIcon(cn), look.ringLine(), Math.max(dp(36), Math.round(ring.centreSize())), 1.4f * density);
-        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
-            return null;
-        }
-    }
-
-    private ComponentName centreApp() {
-        if ("none".equals(look.centre)) return null;
-        if (!look.centre.isEmpty()) {
-            ComponentName cn = ComponentName.unflattenFromString(look.centre);
-            if (cn != null) return cn;
-        }
-        String pkg = Look.browser(this);
-        Intent i = pkg == null ? null : getPackageManager().getLaunchIntentForPackage(pkg);
-        return i == null ? null : i.getComponent();
-    }
-
-    private String centreName() {
-        ComponentName cn = centreApp();
-        if (cn == null) return "a point";
-        try {
-            return String.valueOf(getPackageManager().getActivityInfo(cn, 0).loadLabel(getPackageManager()));
-        } catch (PackageManager.NameNotFoundException e) {
-            return "a point";
-        }
     }
 
     @SuppressWarnings("deprecation")
@@ -227,9 +190,6 @@ public final class HomeSettings extends Activity {
             case "apps":
                 appsPage();
                 break;
-            case "colours":
-                coloursPage();
-                break;
             default:
                 mainPage();
         }
@@ -249,11 +209,10 @@ public final class HomeSettings extends Activity {
         add(head);
         if (!isHome()) add(pill("Make Home my home screen", v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
         List<Cats.Cat> on = Cats.ring(this);
-        add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "% \u00B7 " + centreName() + " in the middle", v -> go("ring")));
+        add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "%", v -> go("ring")));
         add(row("Categories", on.size() + " on the ring", v -> go("cats")));
         add(row("Page", look.cols + " columns \u00B7 " + name(Look.ICONS, Look.ICON_NAMES, look.icons).toLowerCase()
                 + " \u00B7 " + name(Look.SHAPES, Look.SHAPE_NAMES, look.shape).toLowerCase(), v -> go("page")));
-        add(row("Colours", name(Look.THEMES, Look.THEME_NAMES, look.theme).toLowerCase(), v -> go("colours")));
         add(row("All apps", name(Look.SORTS, Look.SORT_NAMES, look.sort).toLowerCase(), v -> go("apps")));
         Flow links = new Flow(this);
         links.addView(button("Wallpaper", false, v -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))));
@@ -282,7 +241,6 @@ public final class HomeSettings extends Activity {
         hs.setHorizontalScrollBarEnabled(false);
         hs.addView(sw);
         add(hs);
-        add(row("Middle", centreName(), v -> chooseCentre()));
     }
 
     private void catsPage() {
@@ -316,68 +274,6 @@ public final class HomeSettings extends Activity {
         })));
     }
 
-    /**
-     * The menus' colours, as Time's: when Day and when Night, and a pair of colours for each. The page
-     * shows the pair you last touched.
-     */
-    private void coloursPage() {
-        add(back("Colours"));
-        add(seg(Look.THEMES, Look.THEME_NAMES, look.theme, v -> {
-            look.theme = v;
-            look.showing = v.equals("phone") ? null : v;
-            rebuilt();
-        }));
-        heading("Day");
-        add(pairs(Look.DAY_PAIRS, false));
-        heading("Night");
-        add(pairs(Look.NIGHT_PAIRS, true));
-    }
-
-    /** A row of colour pairs: each a disc in the background colour with a ring in the text colour. */
-    private View pairs(int[][] list, boolean night) {
-        LinearLayout row = new LinearLayout(this);
-        for (int[] pr : list) {
-            boolean on = night ? look.nightBg == pr[0] && look.nightFg == pr[1] : look.dayBg == pr[0] && look.dayFg == pr[1];
-            View v = new View(this) {
-                private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-                @Override
-                protected void onMeasure(int w, int h) {
-                    setMeasuredDimension(dp(50), dp(50));
-                }
-
-                @Override
-                protected void onDraw(Canvas c) {
-                    float r = dp(18), cx = getWidth() / 2f, cy = getHeight() / 2f;
-                    p.setStyle(Paint.Style.FILL);
-                    p.setColor(pr[0]);
-                    c.drawCircle(cx, cy, r, p);
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(dp(1.5f));
-                    p.setColor(pr[1]);
-                    c.drawCircle(cx, cy, r * 0.5f, p);
-                    p.setStrokeWidth(dp(on ? 1.6f : 0.8f));
-                    p.setColor(look.text);
-                    p.setAlpha(on ? 255 : 70);
-                    c.drawCircle(cx, cy, on ? r + dp(4) : r, p);
-                }
-            };
-            v.setOnClickListener(x -> {
-                if (night) {
-                    look.nightBg = pr[0];
-                    look.nightFg = pr[1];
-                } else {
-                    look.dayBg = pr[0];
-                    look.dayFg = pr[1];
-                }
-                look.showing = night ? "night" : "day";   // see the pair you chose
-                rebuilt();
-            });
-            row.addView(v);
-        }
-        return row;
-    }
-
     private void appsPage() {
         add(back("All apps"));
         heading("Order");
@@ -405,36 +301,6 @@ public final class HomeSettings extends Activity {
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this, "Not available on this phone", Toast.LENGTH_SHORT).show();
         }
-    }
-
-    /** The app in the middle: the browser (Firefox if there), any app, or just a point. */
-    private void chooseCentre() {
-        PackageManager pm = getPackageManager();
-        List<String[]> apps = new ArrayList<>();   // {value, label}
-        apps.add(new String[]{"", "Browser"});
-        apps.add(new String[]{"none", "Nothing (a point)"});
-        List<String[]> rest = new ArrayList<>();
-        for (ResolveInfo ri : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
-            if (getPackageName().equals(ri.activityInfo.packageName)) continue;
-            rest.add(new String[]{new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name).flattenToString(),
-                    String.valueOf(ri.loadLabel(pm))});
-        }
-        Collator col = Collator.getInstance();
-        rest.sort((a, b) -> col.compare(a[1], b[1]));
-        apps.addAll(rest);
-        String[] names = new String[apps.size()];
-        int chosen = 0;
-        for (int i = 0; i < apps.size(); i++) {
-            names[i] = apps.get(i)[1];
-            if (apps.get(i)[0].equals(look.centre)) chosen = i;
-        }
-        dialog().setTitle("In the middle")
-                .setSingleChoiceItems(names, chosen, (d, i) -> {
-                    look.centre = apps.get(i)[0];
-                    d.dismiss();
-                    rebuilt();
-                })
-                .setNegativeButton("Cancel", null).show();
     }
 
     private AlertDialog.Builder dialog() {

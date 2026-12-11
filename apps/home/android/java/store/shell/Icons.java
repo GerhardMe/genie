@@ -70,42 +70,6 @@ final class Icons {
         return b;
     }
 
-    /**
-     * An app as one colour, for the ring's middle: its monochrome layer (Android 13+) or its foreground's
-     * silhouette, no background; an icon that has neither: a globe in fine lines (a web page, any app).
-     */
-    static Bitmap mono(Drawable d, int color, int s, float stroke) {
-        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Drawable fg = null;
-        if (d instanceof AdaptiveIconDrawable) {
-            AdaptiveIconDrawable a = (AdaptiveIconDrawable) d;
-            if (Build.VERSION.SDK_INT >= 33) fg = a.getMonochrome();
-            if (fg == null) fg = a.getForeground();
-        }
-        if (fg != null) {
-            fg = fg.mutate();
-            fg.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-            int o = Math.round(s * 0.25f);   // the layer's middle, a little larger: no background to fill
-            int g = Math.round(s * 0.1f);
-            fg.setBounds(-o - g, -o - g, s + o + g, s + o + g);
-            fg.draw(c);
-            return b;
-        }
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(stroke);
-        p.setColor(color);
-        float r = s * 0.36f, cx = s / 2f;
-        c.drawCircle(cx, cx, r, p);
-        c.drawOval(cx - r * 0.42f, cx - r, cx + r * 0.42f, cx + r, p);
-        c.drawLine(cx - r, cx, cx + r, cx, p);
-        float y = r * 0.5f, x = (float) Math.sqrt(r * r - y * y);
-        c.drawLine(cx - x, cx - y, cx + x, cx - y, p);
-        c.drawLine(cx - x, cx + y, cx + x, cx + y, p);
-        return b;
-    }
-
     /** An adaptive icon's layer: 108 units of which the middle 72 show. */
     private static void layer(Canvas c, Drawable d, int s) {
         int o = Math.round(s * 0.25f);
