@@ -611,11 +611,7 @@ function drawFrame() {
     ctx.strokeStyle = C.line;
     for (const b of bodies) {
       if (b.kind === 'sun') continue;
-      if (b.kind === 'probe') {                     // its way out: a fine trail back to the star
-        const p = pos(b, ms), x = X(p), y = Y(p);
-        if (Math.hypot(x - cx, y - cy) > 4 || true) { ctx.save(); ctx.strokeStyle = C.faint; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X([0, 0]), Y([0, 0])); ctx.lineTo(x, y); ctx.stroke(); ctx.restore(); }
-        continue;
-      }
+      if (b.kind === 'probe') continue;              // no orbit: it's on its way out
       const R = b.kind === 'planet' ? b.el[0] * AU * s : b.a * s;
       if (R < 7) continue;
       const centre = b.kind === 'planet' ? [0, 0] : pos(byId[b.parent], ms), ox = X(centre), oy = Y(centre);
