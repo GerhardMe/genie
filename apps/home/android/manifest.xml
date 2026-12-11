@@ -24,5 +24,6 @@
     android:name="store.shell.HomeSettings"
     android:exported="false"
     android:label="Home settings"
-    android:theme="@style/ShellTheme"
+    android:theme="@style/HomeSettingsTheme"
+    android:screenOrientation="nosensor"
     android:configChanges="orientation|screenSize|uiMode" />

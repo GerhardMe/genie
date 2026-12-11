@@ -40,14 +40,13 @@ final class AppTile extends View {
         setHapticFeedbackEnabled(true);
     }
 
-    /** onWallpaper: white text with a shadow (or dark text on a light wallpaper); otherwise the panel's text colour. */
-    void bind(App a, int iconSize, boolean labels, int color, boolean shadow) {
+    /** The name in `color` with a Time-style shadow (amount 0..1, none in the drawer). */
+    void bind(App a, int iconSize, boolean labels, int color, float shadow, int shadowColor) {
         app = a;
         this.iconSize = iconSize;
         this.labels = labels;
         text.setColor(color);
-        if (shadow) text.setShadowLayer(3 * density, 0, density, 0x99000000);
-        else text.clearShadowLayer();
+        Look.shadow(text, shadow, shadowColor, 40 * density);
         setContentDescription(a == null ? null : a.label);
         requestLayout();
         invalidate();

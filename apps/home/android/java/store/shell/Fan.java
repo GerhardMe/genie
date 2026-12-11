@@ -39,7 +39,8 @@ final class Fan extends View {
     private final List<Float> radii = new ArrayList<>();
     private float cx, cy, fromX, fromY, icon, t;
     private int selected = -1, scrim;
-    private boolean closing;
+    private boolean outside;   // the finger is past the circle (or back in its middle): letting go closes it
+    private boolean closing, held;
     private ValueAnimator anim;
     private final int[] loc = new int[2];
 
@@ -68,11 +69,13 @@ final class Fan extends View {
      * dark: dark lines on a light veil (a light wallpaper); else light on dark.
      */
     void open(Cats.Cat cat, List<AppTile.App> apps, float rawX, float rawY, int iconSize, int insetTop, int insetBottom,
-              boolean dark) {
+              boolean dark, boolean held) {
         this.cat = cat;
         this.apps = apps;
         closing = false;
         selected = -1;
+        outside = false;
+        this.held = held;
         int fg = dark ? 0xFF1F2328 : 0xFFFFFFFF;
         scrim = dark ? 0xD9F2F3F5 : 0xB3000000;
         line.setColor(fg);
@@ -171,6 +174,9 @@ final class Fan extends View {
         float x = e.getRawX() - loc[0], y = e.getRawY() - loc[1];
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                held = true;
+                select(x, y);
+                break;
             case MotionEvent.ACTION_MOVE:
                 select(x, y);
                 break;
@@ -192,21 +198,41 @@ final class Fan extends View {
         }
     }
 
+    /**
+     * The app the finger points at: anywhere in the band around the circle(s) picks the app in that
+     * direction (the nearest one, with several circles); past the band, or back in the middle, none.
+     */
     private void select(float x, float y) {
         int best = -1;
-        float bestD = icon * 0.9f;
-        for (int i = 0; i < px.length; i++) {
-            float d = (float) Math.hypot(x - px[i], y - py[i]);
-            if (d < bestD) {
-                bestD = d;
-                best = i;
+        float r = (float) Math.hypot(x - cx, y - cy);
+        float outer = radii.get(0) + icon * 1.1f, inner = radii.get(radii.size() - 1) * 0.4f;
+        boolean out = px.length == 0 || r > outer || r < inner;
+        if (!out) {
+            float bestD = Float.MAX_VALUE;
+            for (int i = 0; i < px.length; i++) {
+                // with one circle, only the direction counts; with more, the distance
+                float d = radii.size() == 1 ? angleBetween(x - cx, y - cy, px[i] - cx, py[i] - cy)
+                        : (float) Math.hypot(x - px[i], y - py[i]);
+                if (d < bestD) {
+                    bestD = d;
+                    best = i;
+                }
             }
+        }
+        if (out != outside) {
+            outside = out;
+            invalidate();
         }
         if (best != selected) {
             selected = best;
             if (best >= 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             invalidate();
         }
+    }
+
+    private static float angleBetween(float ax, float ay, float bx, float by) {
+        double d = Math.abs(Math.atan2(ay, ax) - Math.atan2(by, bx));
+        return (float) (d > Math.PI ? 2 * Math.PI - d : d);
     }
 
     @Override
@@ -225,7 +251,8 @@ final class Fan extends View {
         dot.setAlpha(glyphAlpha);
         float g = 34 * density;
         cat.draw(c, ox, oy - g * 0.35f, g, glyph, dot);
-        String text = selected >= 0 ? apps.get(selected).label : apps.isEmpty() ? "No apps here yet" : cat.name;
+        String text = selected >= 0 ? apps.get(selected).label : apps.isEmpty() ? "No apps here yet"
+                : outside && held ? "Let go to close" : cat.name;
         label.setAlpha(glyphAlpha);
         CharSequence fit = TextUtils.ellipsize(text, label, Math.max(radii.get(radii.size() - 1) * 1.6f - icon, 60 * density),
                 TextUtils.TruncateAt.END);

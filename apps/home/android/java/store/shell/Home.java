@@ -172,15 +172,28 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         host = new WidgetView.Host(getApplicationContext(), HOST_ID);
         buildViews();
         loadItems();
-        if (!prefs().contains("items")) {   // the first start: the ring in the middle of the page
+        if (!prefs().contains("items")) {   // the first start: the ring in the lower half of the page
             Item r = new Item();
             r.ring = true;
-            r.w = r.h = Math.min(look.cols, look.rows);
-            r.x = (look.cols - r.w) / 2;
-            r.y = (look.rows - r.h) / 2;
+            lowerHalf(r);
             items.add(r);
             save();
+        } else if (!prefs().getBoolean("ringLower", false)) {   // the first ring sat in the middle: down it goes
+            for (Item r : items) {
+                int side = Math.min(look.cols, look.rows);
+                if (!r.ring || r.w != side || r.h != side || r.x != (look.cols - side) / 2 || r.y != (look.rows - side) / 2) continue;
+                Item moved = new Item();
+                lowerHalf(moved);
+                if (fits(items, moved.x, moved.y, moved.w, moved.h, r)) {
+                    r.x = moved.x;
+                    r.y = moved.y;
+                    r.w = moved.w;
+                    r.h = moved.h;
+                }
+            }
+            save();
         }
+        prefs().edit().putBoolean("ringLower", true).apply();
         style();
         rebuildHome();
         setContentView(root);
@@ -454,8 +467,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         Look l = Look.load(this);
         boolean gridChanged = l.cols != look.cols || l.rows != look.rows;
         boolean iconsChanged = !l.iconKey().equals(look.iconKey()) || l.labels != look.labels;
-        boolean colours = l.panel != look.panel || l.darkHomeText != look.darkHomeText || l.text != look.text;
-        if (!gridChanged && !iconsChanged && !colours && !apps.isEmpty()) return;
+        if (l.pageKey().equals(look.pageKey()) && !apps.isEmpty()) return;
         look = l;
         style();
         if (gridChanged) reflow();
@@ -550,7 +562,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         if (pressItem != null || progress > 0) return;
         List<AppTile.App> in = catApps.get(cat.id);
         fanTaken = !held;   // a tap: the gesture is over; held: the views under the finger are told to let go
-        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, iconSize, insetTop, insetBottom, look.darkHomeText);
+        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, iconSize, insetTop, insetBottom, look.darkHomeText, held);
         fan.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
@@ -681,7 +693,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         public View getView(int i, View old, ViewGroup parent) {
             AppTile t = old instanceof AppTile ? (AppTile) old : new AppTile(Home.this);
             AppTile.App a = shown.get(i);
-            t.bind(a, iconSize, true, look.text, false);
+            t.bind(a, iconSize, true, look.text, 0, 0);
             t.setOnClickListener(v -> launch(a, v));
             t.setOnLongClickListener(v -> {
                 Item it = new Item();
@@ -700,9 +712,14 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     }
 
     private void loadItems() {
-        items = new ArrayList<>();
+        items = readItems(this);
+    }
+
+    /** The home page's items as saved (Settings' preview reads them too). */
+    static List<Item> readItems(Context c) {
+        List<Item> items = new ArrayList<>();
         try {
-            JSONArray arr = new JSONArray(prefs().getString("items", "[]"));
+            JSONArray arr = new JSONArray(c.getSharedPreferences("home", MODE_PRIVATE).getString("items", "[]"));
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 Item it = new Item();
@@ -720,6 +737,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             }
         } catch (JSONException ignored) {
         }
+        return items;
     }
 
     private void save() {
@@ -767,7 +785,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
 
     private View tile(Item it, AppTile.App a) {
         AppTile t = new AppTile(this);
-        t.bind(a, iconSize, look.labels, look.darkHomeText ? 0xFF1F2328 : 0xFFFFFFFF, !look.darkHomeText);
+        t.bind(a, iconSize, look.labels, look.homeText(), look.labelShadow, look.homeShadow());
         t.setOnClickListener(v -> launch(a, v));
         t.setOnLongClickListener(v -> {
             press(it, v, false);
@@ -778,7 +796,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
 
     private View ringView(Item it) {
         RingView v = new RingView(this, this);
-        v.bind(Cats.ring(this), look.darkHomeText);
+        v.bind(Cats.ring(this), look);
         v.setOnLongClickListener(x -> {
             press(it, x, false);
             return true;
@@ -905,6 +923,14 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         });
         popup = m;
         m.show();
+    }
+
+    /** The ring's first place: the whole width of the lower half of the page. */
+    private void lowerHalf(Item r) {
+        r.w = look.cols;
+        r.h = Math.max(2, (look.rows + 1) / 2);
+        r.x = 0;
+        r.y = look.rows - r.h;
     }
 
     private void addRing(int x, int y) {

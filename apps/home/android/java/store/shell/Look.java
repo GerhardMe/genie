@@ -23,6 +23,16 @@ final class Look {
     int cols = 4, rows = 6;
     String icons = "colour", shape = "system", scheme = "auto";
     boolean labels = true;
+    float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
+
+    // the ring, within its place on the page: as Time's widgets (size, up/down, left/centre/right, shadow, colours)
+    float ringSize = 0.85f, ringVpos = 0.5f, ringShadow = 0.5f;
+    String ringAlign = "center";
+    int ringColor, ringShadowColor;   // 0: automatic (white, or dark on a light wallpaper)
+    /** Ring colour pairs (line, shadow), Time's light ones and its plain white. */
+    static final int[][] RING_PAIRS = {{0xFFFFFFFF, 0xFF000000}, {0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446},
+            {0xFFEEF1EE, 0xFF465448}, {0xFFEEF1F5, 0xFF46526A}, {0xFFFBEFE9, 0xFF7A4A38}, {0xFF111111, 0xFFFFFFFF},
+            {0xFF5C5C5C, 0xFFFFFFFF}};
 
     // resolved colours (resolve())
     boolean dark;          // panels (drawer, settings) are dark
@@ -38,13 +48,56 @@ final class Look {
         l.shape = p.getString("shape", "system");
         l.scheme = p.getString("scheme", "auto");
         l.labels = p.getBoolean("labels", true);
+        l.labelShadow = p.getFloat("labelShadow", 0.5f);
+        l.ringSize = p.getFloat("ringSize", 0.85f);
+        l.ringVpos = p.getFloat("ringVpos", 0.5f);
+        l.ringShadow = p.getFloat("ringShadow", 0.5f);
+        l.ringAlign = p.getString("ringAlign", "center");
+        l.ringColor = p.getInt("ringColor", 0);
+        l.ringShadowColor = p.getInt("ringShadowColor", 0);
         l.resolve(c);
         return l;
     }
 
     void save(Context c) {
         prefs(c).edit().putInt("cols", cols).putInt("rows", rows).putString("icons", icons)
-                .putString("shape", shape).putString("scheme", scheme).putBoolean("labels", labels).apply();
+                .putString("shape", shape).putString("scheme", scheme).putBoolean("labels", labels)
+                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putFloat("ringVpos", ringVpos)
+                .putFloat("ringShadow", ringShadow).putString("ringAlign", ringAlign).putInt("ringColor", ringColor)
+                .putInt("ringShadowColor", ringShadowColor).apply();
+    }
+
+    /** Everything the home page shows depends on: when it changes, the page is drawn again. */
+    String pageKey() {
+        return cols + "/" + rows + "/" + labels + "/" + labelShadow + "/" + iconKey() + "/" + darkHomeText + "/" + ringSize
+                + "/" + ringVpos + "/" + ringShadow + "/" + ringAlign + "/" + ringColor + "/" + ringShadowColor + "/" + text + "/" + panel;
+    }
+
+    /** The names on the wallpaper, and their shadow's colour. */
+    int homeText() {
+        return darkHomeText ? 0xFF1F2328 : 0xFFFFFFFF;
+    }
+
+    int homeShadow() {
+        return darkHomeText ? 0xFFFFFFFF : 0xFF000000;
+    }
+
+    int ringLine() {
+        return ringColor != 0 ? ringColor : homeText();
+    }
+
+    int ringShadowOf() {
+        return ringShadowColor != 0 ? ringShadowColor : homeShadow();
+    }
+
+    /** A Time-style drop shadow (amount 0..1) on a paint, scaled to `unit` px (the size of what casts it). */
+    static void shadow(android.graphics.Paint p, float amount, int color, float unit) {
+        if (amount <= 0) {
+            p.clearShadowLayer();
+            return;
+        }
+        int a = Math.round(255 * Math.min(1, 0.25f + 0.6f * amount));
+        p.setShadowLayer(Math.max(1f, unit * (0.02f + 0.07f * amount) * 2), 0, unit * 0.012f, (color & 0x00FFFFFF) | (a << 24));
     }
 
     /** What the icons depend on: when it changes, they are drawn again. */

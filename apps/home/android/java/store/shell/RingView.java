@@ -49,30 +49,35 @@ final class RingView extends View {
         setLongClickable(true);
     }
 
-    /** dark: dark lines (a light wallpaper); otherwise white with a soft shadow. */
-    void bind(List<Cats.Cat> cats, boolean dark) {
+    private Look look;
+
+    /** The categories, and the look: the ring's size, place in its box, colours and shadow. */
+    void bind(List<Cats.Cat> cats, Look look) {
         this.cats = cats;
-        int fg = dark ? 0xFF2A2D31 : 0xFFFFFFFF;
+        this.look = look;
+        int fg = look.ringLine();
         line.setColor(fg);
-        line.setAlpha(dark ? 120 : 150);
+        line.setAlpha(170);
         line.setStrokeWidth(Math.max(1f, 1.2f * density));
         glyph.setColor(fg);
         dot.setColor(fg);
-        int shadow = dark ? 0 : 0x66000000;
-        for (Paint p : new Paint[]{line, glyph, dot}) {
-            if (shadow == 0) p.clearShadowLayer();
-            else p.setShadowLayer(2.5f * density, 0, 0.6f * density, shadow);
-        }
         setContentDescription("Ring: " + cats.size() + " categories");
+        requestLayout();
         invalidate();
     }
 
     private void measureRing() {
-        float size = Math.min(getWidth(), getHeight());
-        glyphSize = Math.max(22 * density, Math.min(30 * density, size * 0.085f));
-        cx = getWidth() / 2f;
-        cy = getHeight() / 2f;
+        float box = Math.min(getWidth(), getHeight());
+        float size = box * (look == null ? 0.85f : look.ringSize);
+        glyphSize = Math.max(20 * density, Math.min(28 * density, size * 0.085f));
         radius = size / 2f - glyphSize * 1.15f;
+        String align = look == null ? "center" : look.ringAlign;
+        float vpos = look == null ? 0.5f : look.ringVpos;
+        cx = align.equals("left") ? size / 2f : align.equals("right") ? getWidth() - size / 2f : getWidth() / 2f;
+        cy = (getHeight() - size) * vpos + size / 2f;
+        if (look != null) {   // the shadow scales with the ring, as Time's clocks do
+            for (Paint p : new Paint[]{line, glyph, dot}) Look.shadow(p, look.ringShadow, look.ringShadowOf(), size / 2f);
+        }
     }
 
     /** Where category i sits: from the top, clockwise. */
