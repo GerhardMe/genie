@@ -8,13 +8,11 @@ description: |
 categories: [Games]
 color: "#14171f"
 icon: "Dp"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
 capabilities: [threads]
 orientation: landscape
 background: "#0b0d12"
-# The game is built in a private repo (GerhardMe/displaced-mobile); only the built bundle is here, on
-# this repo's displaced-dist branch (pushed by hand for now). Its sources stay private, the built app is
-# public like every app here. With the SOURCE_TOKEN secret set, switch to repo: GerhardMe/displaced-mobile,
-# ref: dist, and its CI keeps it up to date by itself.
-source:
-  repo: GerhardMe/genie
-  ref: displaced-dist
+# web/ is the compiled game only (built in the private repo GerhardMe/displaced-mobile, whose
+# scripts/build.sh makes it: copy its dist/ here). Its sources stay private.
