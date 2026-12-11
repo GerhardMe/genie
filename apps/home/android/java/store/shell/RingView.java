@@ -2,6 +2,7 @@ package store.shell;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -23,6 +24,9 @@ final class RingView extends View {
     interface Opener {
         /** held: the finger is still down (the apps follow it); else a tap opened them. */
         void openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
+
+        /** The app in the middle was tapped (x, y: its middle on the screen; size: its icon's). */
+        void openCentre(int x, int y, int size);
     }
 
     private List<Cats.Cat> cats = new ArrayList<>();
@@ -36,7 +40,10 @@ final class RingView extends View {
     private float cx, cy, radius, glyphSize, intro = 1;
     private int down = -1;   // the category pressed, or -1
     private float downX, downY;
-    private boolean opened;
+    private boolean opened, centreDown;
+    private Bitmap centre;   // the app in the middle, drawn as its icon (a browser, unless chosen otherwise)
+    private final Paint bmp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF dst = new RectF();
     private ValueAnimator introAnim;
     private final Runnable hold = () -> open(true);
 
@@ -55,6 +62,18 @@ final class RingView extends View {
         mark.setStrokeCap(Paint.Cap.ROUND);
         mark.setColor(Look.ACCENT);
         setLongClickable(true);
+    }
+
+    /** The app in the middle, or null for just a point. */
+    void setCentre(Bitmap icon) {
+        centre = icon;
+        invalidate();
+    }
+
+    /** Its icon's size: a little larger than a category's. */
+    float centreSize() {
+        measureRing();
+        return glyphSize * 1.7f;
     }
 
     /** The categories, and the look: colours and shadow. */
@@ -137,7 +156,15 @@ final class RingView extends View {
         }
         glyph.setAlpha(255);
         dot.setAlpha(255);
-        c.drawCircle(cx, cy, 1.6f * density * intro, dot);   // the centre, as on Time's dials
+        if (centre == null) {
+            c.drawCircle(cx, cy, 1.6f * density * intro, dot);   // the centre, as on Time's dials
+        } else {   // the app in the middle grows in last
+            float t = clamp(intro * 2 - 1), s = centreSize() / 2f * (0.6f + 0.4f * t) * (centreDown ? 0.92f : 1f);
+            bmp.setAlpha(Math.round(255 * t));
+            dst.set(cx - s, cy - s, cx + s, cy + s);
+            c.drawBitmap(centre, null, dst, bmp);
+            if (centreDown) c.drawCircle(cx, cy, s + 5 * density, mark);
+        }
     }
 
     private int catAt(float x, float y) {
@@ -181,6 +208,13 @@ final class RingView extends View {
             case MotionEvent.ACTION_DOWN:
                 down = catAt(e.getX(), e.getY());
                 opened = false;
+                centreDown = down < 0 && centre != null && Math.hypot(e.getX() - cx, e.getY() - cy) < centreSize() * 0.75f;
+                if (centreDown) {
+                    downX = e.getX();
+                    downY = e.getY();
+                    invalidate();
+                    return true;
+                }
                 if (down < 0) return super.onTouchEvent(e);   // not on an icon: a long press is the page's menu
                 downX = e.getX();
                 downY = e.getY();
@@ -189,6 +223,10 @@ final class RingView extends View {
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if (centreDown && Math.hypot(e.getX() - downX, e.getY() - downY) > slop * 2) {
+                    centreDown = false;
+                    invalidate();
+                }
                 if (down >= 0 && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) {
                     removeCallbacks(hold);
                     open(true);
@@ -196,6 +234,15 @@ final class RingView extends View {
                 return down >= 0 || super.onTouchEvent(e);
             case MotionEvent.ACTION_UP:
                 removeCallbacks(hold);
+                if (centreDown) {
+                    centreDown = false;
+                    invalidate();
+                    int[] loc = new int[2];
+                    getLocationOnScreen(loc);
+                    int size = Math.round(centreSize());
+                    opener.openCentre(Math.round(loc[0] + cx - size / 2f), Math.round(loc[1] + cy - size / 2f), size);
+                    return true;
+                }
                 if (down >= 0) {
                     open(false);   // a tap: the apps stay open
                     return true;
@@ -203,6 +250,7 @@ final class RingView extends View {
                 return super.onTouchEvent(e);
             case MotionEvent.ACTION_CANCEL:
                 removeCallbacks(hold);
+                centreDown = false;
                 if (down >= 0) {
                     down = -1;
                     invalidate();

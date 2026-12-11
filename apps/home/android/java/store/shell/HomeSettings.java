@@ -2,8 +2,6 @@ package store.shell;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProviderInfo;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
@@ -12,8 +10,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.DashPathEffect;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -26,6 +24,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -33,25 +32,23 @@ import android.widget.Toast;
 
 import java.text.Collator;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
- * Home's settings, in the manner of Time's widget settings: a live preview of the home page on your
- * wallpaper at the top (the real page, drawn small), and below it sliders, choices and colour pairs.
- * Every change is saved at once and shows in the preview; the home screen takes it up on return.
+ * Home's settings, in the manner of Time's: a short list of parts (Ring, Categories, Page, All apps),
+ * each opening a small page of its own that fits on the screen. Below them, on your wallpaper, the ring
+ * itself at its real size and place, so every change shows as it will be. Saved at once; the home
+ * screen takes it up on return.
  */
 public final class HomeSettings extends Activity {
     private Look look;
     private float density;
-    private int insetTop, insetBottom, screenW, screenH;
-    private Preview preview;
-    private ScrollView scroll;
-    private LinearLayout box;
-    private final Map<String, Bitmap> icons = new HashMap<>();
-    private String iconsFor = "";
+    private int insetTop, insetBottom, screenW;
+    private FrameLayout root;
+    private RingView ring;
+    private LinearLayout panel, box;
+    private String page = "main";
 
     @Override
     @SuppressWarnings("deprecation")
@@ -59,29 +56,42 @@ public final class HomeSettings extends Activity {
         super.onCreate(saved);
         density = getResources().getDisplayMetrics().density;
         screenW = getResources().getDisplayMetrics().widthPixels;
-        screenH = getResources().getDisplayMetrics().heightPixels;
         look = Look.load(this);
+        if (saved != null) page = saved.getString("page", "main");
+        else if (getIntent().getBooleanExtra("ring", false)) page = "ring";
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        preview = new Preview(this);
-        root.addView(preview, new LinearLayout.LayoutParams(-1, Math.round(screenH * 0.4f)));
-        scroll = new ScrollView(this);
-        scroll.setClipToPadding(false);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        root = new FrameLayout(this);
+        ring = new RingView(this, new RingView.Opener() {
+            @Override
+            public void openFan(Cats.Cat cat, float x, float y, boolean held) {
+            }
+
+            @Override
+            public void openCentre(int x, int y, int size) {
+            }
+        });
+        root.addView(ring, new FrameLayout.LayoutParams(0, 0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        ScrollView scroll = new ScrollView(this);   // the page fits; this only for a small screen or large text
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(panel, new ViewGroup.LayoutParams(-1, -2));
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         root.setOnApplyWindowInsetsListener((v, ins) -> {
             insetTop = ins.getSystemWindowInsetTop();
             insetBottom = ins.getSystemWindowInsetBottom();
-            preview.setPadding(0, insetTop + dp(8), 0, dp(10));
-            scroll.setPadding(0, 0, 0, insetBottom);
-            preview.show();
+            place();
             return ins;
         });
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         setContentView(root);
         build();
-        preview.show();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("page", page);
     }
 
     @Override
@@ -89,26 +99,37 @@ public final class HomeSettings extends Activity {
         super.onResume();
         look = Look.load(this);   // back from the wallpaper picker, or dark mode turned on: its colours now
         build();
-        preview.show();
     }
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
+        screenW = getResources().getDisplayMetrics().widthPixels;
         look = Look.load(this);
         build();
-        preview.show();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (!page.equals("main")) go("main");
+        else super.onBackPressed();
     }
 
     private int dp(float v) {
         return Math.round(v * density);
     }
 
-    /** After a change: save it, and show it in the preview. */
+    private void go(String to) {
+        page = to;
+        build();
+    }
+
+    /** After a change: save it, and show it on the ring. */
     private void changed() {
         look.save(this);
         look.resolve(this);
-        preview.show();
+        showRing();
     }
 
     /** After a choice: the controls too (the chosen one is highlighted). */
@@ -117,124 +138,186 @@ public final class HomeSettings extends Activity {
         build();
     }
 
+    /** The ring where Home puts it: centred, as far from the bottom as from the sides; the panel above it. */
+    private void place() {
+        float size = look.ring(screenW, density);
+        int d = Math.round(screenW * size), m = (screenW - d) / 2;
+        FrameLayout.LayoutParams rp = (FrameLayout.LayoutParams) ring.getLayoutParams();
+        rp.width = d;
+        rp.height = d;
+        rp.bottomMargin = insetBottom + m;
+        ring.setLayoutParams(rp);
+        panel.setPadding(dp(20), insetTop + dp(6), dp(20), dp(14));
+    }
+
+    private void showRing() {
+        ring.bind(Cats.ring(this), look);
+        ring.setCentre(centreIcon());
+        place();
+    }
+
+    /** The middle app's icon, drawn as Home draws it. */
+    private Bitmap centreIcon() {
+        ComponentName cn = centreApp();
+        if (cn == null) return null;
+        try {
+            return Icons.draw(getPackageManager().getActivityIcon(cn), look, dp(48));
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private ComponentName centreApp() {
+        if ("none".equals(look.centre)) return null;
+        if (!look.centre.isEmpty()) {
+            ComponentName cn = ComponentName.unflattenFromString(look.centre);
+            if (cn != null) return cn;
+        }
+        String pkg = Look.browser(this);
+        Intent i = pkg == null ? null : getPackageManager().getLaunchIntentForPackage(pkg);
+        return i == null ? null : i.getComponent();
+    }
+
+    private String centreName() {
+        ComponentName cn = centreApp();
+        if (cn == null) return "a point";
+        try {
+            return String.valueOf(getPackageManager().getActivityInfo(cn, 0).loadLabel(getPackageManager()));
+        } catch (PackageManager.NameNotFoundException e) {
+            return "a point";
+        }
+    }
+
     @SuppressWarnings("deprecation")
     private void build() {
-        int y = scroll.getScrollY();
-        scroll.removeAllViews();
-        GradientDrawable panel = new GradientDrawable();
-        panel.setColor(look.panelSolid);
-        panel.setCornerRadii(new float[]{dp(14), dp(14), dp(14), dp(14), 0, 0, 0, 0});
-        scroll.setBackground(panel);
-        getWindow().setNavigationBarColor(look.panelSolid);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(look.panelSolid);
+        bg.setCornerRadii(new float[]{0, 0, 0, 0, dp(18), dp(18), dp(18), dp(18)});
+        panel.setBackground(bg);
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-        if (look.darkHomeText) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        if (!look.dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        scroll.getRootView().setSystemUiVisibility(flags);
-
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(10), dp(20), dp(32));
-
-        if (!isHome()) {   // as Fishtank: the way to make it the home screen, first
-            add(pill("Make Home my home screen", v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
-            add(note("Choose Home under \u201cDefault home app\u201d."));
+        if (!look.dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (look.darkHomeText) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        root.setSystemUiVisibility(flags);
+        panel.removeAllViews();
+        box = panel;
+        switch (page) {
+            case "ring":
+                ringPage();
+                break;
+            case "cats":
+                catsPage();
+                break;
+            case "page":
+                pagePage();
+                break;
+            case "apps":
+                appsPage();
+                break;
+            default:
+                mainPage();
         }
+        showRing();
+    }
 
-        // ---- the ring
-        View ringTitle = title("Ring");
-        add(slider("Size", 50, 100, 5, Math.round(look.ringSize * 100),
-                v -> v == 100 ? "the full width" : v + "% of the width", v -> {
-                    look.ringSize = v / 100f;
-                    changed();
-                }));
+    // ------------------------------------------------------------------ the pages
+
+    private void mainPage() {
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text("Home", 22, look.text);
+        t.setMinHeight(dp(48));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(text(Genie.versionName(this), 13, look.subtext));
+        add(head);
+        if (!isHome()) add(pill("Make Home my home screen", v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
+        List<Cats.Cat> on = Cats.ring(this);
+        add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "% \u00B7 " + centreName() + " in the middle", v -> go("ring")));
+        add(row("Categories", on.size() + " on the ring", v -> go("cats")));
+        add(row("Page", look.cols + " columns \u00B7 " + name(Look.ICONS, Look.ICON_NAMES, look.icons).toLowerCase()
+                + " \u00B7 " + name(Look.SHAPES, Look.SHAPE_NAMES, look.shape).toLowerCase(), v -> go("page")));
+        add(row("All apps", name(Look.SORTS, Look.SORT_NAMES, look.sort).toLowerCase() + " \u00B7 "
+                + name(Look.SCHEMES, Look.SCHEME_NAMES, look.scheme).toLowerCase(), v -> go("apps")));
+        Flow links = new Flow(this);
+        links.addView(button("Wallpaper", false, v -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))));
+        links.addView(button("Home app", false, v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
+        links.addView(button("Phone settings", false, v -> open(new Intent(Settings.ACTION_SETTINGS))));
+        links.setPadding(0, dp(12), 0, 0);
+        add(links);
+    }
+
+    private void ringPage() {
+        add(back("Ring"));
+        int max = Math.round(Look.ringMax(screenW, density) * 100);
+        int now = Math.min(max, Math.round(look.ringSize * 100));
+        add(slider("Size", 30, max, 1, now, v -> v == max ? "as large as fits" : v + "% of the width", v -> {
+            look.ringSize = v / 100f;
+            changed();
+        }));
         add(slider("Shadow", 0, 100, 5, Math.round(look.ringShadow * 100), v -> v == 0 ? "none" : v + "%", v -> {
             look.ringShadow = v / 100f;
             changed();
         }));
-        heading("Colours");
-        add(swatches());
-        add(note("The line and icons in the first colour, the shadow in the second. Automatic: white, or dark on a light wallpaper."));
-        heading("On the ring");
-        List<Cats.Cat> ring = Cats.ring(this);
+        LinearLayout sw = new LinearLayout(this);
+        sw.addView(swatch(0, 0));
+        for (int[] pair : Look.RING_PAIRS) sw.addView(swatch(pair[0], pair[1]));
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(sw);
+        add(hs);
+        add(row("Middle", centreName(), v -> chooseCentre()));
+    }
+
+    private void catsPage() {
+        add(back("Categories"));
+        List<Cats.Cat> on = Cats.ring(this);
         Flow cats = new Flow(this);
         for (Cats.Cat cat : Cats.ALL) {
-            boolean on = ring.contains(cat);
-            cats.addView(button(cat.name, on, v -> {
-                List<String> ids = new ArrayList<>();
-                for (Cats.Cat c : Cats.ALL) if (c == cat ? !on : ring.contains(c)) ids.add(c.id);
-                Cats.setRing(this, ids);
-                rebuilt();
-            }));
+            boolean in = on.contains(cat);
+            cats.addView(button(cat.name, in, v -> chooseApps(cat, in)));
         }
         add(cats);
-        heading("Apps in a category");
-        Flow pick = new Flow(this);
-        for (Cats.Cat cat : ring) pick.addView(button(cat.name + " →", false, v -> chooseApps(cat)));
-        add(pick);
-        add(note("The ring keeps the same space to the sides and the bottom: its size is its place."));
+    }
 
-        // ---- apps
-        title("Apps");
-        heading("Columns");
-        add(seg(new String[]{"3", "4", "5", "6"}, null, String.valueOf(look.cols), v -> {
+    private void pagePage() {
+        add(back("Page"));
+        add(field("Columns", seg(new String[]{"3", "4", "5", "6"}, null, String.valueOf(look.cols), v -> {
             look.cols = Integer.parseInt(v);
             rebuilt();
-        }));
-        heading("Rows");
-        add(seg(new String[]{"4", "5", "6", "7", "8"}, null, String.valueOf(look.rows), v -> {
-            look.rows = Integer.parseInt(v);
-            rebuilt();
-        }));
-        heading("Icons");
-        add(seg(Look.ICONS, Look.ICON_NAMES, look.icons, v -> {
+        })));
+        add(field("Icons", seg(Look.ICONS, new String[]{"Colour", "Themed", "Grey"}, look.icons, v -> {
             look.icons = v;
             rebuilt();
-        }));
-        heading("Shape");
-        add(seg(Look.SHAPES, Look.SHAPE_NAMES, look.shape, v -> {
-            look.shape = v;
+        })));
+        Flow shapes = new Flow(this);
+        for (String sh : Look.SHAPES) shapes.addView(shapeButton(sh));
+        add(field("Shape", shapes));
+        String names = !look.labels ? "off" : look.labelShadow > 0 ? "shadow" : "on";
+        add(field("Names", seg(new String[]{"off", "on", "shadow"}, new String[]{"Off", "On", "Shadowed"}, names, v -> {
+            look.labels = !v.equals("off");
+            look.labelShadow = v.equals("shadow") ? 0.6f : 0f;
             rebuilt();
-        }));
-        heading("Names");
-        add(seg(new String[]{"on", "off"}, new String[]{"Shown", "Hidden"}, look.labels ? "on" : "off", v -> {
-            look.labels = v.equals("on");
-            rebuilt();
-        }));
-        add(slider("Shadow behind the names", 0, 100, 5, Math.round(look.labelShadow * 100), v -> v == 0 ? "none" : v + "%", v -> {
-            look.labelShadow = v / 100f;
-            changed();
-        }));
+        })));
+    }
 
-        // ---- the list of all apps
-        title("All apps");
+    private void appsPage() {
+        add(back("All apps"));
         heading("Order");
         add(seg(Look.SORTS, Look.SORT_NAMES, look.sort, v -> {
             look.sort = v;
             rebuilt();
         }));
-        add(note("Most and least used count what you open from Home."));
         heading("Colours");
         add(seg(Look.SCHEMES, Look.SCHEME_NAMES, look.scheme, v -> {
             look.scheme = v;
             rebuilt();
         }));
-        add(note("For the list of all apps, its search and these settings. Wallpaper: the colours Android takes from it."));
+    }
 
-        // ---- the phone
-        title("Phone");
-        add(pill("Wallpaper", v -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))));
-        add(pill("Default home app", v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
-        add(pill("Phone settings", v -> open(new Intent(Settings.ACTION_SETTINGS))));
-        add(note("Home " + Genie.versionName(this)));
-
-        scroll.addView(box, new ViewGroup.LayoutParams(-1, -2));
-        if (getIntent().getBooleanExtra("ring", false)) {   // from the ring's menu: straight to its part
-            getIntent().removeExtra("ring");
-            scroll.post(() -> scroll.scrollTo(0, ringTitle.getTop()));
-        } else {
-            scroll.post(() -> scroll.scrollTo(0, y));
-        }
+    private static String name(String[] values, String[] names, String v) {
+        for (int i = 0; i < values.length; i++) if (values[i].equals(v)) return names[i];
+        return v;
     }
 
     /** Whether Home is the phone's home screen now. */
@@ -252,6 +335,41 @@ public final class HomeSettings extends Activity {
         }
     }
 
+    /** The app in the middle: the browser (Firefox if there), any app, or just a point. */
+    private void chooseCentre() {
+        PackageManager pm = getPackageManager();
+        List<String[]> apps = new ArrayList<>();   // {value, label}
+        apps.add(new String[]{"", "Browser"});
+        apps.add(new String[]{"none", "Nothing (a point)"});
+        List<String[]> rest = new ArrayList<>();
+        for (ResolveInfo ri : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+            if (getPackageName().equals(ri.activityInfo.packageName)) continue;
+            rest.add(new String[]{new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name).flattenToString(),
+                    String.valueOf(ri.loadLabel(pm))});
+        }
+        Collator col = Collator.getInstance();
+        rest.sort((a, b) -> col.compare(a[1], b[1]));
+        apps.addAll(rest);
+        String[] names = new String[apps.size()];
+        int chosen = 0;
+        for (int i = 0; i < apps.size(); i++) {
+            names[i] = apps.get(i)[1];
+            if (apps.get(i)[0].equals(look.centre)) chosen = i;
+        }
+        dialog().setTitle("In the middle")
+                .setSingleChoiceItems(names, chosen, (d, i) -> {
+                    look.centre = apps.get(i)[0];
+                    d.dismiss();
+                    rebuilt();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this, look.dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+    }
+
     // ------------------------------------------------------------------ controls, as Time's
 
     private void add(View v) {
@@ -262,29 +380,68 @@ public final class HomeSettings extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
+        t.setTypeface(Look.serif(this, false));
         t.setTextColor(color);
         return t;
     }
 
-    /** A part of the page: large, plain. */
-    private View title(String name) {
-        TextView t = text(name, 22, look.text);
-        t.setPadding(0, dp(26), 0, dp(2));
-        box.addView(t);
+    /** "‹ Name": back to the list. */
+    private View back(String name) {
+        TextView t = text("\u2039 " + name, 20, look.text);
+        t.setMinHeight(dp(48));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setOnClickListener(v -> go("main"));
         return t;
     }
 
-    /** A heading inside a part: small, italic, soft (Time's h3). */
+    /** A part: its name, what it is set to now, an arrow (Time's settings rows). */
+    private View row(String name, String summary, View.OnClickListener click) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(54));
+        r.addView(text(name, 17, look.text));
+        TextView s = text(summary + "  \u2192", 13, look.subtext);
+        s.setGravity(Gravity.END);
+        s.setSingleLine(true);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        s.setPadding(dp(16), 0, 0, 0);
+        r.addView(s, new LinearLayout.LayoutParams(0, -2, 1));
+        r.setOnClickListener(click);
+        r.setBackground(hairBelow());
+        return r;
+    }
+
+    private android.graphics.drawable.Drawable hairBelow() {
+        GradientDrawable line = new GradientDrawable();
+        line.setColor((look.text & 0x00FFFFFF) | 0x26000000);
+        android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{line});
+        l.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        l.setLayerHeight(0, Math.max(1, dp(0.7f)));
+        return l;
+    }
+
+    /** A label on the left, its control on the right. */
+    private View field(String label, View control) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(56));
+        TextView t = text(label, 15, look.text);
+        r.addView(t, new LinearLayout.LayoutParams(dp(84), -2));
+        r.addView(control, new LinearLayout.LayoutParams(0, -2, 1));
+        return r;
+    }
+
+    /** A heading: small, italic, soft (Time's h3). */
     private void heading(String name) {
         TextView t = text(name, 15, look.subtext);
-        t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
-        t.setPadding(0, dp(16), 0, dp(8));
+        t.setTypeface(Look.serif(this, true));
+        t.setPadding(0, dp(12), 0, dp(8));
         box.addView(t);
     }
 
     private TextView note(String s) {
         TextView t = text(s, 13, look.subtext);
-        t.setPadding(0, dp(8), 0, 0);
+        t.setPadding(0, dp(10), 0, 0);
         return t;
     }
 
@@ -316,18 +473,52 @@ public final class HomeSettings extends Activity {
         return t;
     }
 
+    /** A shape, drawn as the outline it gives the icons; the chosen one filled. */
+    private View shapeButton(String sh) {
+        boolean on = sh.equals(look.shape);
+        View v = new View(this) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onMeasure(int w, int h) {
+                setMeasuredDimension(dp(40), dp(40));
+            }
+
+            @Override
+            protected void onDraw(Canvas c) {
+                int s = dp(26);
+                Path path = Icons.shape(sh, s);
+                c.save();
+                c.translate((getWidth() - s) / 2f, (getHeight() - s) / 2f);
+                p.setColor(look.text);
+                p.setStyle(on ? Paint.Style.FILL : Paint.Style.STROKE);
+                p.setStrokeWidth(dp(1.3f));
+                if (path != null) c.drawPath(path, p);
+                else c.drawRoundRect(new RectF(0, 0, s, s), s * 0.3f, s * 0.3f, p);
+                c.restore();
+            }
+        };
+        v.setContentDescription(name(Look.SHAPES, Look.SHAPE_NAMES, sh));
+        v.setOnClickListener(x -> {
+            look.shape = sh;
+            rebuilt();
+        });
+        return v;
+    }
+
     /** Time's outlined button. */
     private TextView pill(String label, View.OnClickListener click) {
         TextView t = text(label, 16, look.text);
         t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(52));
+        t.setMinHeight(dp(48));
         GradientDrawable g = new GradientDrawable();
         g.setStroke(Math.max(1, dp(1)), look.text);
         g.setCornerRadius(dp(3));
         t.setBackground(g);
         t.setOnClickListener(click);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(10);
+        p.topMargin = dp(4);
+        p.bottomMargin = dp(6);
         t.setLayoutParams(p);
         return t;
     }
@@ -367,7 +558,9 @@ public final class HomeSettings extends Activity {
             this.show = show;
             this.change = change;
             slop = ViewConfiguration.get(c).getScaledTouchSlop();
-            name.setTextSize(15 * density);
+            name.setTextSize(16 * density);
+            name.setTypeface(Look.serif(c, false));
+            val.setTypeface(Look.serif(c, true));
             name.setColor(look.text);
             val.setTextSize(14 * density);
             val.setColor(look.subtext);
@@ -448,14 +641,6 @@ public final class HomeSettings extends Activity {
         }
     }
 
-    /** The ring's colour pairs, as Time's: a disc in the shadow colour with a thin ring in the line colour. */
-    private Flow swatches() {
-        Flow row = new Flow(this);
-        row.addView(swatch(0, 0));
-        for (int[] pair : Look.RING_PAIRS) row.addView(swatch(pair[0], pair[1]));
-        return row;
-    }
-
     private View swatch(int lineColor, int shadowColor) {
         boolean on = look.ringColor == lineColor && look.ringShadowColor == shadowColor;
         View v = new View(this) {
@@ -463,12 +648,12 @@ public final class HomeSettings extends Activity {
 
             @Override
             protected void onMeasure(int w, int h) {
-                setMeasuredDimension(dp(54), dp(54));
+                setMeasuredDimension(dp(46), dp(46));
             }
 
             @Override
             protected void onDraw(Canvas c) {
-                float r = dp(22), cx = getWidth() / 2f, cy = getHeight() / 2f;
+                float r = dp(17), cx = getWidth() / 2f, cy = getHeight() / 2f;
                 p.setStyle(Paint.Style.FILL);
                 if (lineColor == 0) {   // automatic: half white, half dark
                     p.setColor(0xFF2A2D31);
@@ -501,7 +686,8 @@ public final class HomeSettings extends Activity {
 
     // ------------------------------------------------------------------ which apps are in a category
 
-    private void chooseApps(Cats.Cat cat) {
+    /** A category's apps, ticked; its third button puts it on the ring or takes it off. */
+    private void chooseApps(Cats.Cat cat, boolean onRing) {
         PackageManager pm = getPackageManager();
         List<String[]> apps = new ArrayList<>();   // {component, package, label}
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -531,83 +717,14 @@ public final class HomeSettings extends Activity {
                         Cats.set(this, apps.get(i)[0], ids);
                     }
                 })
-                .setNegativeButton("Cancel", null).show();
-    }
-
-    // ------------------------------------------------------------------ the preview
-
-    /**
-     * The ring as it will be, on your wallpaper: the bottom of the screen drawn small (the ring with the
-     * same space to the sides and below it), with the same RingView the home page uses.
-     */
-    private final class Preview extends FrameLayout {
-        private final RingView ring;
-        private final Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF bounds = new RectF();
-        private int boxH = 1, ringD = 1;
-
-        Preview(Context c) {
-            super(c);
-            ring = new RingView(c, (cat, x, y, held) -> {
-            });
-            addView(ring);
-            setWillNotDraw(false);
-            frame.setStyle(Paint.Style.STROKE);
-            frame.setStrokeWidth(dp(1));
-            frame.setPathEffect(new DashPathEffect(new float[]{dp(5), dp(5)}, 0));
-        }
-
-        void show() {
-            ring.bind(Cats.ring(HomeSettings.this), look);
-            ringD = Math.round(screenW * look.ringSize);
-            boxH = ringD + (screenW - ringD);   // the ring with its space below and above
-            frame.setColor(look.homeText());
-            frame.setAlpha(80);
-            requestLayout();
-            invalidate();
-        }
-
-        private float scale() {
-            float h = getHeight() - getPaddingTop() - getPaddingBottom();
-            return Math.min(1f, Math.min(h / boxH, (getWidth() - dp(32)) / (float) screenW));
-        }
-
-        @Override
-        protected void onMeasure(int w, int h) {
-            setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h));
-            ring.measure(MeasureSpec.makeMeasureSpec(ringD, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ringD, MeasureSpec.EXACTLY));
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            ring.layout(0, 0, ringD, ringD);
-            float s = scale(), boxW = screenW * s, left = (getWidth() - boxW) / 2f;
-            float top = getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - boxH * s) / 2f;
-            float m = (screenW - ringD) / 2f * s;
-            ring.setPivotX(0);
-            ring.setPivotY(0);
-            ring.setScaleX(s);
-            ring.setScaleY(s);
-            ring.setTranslationX(left + m);
-            ring.setTranslationY(top + m);
-            bounds.set(left, top, left + boxW, top + boxH * s);   // the screen's width, the ring's part of it
-        }
-
-        @Override
-        protected void dispatchDraw(Canvas c) {
-            c.drawLine(bounds.left, bounds.bottom, bounds.right, bounds.bottom, frame);   // the bottom of the screen
-            super.dispatchDraw(c);
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(MotionEvent e) {
-            return true;   // a picture: nothing in it is pressed
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent e) {
-            return true;
-        }
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton(onRing ? "Off the ring" : "On the ring", (d, w) -> {
+                    List<String> ids = new ArrayList<>();
+                    for (Cats.Cat c : Cats.ring(this)) if (c != cat) ids.add(c.id);
+                    if (!onRing) ids.add(cat.id);
+                    Cats.setRing(this, ids);
+                    rebuilt();
+                }).show();
     }
 
     /** Lays its children out in rows, wrapping at the edge. */

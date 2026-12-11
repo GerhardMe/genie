@@ -27,12 +27,14 @@ final class Look {
     static final String[] SORT_NAMES = {"Most used", "A–Z", "Least used"};
     /** Arch's blue: a touch of it where the finger points (the line to the chosen app). */
     static final int ACCENT = 0xFF1793D1;
+    /** The app in the ring's middle: a component, "" for the browser (Firefox if there), "none" for a point. */
+    String centre = "";
     String icons = "colour", shape = "system", scheme = "auto";
     boolean labels = true;
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
     // the ring: centred, as far from the bottom as from the sides, so its size is its place; shadow and colours as Time's widgets
-    float ringSize = 0.8f, ringShadow = 0.5f;
+    float ringSize = 0.55f, ringShadow = 0.5f;
     int ringColor, ringShadowColor;   // 0: automatic (white, or dark on a light wallpaper)
     /** Ring colour pairs (line, shadow), Time's light ones and its plain white. */
     static final int[][] RING_PAIRS = {{0xFFFFFFFF, 0xFF000000}, {ACCENT, 0xFF0B1E2B}, {0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446},
@@ -50,12 +52,13 @@ final class Look {
         l.cols = p.getInt("cols", 4);
         l.rows = p.getInt("rows", 5);
         l.sort = p.getString("sort", "used");
+        l.centre = p.getString("centre", "");
         l.icons = p.getString("icons", "colour");
         l.shape = p.getString("shape", "system");
         l.scheme = p.getString("scheme", "auto");
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
-        l.ringSize = p.getFloat("ringSize", 0.8f);
+        l.ringSize = p.getFloat("ringSize", 0.55f);
         l.ringShadow = p.getFloat("ringShadow", 0.5f);
         l.ringColor = p.getInt("ringColor", 0);
         l.ringShadowColor = p.getInt("ringShadowColor", 0);
@@ -66,7 +69,7 @@ final class Look {
     void save(Context c) {
         prefs(c).edit().putInt("cols", cols).putInt("rows", rows).putString("icons", icons)
                 .putString("shape", shape).putString("scheme", scheme).putBoolean("labels", labels)
-                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putString("sort", sort)
+                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putString("sort", sort).putString("centre", centre)
                 .putFloat("ringShadow", ringShadow).putInt("ringColor", ringColor)
                 .putInt("ringShadowColor", ringShadowColor).apply();
     }
@@ -74,7 +77,72 @@ final class Look {
     /** Everything the home page shows depends on: when it changes, the page is drawn again. */
     String pageKey() {
         return cols + "/" + rows + "/" + labels + "/" + labelShadow + "/" + iconKey() + "/" + darkHomeText + "/" + ringSize
-                + "/" + ringShadow + "/" + ringColor + "/" + ringShadowColor + "/" + text + "/" + panel;
+                + "/" + centre + "/" + ringShadow + "/" + ringColor + "/" + ringShadowColor + "/" + text + "/" + panel;
+    }
+
+    // ---- the ring's geometry, shared by Home, its settings and the circle of apps (Fan)
+
+    /** The circle of apps' icons, and the least room it may have around a ring icon (dp). */
+    static final float FAN_ICON = 44, FAN_MIN = 76, FAN_MAX = 130;
+
+    /** The size of a category icon on a ring of diameter d (px). */
+    static float glyph(float d, float density) {
+        return Math.max(20 * density, Math.min(28 * density, d * 0.085f));
+    }
+
+    /**
+     * How far the circle of apps may reach from any ring icon's centre (to the middle of its outer icons):
+     * the ring sits as far from the sides as from the bottom, so the icons at the sides and the bottom
+     * are the tightest. All circles take this one size, so every category opens alike.
+     */
+    static float fanRoom(float screenW, float d, float density) {
+        float m = (screenW - d) / 2f, toIcon = m + glyph(d, density) * 1.15f;
+        return Math.min(FAN_MAX * density, toIcon - FAN_ICON * density * 0.62f - 8 * density);
+    }
+
+    /** The largest ring (a share of the width) that still leaves every circle of apps its room. */
+    static float ringMax(float screenW, float density) {
+        for (int pc = 100; pc > 30; pc--)
+            if (fanRoom(screenW, screenW * pc / 100f, density) >= FAN_MIN * density) return pc / 100f;
+        return 0.3f;
+    }
+
+    /** The ring's size, kept within what fits. */
+    float ring(float screenW, float density) {
+        return Math.min(ringSize, ringMax(screenW, density));
+    }
+
+    private static android.graphics.Typeface serif, italic;
+
+    /** Time's typeface, Newsreader (res/font), as all of Home's words are set; italic for headings. */
+    static android.graphics.Typeface serif(Context c, boolean it) {
+        if (serif == null) {
+            serif = font(c, "home_serif", android.graphics.Typeface.SERIF);
+            italic = font(c, "home_serif_italic", android.graphics.Typeface.create(serif, android.graphics.Typeface.ITALIC));
+        }
+        return it ? italic : serif;
+    }
+
+    private static android.graphics.Typeface font(Context c, String name, android.graphics.Typeface fallback) {
+        try {
+            int id = c.getResources().getIdentifier(name, "font", c.getPackageName());
+            if (id != 0) return c.getResources().getFont(id);
+        } catch (RuntimeException ignored) {
+        }
+        return fallback;
+    }
+
+    /** The package of the app in the middle by default: Firefox (or a build of it), else the default browser. */
+    static String browser(Context c) {
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        for (String pkg : new String[]{"org.mozilla.firefox", "org.mozilla.fenix", "org.mozilla.fennec_fdroid",
+                "io.github.forkmaintainers.iceraven", "org.ironfoxoss.ironfox"}) {
+            if (pm.getLaunchIntentForPackage(pkg) != null) return pkg;
+        }
+        android.content.Intent web = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://example.org"));
+        android.content.pm.ResolveInfo ri = pm.resolveActivity(web, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        if (ri != null && ri.activityInfo != null && !"android".equals(ri.activityInfo.packageName)) return ri.activityInfo.packageName;
+        return null;
     }
 
     /** The names on the wallpaper, and their shadow's colour. */
@@ -124,7 +192,7 @@ final class Look {
         darkHomeText = scheme.equals("light") || (!scheme.equals("dark") && !scheme.equals("black") && wallpaperLight);
 
         if (scheme.equals("black")) {
-            set(0xF7000000, 0xFFE8EAED, 0xFF9AA0A6, 0xFF8AB4F8, 0xFF1C1C1E, 0xFF1C1C1E, 0xFFE8EAED);
+            set(0xFF000000, 0xFFB0B0B0, 0xFF8A8A8A, ACCENT, 0xFF1A1A1A, 0xFF1A1A1A, 0xFFB0B0B0);
         } else if (scheme.equals("wallpaper") && Build.VERSION.SDK_INT >= 31) {
             if (dark) {
                 set(c.getColor(android.R.color.system_neutral1_900) & 0x00FFFFFF | 0xF2000000,
@@ -137,10 +205,10 @@ final class Look {
                         c.getColor(android.R.color.system_accent1_600), c.getColor(android.R.color.system_neutral2_100),
                         c.getColor(android.R.color.system_accent1_100), c.getColor(android.R.color.system_accent1_700));
             }
-        } else if (dark) {
-            set(0xF0181A1F, 0xFFE6E8EB, 0xFF9BA3AE, 0xFF4493F8, 0xFF262A31, 0xFF2A3140, 0xFFC8D6F0);
-        } else {
-            set(0xF2F6F7F8, 0xFF1F2328, 0xFF59636E, 0xFF1F6FEB, 0xFFE6E9ED, 0xFFDCE6F5, 0xFF1F3A66);
+        } else if (dark) {   // Time's Night: black and a soft grey
+            set(0xF5000000, 0xFF8E8E8E, 0xFF757575, ACCENT, 0xFF181818, 0xFF1E1E1E, 0xFF8E8E8E);
+        } else {             // Time's Day: white and a soft grey
+            set(0xF5FFFFFF, 0xFF5C5C5C, 0xFF7D7D7D, ACCENT, 0xFFECECEC, 0xFFEFEFEF, 0xFF5C5C5C);
         }
     }
 

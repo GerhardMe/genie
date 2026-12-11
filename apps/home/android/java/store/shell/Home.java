@@ -118,8 +118,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private HomeGrid grid;
     private RingView ring;
     private Gear gear, widgetsBtn;
+    private AppTile.App centreApp;
     private View searchLine;
-    private TextView hint;
     private LinearLayout drawer, updateRow;
     private EditText search;
     private TextView updateText, updateGo, updateX;
@@ -285,12 +285,6 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         ring.setLongClickable(false);   // the page has no menu of its own
         root.addView(ring, new FrameLayout.LayoutParams(0, 0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
 
-        hint = new TextView(this);
-        hint.setText("Swipe up for all apps");
-        hint.setGravity(Gravity.CENTER);
-        hint.setTextSize(15);
-        hint.setShadowLayer(4 * density, 0, density, 0x99000000);
-        root.addView(hint, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
 
         anchor = new View(this);
         root.addView(anchor, new FrameLayout.LayoutParams(1, 1));
@@ -306,7 +300,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         search.setSingleLine(true);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_GO);
-        search.setTextSize(17);
+        search.setTextSize(18);
+        search.setTypeface(Look.serif(this, false));
         search.setBackground(null);
         search.setPadding(dp(4), 0, dp(4), 0);
         search.addTextChangedListener(new TextWatcher() {
@@ -349,7 +344,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         updateRow.setPadding(dp(18), dp(6), dp(6), dp(6));
         updateText = new TextView(this);
         updateText.setText("Home has an update");
-        updateText.setTextSize(14);
+        updateText.setTextSize(15);
+        updateText.setTypeface(Look.serif(this, false));
         updateRow.addView(updateText, new LinearLayout.LayoutParams(0, -2, 1));
         updateGo = pill("Update");
         updateGo.setOnClickListener(v -> Genie.openStore(this, true));
@@ -399,6 +395,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(14);
+        t.setTypeface(Look.serif(this, false));
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(18), 0, dp(18), 0);
@@ -409,7 +406,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private void pad() {
         int side = dp(8);
         int w = root.getWidth() > 0 ? root.getWidth() : getResources().getDisplayMetrics().widthPixels;
-        int d = Math.round(w * look.ringSize), m = (w - d) / 2;
+        int d = Math.round(w * look.ring(w, density)), m = (w - d) / 2;
         FrameLayout.LayoutParams rp = (FrameLayout.LayoutParams) ring.getLayoutParams();
         if (rp.width != d || rp.bottomMargin != insetBottom + m) {
             rp.width = d;
@@ -417,7 +414,21 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             rp.bottomMargin = insetBottom + m;
             ring.setLayoutParams(rp);
         }
-        grid.setPadding(side, insetTop + dp(8), side, insetBottom + m + d + dp(4));
+        int top = insetTop + dp(8), bottom = insetBottom + m + d + dp(4);
+        grid.setPadding(side, top, side, bottom);
+        // as many rows as fit above the ring, the cells about as tall as wide
+        int h = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        float cell = (w - 2f * side) / look.cols;
+        int rows = Math.max(1, Math.min(10, (int) ((h - top - bottom) / (cell * (look.labels ? 1.15f : 1f)))));
+        if (rows != look.rows && root.getHeight() > 0) {
+            look.rows = rows;
+            look.save(this);
+            grid.rows = rows;
+            root.post(() -> {
+                reflow();
+                rebuildHome();
+            });
+        }
         drawer.setPadding(0, insetTop, 0, 0);
         list.setPadding(dp(8), 0, dp(8), insetBottom + dp(16));
     }
@@ -435,9 +446,6 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         updateGo.setTextColor(look.dark ? 0xFF101216 : 0xFFFFFFFF);
         updateGo.setBackground(round(look.accent, 20));
         updateX.setTextColor(look.subtext);
-        hint.setTextColor(look.darkHomeText ? 0xFF1F2328 : 0xFFFFFFFF);
-        if (look.darkHomeText) hint.setShadowLayer(0, 0, 0, 0);
-        else hint.setShadowLayer(4 * density, 0, density, 0x99000000);
         list.setNumColumns(look.cols);
         grid.cols = look.cols;
         grid.rows = look.rows;
@@ -563,8 +571,25 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         if (pressItem != null || progress > 0) return;
         List<AppTile.App> in = catApps.get(cat.id);
         fanTaken = !held;   // a tap: the gesture is over; held: the views under the finger are told to let go
-        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, iconSize, insetTop, insetBottom, look, held);
+        float w = root.getWidth();
+        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, Look.fanRoom(w, ring.getWidth(), density), look, held);
         fan.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    @Override
+    public void openCentre(int x, int y, int size) {
+        if (centreApp != null) start(centreApp, ring, new Rect(x, y, x + size, y + size));
+    }
+
+    /** The app in the ring's middle (Look.centre), or null. */
+    private AppTile.App centre() {
+        if ("none".equals(look.centre)) return null;
+        AppTile.App a = look.centre.isEmpty() ? null : byKey.get(look.centre);
+        if (a != null) return a;
+        String pkg = Look.browser(this);
+        if (pkg == null) return null;
+        for (AppTile.App x : apps) if (x.cn.getPackageName().equals(pkg)) return x;
+        return null;
     }
 
     @Override
@@ -766,6 +791,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     /** Makes the page's views again from the items (after loading, or a change of look). */
     private void rebuildHome() {
         ring.bind(Cats.ring(this), look);
+        centreApp = centre();
+        ring.setCentre(centreApp == null ? null : centreApp.icon);
         pad();
         grid.removeAllViews();
         boolean dropped = false;
@@ -788,7 +815,6 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             grid.addView(it.view, new HomeGrid.Cell(it.x, it.y, it.w, it.h));
         }
         if (dropped) save();
-        hint.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     private View tile(Item it, AppTile.App a) {
@@ -973,11 +999,13 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             TextView name = new TextView(this);
             name.setText(names[k]);
             name.setTextSize(16);
+            name.setTypeface(Look.serif(this, false));
             name.setTextColor(look.dark ? 0xFFE6E8EB : 0xFF1F2328);
             row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             TextView minus = stepper("−"), plus = stepper("+");
             labels[k] = new TextView(this);
             labels[k].setTextSize(18);
+            labels[k].setTypeface(Look.serif(this, false));
             labels[k].setGravity(Gravity.CENTER);
             labels[k].setTextColor(look.dark ? 0xFFE6E8EB : 0xFF1F2328);
             labels[k].setText(String.valueOf(size[k]));
@@ -1002,6 +1030,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(22);
+        t.setTypeface(Look.serif(this, false));
         t.setGravity(Gravity.CENTER);
         t.setTextColor(look.accent);
         return t;
@@ -1027,65 +1056,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             Toast.makeText(this, "No widgets installed", Toast.LENGTH_SHORT).show();
             return;
         }
-        final Map<AppWidgetProviderInfo, String> appNames = new HashMap<>();
-        for (AppWidgetProviderInfo p : all) {
-            String app;
-            try {
-                app = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(p.provider.getPackageName(), 0)));
-            } catch (PackageManager.NameNotFoundException e) {
-                app = p.provider.getPackageName();
-            }
-            appNames.put(p, app);
-        }
-        Collator col = Collator.getInstance();
-        Collections.sort(all, (a, b) -> {
-            int c = col.compare(appNames.get(a), appNames.get(b));
-            return c != 0 ? c : col.compare(a.loadLabel(pm), b.loadLabel(pm));
-        });
-        AlertDialog.Builder b = dialog().setTitle("Widgets");
-        final Context dc = b.getContext();
-        BaseAdapter rows = new BaseAdapter() {
-            @Override
-            public int getCount() {
-                return all.size();
-            }
-
-            @Override
-            public Object getItem(int i) {
-                return all.get(i);
-            }
-
-            @Override
-            public long getItemId(int i) {
-                return i;
-            }
-
-            @Override
-            public View getView(int i, View old, ViewGroup parent) {
-                AppWidgetProviderInfo p = all.get(i);
-                LinearLayout row = new LinearLayout(dc);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(20), dp(10), dp(20), dp(10));
-                ImageView icon = new ImageView(dc);
-                Drawable d = null;
-                try {
-                    d = p.loadIcon(dc, getResources().getDisplayMetrics().densityDpi);
-                } catch (RuntimeException ignored) {
-                }
-                icon.setImageDrawable(d);
-                row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-                TextView t = new TextView(dc);
-                int[] span = spanFor(p);
-                t.setText(p.loadLabel(pm) + "\n" + appNames.get(p) + "  ·  " + span[0] + "×" + span[1]);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-                t.setPadding(dp(16), 0, 0, 0);
-                row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-                return row;
-            }
-        };
-        b.setAdapter(rows, (d, which) -> pickWidget(all.get(which), x, y));
-        b.setNegativeButton("Cancel", null);
-        b.show();
+        new WidgetPicker(this, look, all, this::spanFor, info -> pickWidget(info, x, y)).show();
     }
 
     /** How many cells a widget takes at first: what it asks for (Android 12+), else its minimum size. */
@@ -1311,7 +1282,6 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         grid.setTranslationY(-progress * dp(48));
         ring.setAlpha(1 - progress);
         ring.setTranslationY(-progress * dp(48));
-        hint.setAlpha(1 - progress);
         bars();
     }
 

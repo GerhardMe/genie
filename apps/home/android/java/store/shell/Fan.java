@@ -59,7 +59,9 @@ final class Fan extends View {
         hand.setColor(Look.ACCENT);
         hand.setStrokeWidth(Math.max(1f, 1.4f * density));
         hand.setStrokeCap(Paint.Cap.ROUND);
-        label.setTextSize(16 * density);
+        label.setTextSize(17 * density);
+        label.setTypeface(Look.serif(c, true));
+        small.setTypeface(Look.serif(c, false));
         small.setTextAlign(Paint.Align.CENTER);
         small.setTextSize(13 * density);
     }
@@ -69,8 +71,7 @@ final class Fan extends View {
     }
 
     /** Opens around rawX,rawY (the icon's place on the screen), in the ring's colours; `inset`: the system bars, kept clear. */
-    void open(Cats.Cat cat, List<AppTile.App> apps, float rawX, float rawY, int iconSize, int insetTop, int insetBottom,
-              Look look, boolean held) {
+    void open(Cats.Cat cat, List<AppTile.App> apps, float rawX, float rawY, float room, Look look, boolean held) {
         this.cat = cat;
         this.apps = apps;
         closing = false;
@@ -88,46 +89,52 @@ final class Fan extends View {
         getLocationOnScreen(loc);
         fromX = rawX - loc[0];
         fromY = rawY - loc[1];
-        icon = iconSize;
-        arrange(insetTop, insetBottom);
+        arrange(room);
         float unit = radii.get(0);   // shadows as the ring's, so lines and names read on any wallpaper
         for (Paint q : new Paint[]{line, glyph, dot, label, small}) Look.shadow(q, look.ringShadow, look.ringShadowOf(), unit);
         animateTo(1);
     }
 
-    /** Puts the apps on one circle, or several inside each other when there are many, and keeps it all on the screen. */
-    private void arrange(int insetTop, int insetBottom) {
+    /**
+     * Centred on the ring icon it opens from, always: the outer circle at `room` from it (Look.fanRoom, the
+     * same for every icon). Apps that don't fit go on circles further in; when even those are full the
+     * icons get smaller.
+     */
+    private void arrange(float room) {
         int n = apps.size();
-        float w = getWidth(), h = getHeight(), margin = 12 * density, spacing = icon * 1.45f;
-        float maxR = Math.min(w, h - insetTop - insetBottom) / 2f - icon * 0.7f - margin;
-        maxR = Math.max(maxR, icon * 1.6f);
-        radii.clear();
+        cx = fromX;
+        cy = fromY;
         List<Integer> counts = new ArrayList<>();
-        float single = (float) (n * spacing / (2 * Math.PI));
-        if (n == 0) {
-            radii.add(Math.min(maxR, 90 * density));
-            counts.add(0);
-        } else if (single <= maxR) {
-            radii.add(Math.max(single, Math.min(maxR, 84 * density)));
-            counts.add(n);
-        } else {   // outer circle first, then inwards
-            float r = maxR;
+        for (float size = Look.FAN_ICON * density; ; size -= 2 * density) {
+            icon = size;
+            float spacing = icon * 1.4f, r = room;
+            radii.clear();
+            counts.clear();
+            if (n == 0) {
+                radii.add(room);
+                counts.add(0);
+                break;
+            }
+            float single = (float) (n * spacing / (2 * Math.PI));
+            if (single <= room) {   // one circle, as tight as suits the apps but not tiny
+                radii.add(Math.max(single, Math.min(room, 64 * density)));
+                counts.add(n);
+                break;
+            }
             int left = n;
-            while (left > 0) {
-                int cap = Math.max(1, (int) Math.floor(2 * Math.PI * r / spacing));
-                if (r < icon * 1.2f) cap = left;   // the innermost takes the rest, however tight
-                int take = Math.min(cap, left);
+            while (left > 0 && r >= spacing * 0.75f) {
+                int take = Math.min(left, Math.max(1, (int) Math.floor(2 * Math.PI * r / spacing)));
                 radii.add(r);
                 counts.add(take);
                 left -= take;
                 r -= spacing;
             }
+            if (left == 0) break;
+            if (size <= 28 * density) {   // the smallest: the innermost takes the rest, however tight
+                counts.set(counts.size() - 1, counts.get(counts.size() - 1) + left);
+                break;
+            }
         }
-        float outer = radii.get(0) + icon * 0.7f + margin;
-        cx = Math.max(outer, Math.min(w - outer, fromX));
-        cy = Math.max(insetTop + outer, Math.min(h - insetBottom - outer, fromY));
-        if (w < 2 * outer) cx = w / 2;
-        if (h - insetTop - insetBottom < 2 * outer) cy = (insetTop + h - insetBottom) / 2f;
         px = new float[n];
         py = new float[n];
         int k = 0;
@@ -250,6 +257,8 @@ final class Fan extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (cat == null) return;
+        // the finger past the circle (letting go closes it): the whole circle fades back
+        int layer = outside && held ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), 90) : -1;
         float ox = fromX + (cx - fromX) * t, oy = fromY + (cy - fromY) * t;   // grows out of the ring icon
         float grow = 0.6f + 0.4f * t, sweep = 360 * t;
         // the circles sweep round from the top, as the ring draws itself
@@ -284,17 +293,11 @@ final class Fan extends View {
         dot.setAlpha(glyphAlpha);
         float g = 30 * density;
         cat.draw(c, ox, oy - g * 0.35f, g, glyph, dot);
-        String text = selected >= 0 ? apps.get(selected).label : apps.isEmpty() ? "No apps here yet"
-                : outside && held ? "Let go to close" : cat.name;
+        String text = selected >= 0 ? apps.get(selected).label : cat.name;
         label.setAlpha(glyphAlpha);
         CharSequence fit = TextUtils.ellipsize(text, label, Math.max(radii.get(radii.size() - 1) * 1.6f - icon, 60 * density),
                 TextUtils.TruncateAt.END);
         c.drawText(fit, 0, fit.length(), ox, oy + g * 0.5f + label.getTextSize(), label);
-        if (apps.isEmpty()) {
-            small.setAlpha(Math.round(190 * t));
-            c.drawText("Long-press an app in the list", ox, oy + g * 0.5f + label.getTextSize() * 2.3f, small);
-            c.drawText("and choose Ring categories", ox, oy + g * 0.5f + label.getTextSize() * 3.3f, small);
-        }
 
         // the icons arrive as the sweep passes them
         for (int i = 0; i < px.length; i++) {
@@ -307,5 +310,6 @@ final class Fan extends View {
             bmp.setAlpha(Math.round(255 * come));
             if (app.icon != null) c.drawBitmap(app.icon, null, dst, bmp);
         }
+        if (layer >= 0) c.restoreToCount(layer);
     }
 }

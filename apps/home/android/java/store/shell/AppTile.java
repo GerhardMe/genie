@@ -33,7 +33,8 @@ final class AppTile extends View {
     AppTile(Context c) {
         super(c);
         density = c.getResources().getDisplayMetrics().density;
-        text.setTextSize(12 * density);
+        text.setTextSize(13 * density);
+        text.setTypeface(Look.serif(c, false));
         text.setTextAlign(Paint.Align.CENTER);
         setClickable(true);
         setLongClickable(true);
