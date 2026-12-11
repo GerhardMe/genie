@@ -210,6 +210,23 @@ final class WidgetPicker {
         return row;
     }
 
+    /** Its size on the page, drawn: the cells it takes, as small squares. */
+    private View cells(int w, int h) {
+        return new View(c) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(android.graphics.Canvas cv) {
+                float u = Math.min(dp(7), (getHeight() - dp(6)) / (float) Math.max(1, h)), g = u * 0.3f;
+                float tw = w * u, th = h * u, l = (getWidth() - tw) / 2f, t = (getHeight() - th) / 2f + dp(3);
+                p.setColor(look.subtext);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        cv.drawRoundRect(l + x * u, t + y * u, l + (x + 1) * u - g, t + (y + 1) * u - g, g, g, p);
+            }
+        };
+    }
+
     /** The app's widgets side by side, each its preview over a soft card, its name and size below. */
     private View previews(String pkg) {
         HorizontalScrollView h = new HorizontalScrollView(c);
@@ -238,10 +255,11 @@ final class WidgetPicker {
             img.setBackground(bg);
             card.addView(img, new LinearLayout.LayoutParams(dp(150), dp(120)));
             int[] s = span.of(p);
-            TextView label = text(p.loadLabel(c.getPackageManager()) + "\n" + s[0] + " × " + s[1], 13, look.text);
+            card.addView(cells(s[0], s[1]), new LinearLayout.LayoutParams(dp(150), dp(22)));
+            TextView label = text(String.valueOf(p.loadLabel(c.getPackageManager())), 13, look.text);
             label.setGravity(Gravity.CENTER);
             label.setMaxWidth(dp(150));
-            label.setPadding(0, dp(6), 0, 0);
+            label.setPadding(0, dp(2), 0, 0);
             card.addView(label);
             card.setOnClickListener(v -> {
                 dialog.dismiss();

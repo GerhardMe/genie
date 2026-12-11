@@ -23,6 +23,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -985,65 +986,117 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         m.show();
     }
 
+    /**
+     * Resizing on the page itself: a fine frame round the widget with a handle on each side; drag a
+     * handle and the side follows, a cell at a time, as far as there is room. A tap elsewhere ends it.
+     */
     private void resize(Item it) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(12), dp(24), 0);
-        final int[] size = {it.w, it.h};
-        final TextView[] labels = new TextView[2];
-        String[] names = {"Width", "Height"};
-        for (int k = 0; k < 2; k++) {
-            final int axis = k;
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = new TextView(this);
-            name.setText(names[k]);
-            name.setTextSize(16);
-            name.setTypeface(Look.serif(this, false));
-            name.setTextColor(look.dark ? 0xFFE6E8EB : 0xFF1F2328);
-            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView minus = stepper("−"), plus = stepper("+");
-            labels[k] = new TextView(this);
-            labels[k].setTextSize(18);
-            labels[k].setTypeface(Look.serif(this, false));
-            labels[k].setGravity(Gravity.CENTER);
-            labels[k].setTextColor(look.dark ? 0xFFE6E8EB : 0xFF1F2328);
-            labels[k].setText(String.valueOf(size[k]));
-            minus.setOnClickListener(v -> step(it, size, labels, axis, -1));
-            plus.setOnClickListener(v -> step(it, size, labels, axis, 1));
-            row.addView(minus, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            row.addView(labels[k], new LinearLayout.LayoutParams(dp(40), -2));
-            row.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            box.addView(row);
+        if (it.view == null) return;
+        root.addView(new ResizeFrame(this, it), new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private final class ResizeFrame extends View {
+        private final Item it;
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private int edge = -1;   // 0 left, 1 top, 2 right, 3 bottom
+
+        ResizeFrame(Context c, Item it) {
+            super(c);
+            this.it = it;
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeWidth(1.5f * density);
+            line.setColor(look.ringLine());
+            Look.shadow(line, 0.6f, look.ringShadowOf(), 200 * density);
+            fill.setColor(look.ringLine());
         }
-        dialog().setTitle(it.ring ? "Resize ring" : "Resize widget").setView(box)
-                .setPositiveButton("Done", (d, w) -> {
-                    it.w = size[0];
-                    it.h = size[1];
-                    save();
-                    rebuildHome();
-                })
-                .setNegativeButton("Cancel", null).show();
+
+        private void frame() {
+            float cw = grid.cellW(), ch = grid.cellH(), m = 3 * density;
+            float l = grid.getLeft() + grid.getPaddingLeft(), t = grid.getTop() + grid.getPaddingTop();
+            r.set(l + cw * it.x + m, t + ch * it.y + m, l + cw * (it.x + it.w) - m, t + ch * (it.y + it.h) - m);
+        }
+
+        private float[] handle(int e) {
+            switch (e) {
+                case 0: return new float[]{r.left, r.centerY()};
+                case 1: return new float[]{r.centerX(), r.top};
+                case 2: return new float[]{r.right, r.centerY()};
+                default: return new float[]{r.centerX(), r.bottom};
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            frame();
+            c.drawRoundRect(r, 10 * density, 10 * density, line);
+            for (int e = 0; e < 4; e++) {
+                float[] h = handle(e);
+                c.drawCircle(h[0], h[1], (e == edge ? 9 : 7) * density, fill);
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            frame();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    edge = -1;
+                    float best = 32 * density;
+                    for (int k = 0; k < 4; k++) {
+                        float[] h = handle(k);
+                        float d = (float) Math.hypot(e.getX() - h[0], e.getY() - h[1]);
+                        if (d < best) {
+                            best = d;
+                            edge = k;
+                        }
+                    }
+                    if (edge < 0 && !r.contains(e.getX(), e.getY())) {   // a tap elsewhere: done
+                        save();
+                        root.removeView(this);
+                        return true;
+                    }
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (edge >= 0) drag(e.getX(), e.getY());
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    edge = -1;
+                    invalidate();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        private void drag(float x, float y) {
+            float cw = grid.cellW(), ch = grid.cellH();
+            int cx = Math.round((x - grid.getLeft() - grid.getPaddingLeft()) / cw);
+            int cy = Math.round((y - grid.getTop() - grid.getPaddingTop()) / ch);
+            int nx = it.x, ny = it.y, nw = it.w, nh = it.h;
+            if (edge == 0) { nx = Math.min(cx, it.x + it.w - 1); nw = it.x + it.w - nx; }
+            if (edge == 2) nw = Math.max(1, cx - it.x);
+            if (edge == 1) { ny = Math.min(cy, it.y + it.h - 1); nh = it.y + it.h - ny; }
+            if (edge == 3) nh = Math.max(1, cy - it.y);
+            if (nx == it.x && ny == it.y && nw == it.w && nh == it.h) return;
+            if (!fits(items, nx, ny, nw, nh, it)) return;
+            it.x = nx;
+            it.y = ny;
+            it.w = nw;
+            it.h = nh;
+            HomeGrid.Cell p = (HomeGrid.Cell) it.view.getLayoutParams();
+            p.x = nx;
+            p.y = ny;
+            p.w = nw;
+            p.h = nh;
+            it.view.requestLayout();
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            invalidate();
+        }
     }
 
-    private TextView stepper(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(22);
-        t.setTypeface(Look.serif(this, false));
-        t.setGravity(Gravity.CENTER);
-        t.setTextColor(look.accent);
-        return t;
-    }
-
-    private void step(Item it, int[] size, TextView[] labels, int axis, int by) {
-        int w = size[0] + (axis == 0 ? by : 0), h = size[1] + (axis == 1 ? by : 0);
-        int least = it.ring ? 2 : 1;
-        if (w < least || h < least || !fits(items, it.x, it.y, w, h, it)) return;
-        size[0] = w;
-        size[1] = h;
-        labels[axis].setText(String.valueOf(size[axis]));
-    }
 
     // ------------------------------------------------------------------ widgets
 

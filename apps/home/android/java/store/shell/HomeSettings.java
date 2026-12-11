@@ -282,10 +282,9 @@ public final class HomeSettings extends Activity {
 
     private void pagePage() {
         add(back("Page"));
-        add(field("Columns", seg(new String[]{"3", "4", "5", "6"}, null, String.valueOf(look.cols), v -> {
-            look.cols = Integer.parseInt(v);
-            rebuilt();
-        })));
+        LinearLayout layouts = new LinearLayout(this);
+        for (int n = 3; n <= 6; n++) layouts.addView(layoutButton(n), new LinearLayout.LayoutParams(0, dp(112), 1));
+        add(layouts);
         add(field("Icons", seg(Look.ICONS, new String[]{"Colour", "Themed", "Grey"}, look.icons, v -> {
             look.icons = v;
             rebuilt();
@@ -471,6 +470,52 @@ public final class HomeSettings extends Activity {
         t.setBackground(g);
         t.setOnClickListener(click);
         return t;
+    }
+
+    /** How many rows Home fits above the ring with n columns (as Home.pad works it out). */
+    private int rowsFor(int n) {
+        int h = getResources().getDisplayMetrics().heightPixels, side = dp(8);
+        int d = Math.round(screenW * look.ring(screenW, density)), m = (screenW - d) / 2;
+        float avail = h - insetTop - dp(8) - (insetBottom + m + d + dp(4));
+        float cell = (screenW - 2f * side) / n;
+        return Math.max(1, Math.min(10, (int) (avail / (cell * (look.labels ? 1.15f : 1f)))));
+    }
+
+    /** A layout to choose: the screen drawn small, its icons as dots above the ring; the chosen one bold. */
+    private View layoutButton(int n) {
+        boolean on = n == look.cols;
+        int rows = rowsFor(n);
+        View v = new View(this) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(Canvas c) {
+                int h = getResources().getDisplayMetrics().heightPixels;
+                float bh = getHeight() - dp(8), bw = bh * screenW / h, l = (getWidth() - bw) / 2f, t = dp(4), k = bw / screenW;
+                p.setColor(look.text);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(on ? 1.6f : 0.8f));
+                p.setAlpha(on ? 255 : 140);
+                c.drawRoundRect(l, t, l + bw, t + bh, dp(6), dp(6), p);
+                // the ring, at its place
+                float d = screenW * look.ring(screenW, density) * k, m = (bw - d) / 2f;
+                p.setStrokeWidth(dp(0.8f));
+                c.drawCircle(l + bw / 2f, t + bh - m - d / 2f, d / 2f, p);
+                // the icons above it
+                p.setStyle(Paint.Style.FILL);
+                float gridTop = t + dp(5), gridBottom = t + bh - m - d - dp(2), cw = (bw - dp(6)) / n;
+                float ch = Math.min(cw * 1.15f, (gridBottom - gridTop) / rows), r = Math.min(cw, ch) * 0.22f;
+                for (int y = 0; y < rows; y++)
+                    for (int x = 0; x < n; x++)
+                        c.drawCircle(l + dp(3) + cw * (x + 0.5f), gridTop + ch * (y + 0.5f), r, p);
+            }
+        };
+        v.setContentDescription(n + " columns");
+        v.setOnClickListener(x -> {
+            look.cols = n;
+            rebuilt();
+        });
+        return v;
     }
 
     /** A shape, drawn as the outline it gives the icons; the chosen one filled. */
