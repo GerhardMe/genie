@@ -1,0 +1,1287 @@
+package store.shell;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.app.ActivityOptions;
+import android.app.AlertDialog;
+import android.app.WallpaperManager;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The home screen: one page of apps and widgets on the wallpaper, a drawer with every app that is
+ * pulled up from anywhere (search, and the way to Settings), and a swipe down for the notifications.
+ * Long-press an app or widget to move it (drag) or for its menu; long-press the empty page for
+ * widgets, wallpaper and settings. Everything native: no WebView, nothing running when not shown.
+ */
+public final class Home extends Activity {
+    private static final int HOST_ID = 1024, REQ_BIND = 1, REQ_CONFIG = 2;
+
+    /** Something on the home page: an app (cn) or a widget (widget id), at x,y covering w x h cells. */
+    static final class Item {
+        ComponentName cn;
+        int widget = -1;
+        int x, y, w = 1, h = 1;
+        View view;
+
+        boolean isWidget() {
+            return widget >= 0;
+        }
+    }
+
+    private Look look;
+    private float density;
+    private int iconSize, slop;
+    private List<AppTile.App> apps = new ArrayList<>();
+    private final Map<String, AppTile.App> byKey = new HashMap<>();
+    private final List<AppTile.App> shown = new ArrayList<>();
+    private List<Item> items = new ArrayList<>();
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private int loadGen;
+
+    private Root root;
+    private HomeGrid grid;
+    private TextView hint;
+    private LinearLayout drawer, updateRow;
+    private EditText search;
+    private TextView settingsBtn, updateText, updateGo, updateX;
+    private GridView list;
+    private final Adapter adapter = new Adapter();
+    private View anchor;
+    private float progress;   // drawer: 0 closed .. 1 open
+    private ValueAnimator anim;
+    private int insetTop, insetBottom;
+
+    private WidgetView.Host host;
+    private final Map<Integer, View> widgetViews = new HashMap<>();   // kept across rebuilds of the page
+    private AppWidgetManager awm;
+    private int pendingWidget = -1, pendingX, pendingY;
+    private AppWidgetProviderInfo pendingInfo;
+
+    // a long press, then maybe a drag
+    private Item pressItem;
+    private View pressView;
+    private boolean pressFromDrawer, dragging, cancelSent, targetOk;
+    private float lastX, lastY, pressX, pressY, offX, offY;
+    private int targetX, targetY;
+    private ImageView floater;
+    private final int[] rootLoc = new int[2];
+    private PopupMenu popup;
+
+    private final BroadcastReceiver packages = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            boolean gone = Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())
+                    && !i.getBooleanExtra(Intent.EXTRA_REPLACING, false);
+            Uri data = i.getData();
+            if (gone && data != null) removePackage(data.getSchemeSpecificPart());
+            loadApps();
+        }
+    };
+    private final WallpaperManager.OnColorsChangedListener wallpaperColors = (colors, which) -> refreshLook();
+
+    // ------------------------------------------------------------------ setup
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        density = getResources().getDisplayMetrics().density;
+        slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        look = Look.load(this);
+        awm = AppWidgetManager.getInstance(this);
+        host = new WidgetView.Host(getApplicationContext(), HOST_ID);
+        buildViews();
+        loadItems();
+        style();
+        rebuildHome();
+        setContentView(root);
+
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        f.addDataScheme("package");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(packages, f, Context.RECEIVER_EXPORTED);
+        else registerReceiver(packages, f);
+        try {
+            WallpaperManager.getInstance(this).addOnColorsChangedListener(wallpaperColors, main);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(packages);
+        try {
+            WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperColors);
+        } catch (RuntimeException ignored) {
+        }
+        worker.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try {
+            host.startListening();
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshLook();
+        checkUpdate();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            host.stopListening();
+        } catch (RuntimeException ignored) {
+        }
+        endPress(false);
+        if (anim != null) anim.cancel();
+        setProgress(0);   // back home: the page, not the drawer
+        search.setText("");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // Home pressed while home: close whatever is open
+        if (popup != null) popup.dismiss();
+        if (progress > 0) animateTo(0);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (progress > 0) animateTo(0);   // a home screen never closes
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        refreshLook();
+    }
+
+    private int dp(float v) {
+        return Math.round(v * density);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void buildViews() {
+        root = new Root(this);
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            insetTop = ins.getSystemWindowInsetTop();
+            insetBottom = ins.getSystemWindowInsetBottom();
+            pad();
+            return ins;
+        });
+
+        grid = new HomeGrid(this);
+        grid.setLongClickable(true);
+        grid.setOnLongClickListener(v -> {
+            homeMenu();
+            return true;
+        });
+        grid.onLaidOut = this::afterLayout;
+        root.addView(grid, new FrameLayout.LayoutParams(-1, -1));
+
+        hint = new TextView(this);
+        hint.setText("Swipe up for all apps\nLong-press for widgets and settings");
+        hint.setGravity(Gravity.CENTER);
+        hint.setTextSize(15);
+        hint.setShadowLayer(4 * density, 0, density, 0x99000000);
+        root.addView(hint, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+
+        anchor = new View(this);
+        root.addView(anchor, new FrameLayout.LayoutParams(1, 1));
+
+        drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setClickable(true);   // touches on it don't reach the page below
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        search = new EditText(this);
+        search.setHint("Search apps");
+        search.setSingleLine(true);
+        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setImeOptions(EditorInfo.IME_ACTION_GO);
+        search.setTextSize(16);
+        search.setPadding(dp(18), 0, dp(18), 0);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                filter();
+            }
+        });
+        search.setOnEditorActionListener((v, action, e) -> {
+            if (!shown.isEmpty()) launch(shown.get(0), list.getChildCount() > 0 ? list.getChildAt(0) : v);
+            return true;
+        });
+        bar.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1));
+        settingsBtn = pill("Settings");
+        settingsBtn.setOnClickListener(v -> startActivity(new Intent(this, HomeSettings.class)));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, dp(48));
+        sp.leftMargin = dp(10);
+        bar.addView(settingsBtn, sp);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.setMargins(dp(16), dp(12), dp(16), dp(8));
+        drawer.addView(bar, bp);
+
+        updateRow = new LinearLayout(this);
+        updateRow.setGravity(Gravity.CENTER_VERTICAL);
+        updateRow.setPadding(dp(18), dp(6), dp(6), dp(6));
+        updateText = new TextView(this);
+        updateText.setText("Home has an update");
+        updateText.setTextSize(14);
+        updateRow.addView(updateText, new LinearLayout.LayoutParams(0, -2, 1));
+        updateGo = pill("Update");
+        updateGo.setOnClickListener(v -> Genie.openStore(this, true));
+        updateRow.addView(updateGo, new LinearLayout.LayoutParams(-2, dp(40)));
+        updateX = new TextView(this);
+        updateX.setText("×");
+        updateX.setTextSize(20);
+        updateX.setGravity(Gravity.CENTER);
+        updateX.setContentDescription("Not now");
+        updateRow.addView(updateX, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        updateRow.setVisibility(View.GONE);
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, -2);
+        up.setMargins(dp(16), 0, dp(16), dp(8));
+        drawer.addView(updateRow, up);
+
+        list = new GridView(this);
+        list.setNumColumns(look.cols);
+        list.setAdapter(adapter);
+        list.setSelector(new ColorDrawable(0));
+        list.setClipToPadding(false);
+        list.setVerticalScrollBarEnabled(false);
+        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(android.widget.AbsListView v, int state) {
+                if (state != SCROLL_STATE_IDLE) hideKeyboard();
+            }
+
+            @Override
+            public void onScroll(android.widget.AbsListView v, int first, int count, int total) {
+            }
+        });
+        drawer.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
+        drawer.setVisibility(View.INVISIBLE);
+
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t != ob - ot) setProgress(progress);
+        });
+    }
+
+    private TextView pill(String label) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(14);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(18), 0, dp(18), 0);
+        return t;
+    }
+
+    private void pad() {
+        int side = dp(8);
+        grid.setPadding(side, insetTop + dp(8), side, insetBottom + dp(16));
+        drawer.setPadding(0, insetTop, 0, 0);
+        list.setPadding(dp(8), 0, dp(8), insetBottom + dp(16));
+    }
+
+    /** Colours from the look: drawer, search, buttons, labels, the system bars' icons. */
+    private void style() {
+        drawer.setBackgroundColor(look.panel);
+        search.setTextColor(look.text);
+        search.setHintTextColor(look.subtext);
+        search.setBackground(round(look.field, 24));
+        settingsBtn.setTextColor(look.text);
+        settingsBtn.setBackground(round(look.field, 24));
+        updateRow.setBackground(round(look.field, 16));
+        updateText.setTextColor(look.text);
+        updateGo.setTextColor(look.dark ? 0xFF101216 : 0xFFFFFFFF);
+        updateGo.setBackground(round(look.accent, 20));
+        updateX.setTextColor(look.subtext);
+        hint.setTextColor(look.darkHomeText ? 0xFF1F2328 : 0xFFFFFFFF);
+        if (look.darkHomeText) hint.setShadowLayer(0, 0, 0, 0);
+        else hint.setShadowLayer(4 * density, 0, density, 0x99000000);
+        list.setNumColumns(look.cols);
+        grid.cols = look.cols;
+        grid.rows = look.rows;
+        bars();
+    }
+
+    private GradientDrawable round(int color, float radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radiusDp * density);
+        return g;
+    }
+
+    /** Status and navigation bar icons: dark on a light wallpaper or an open light drawer. */
+    @SuppressWarnings("deprecation")
+    private void bars() {
+        boolean darkIcons = progress > 0.5f ? !look.dark : look.darkHomeText;
+        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        if (darkIcons) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if (root.getSystemUiVisibility() != flags) root.setSystemUiVisibility(flags);
+    }
+
+    // ------------------------------------------------------------------ the look
+
+    /** Settings (or the system's dark mode, or the wallpaper) may have changed the look. */
+    private void refreshLook() {
+        Look l = Look.load(this);
+        boolean gridChanged = l.cols != look.cols || l.rows != look.rows;
+        boolean iconsChanged = !l.iconKey().equals(look.iconKey()) || l.labels != look.labels;
+        boolean colours = l.panel != look.panel || l.darkHomeText != look.darkHomeText || l.text != look.text;
+        if (!gridChanged && !iconsChanged && !colours && !apps.isEmpty()) return;
+        look = l;
+        style();
+        if (gridChanged) reflow();
+        if (iconsChanged || apps.isEmpty()) loadApps();
+        rebuildHome();
+        adapter.notifyDataSetChanged();
+    }
+
+    /** After the page is laid out: the icon size follows the cell size; widgets learn their size. */
+    private void afterLayout() {
+        float cw = grid.cellW(), ch = grid.cellH();
+        if (cw > 0 && ch > 0) {
+            float text = look.labels ? dp(12) * 1.2f + dp(6) : 0;
+            int size = Math.round(Math.min(Math.min(cw * 0.64f, ch - text - dp(14)), dp(60)));
+            size = Math.max(size, dp(28));
+            if (size != iconSize) {
+                iconSize = size;
+                loadApps();
+            }
+        }
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            View v = grid.getChildAt(i);
+            if (v instanceof WidgetView) ((WidgetView) v).sizeChanged(density);
+        }
+    }
+
+    // ------------------------------------------------------------------ apps
+
+    /** Lists the apps and draws their icons, off the main thread; then shows them. */
+    private void loadApps() {
+        if (iconSize <= 0) return;   // after the first layout
+        final int gen = ++loadGen, size = iconSize;
+        final Look l = look;
+        final PackageManager pm = getPackageManager();
+        worker.execute(() -> {
+            List<AppTile.App> found = new ArrayList<>();
+            Intent mainIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (ResolveInfo ri : pm.queryIntentActivities(mainIntent, 0)) {
+                if (gen != loadGen) return;
+                if (getPackageName().equals(ri.activityInfo.packageName)) continue;
+                AppTile.App a = new AppTile.App(new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name),
+                        String.valueOf(ri.loadLabel(pm)));
+                try {
+                    a.icon = Icons.draw(ri.loadIcon(pm), l, size);
+                } catch (RuntimeException e) {
+                    a.icon = null;
+                }
+                found.add(a);
+            }
+            Collator col = Collator.getInstance();
+            Collections.sort(found, (x, y) -> col.compare(x.label, y.label));
+            main.post(() -> {
+                if (gen != loadGen) return;
+                apps = found;
+                byKey.clear();
+                for (AppTile.App a : found) byKey.put(a.cn.flattenToString(), a);
+                filter();
+                rebuildHome();
+            });
+        });
+    }
+
+    private void filter() {
+        String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        shown.clear();
+        for (AppTile.App a : apps) if (q.isEmpty() || a.label.toLowerCase(Locale.ROOT).contains(q)) shown.add(a);
+        adapter.notifyDataSetChanged();
+    }
+
+    private void launch(AppTile.App a, View v) {
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(a.cn)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        Bundle opts = null;
+        if (v != null && v.getWidth() > 0) {
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            i.setSourceBounds(new Rect(loc[0], loc[1], loc[0] + v.getWidth(), loc[1] + v.getHeight()));
+            opts = ActivityOptions.makeScaleUpAnimation(v, 0, 0, v.getWidth(), v.getHeight()).toBundle();
+        }
+        try {
+            startActivity(i, opts);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Can't open " + a.label, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void appInfo(ComponentName cn) {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + cn.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    private void removePackage(String pkg) {
+        boolean changed = false;
+        for (Item it : new ArrayList<>(items)) {
+            if (!it.isWidget() && it.cn.getPackageName().equals(pkg)) {
+                items.remove(it);
+                changed = true;
+            }
+        }
+        if (changed) {
+            save();
+            rebuildHome();
+        }
+    }
+
+    private void checkUpdate() {
+        worker.execute(() -> {
+            long v = Genie.offered(this);
+            main.post(() -> {
+                updateRow.setVisibility(v > 0 ? View.VISIBLE : View.GONE);
+                updateX.setOnClickListener(x -> {
+                    Genie.dismiss(this, v);
+                    updateRow.setVisibility(View.GONE);
+                });
+            });
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    private void expandNotifications() {
+        try {
+            Object sb = getSystemService("statusbar");
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb);
+        } catch (Exception | LinkageError ignored) {
+        }
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
+        search.clearFocus();
+    }
+
+    /** The drawer's list. */
+    private final class Adapter extends BaseAdapter {
+        @Override
+        public int getCount() {
+            return shown.size();
+        }
+
+        @Override
+        public Object getItem(int i) {
+            return shown.get(i);
+        }
+
+        @Override
+        public long getItemId(int i) {
+            return i;
+        }
+
+        @Override
+        public View getView(int i, View old, ViewGroup parent) {
+            AppTile t = old instanceof AppTile ? (AppTile) old : new AppTile(Home.this);
+            AppTile.App a = shown.get(i);
+            t.bind(a, iconSize, true, look.text, false);
+            t.setOnClickListener(v -> launch(a, v));
+            t.setOnLongClickListener(v -> {
+                Item it = new Item();
+                it.cn = a.cn;
+                press(it, v, true);
+                return true;
+            });
+            return t;
+        }
+    }
+
+    // ------------------------------------------------------------------ the home page
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("home", MODE_PRIVATE);
+    }
+
+    private void loadItems() {
+        items = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs().getString("items", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                Item it = new Item();
+                it.x = o.getInt("x");
+                it.y = o.getInt("y");
+                it.w = o.optInt("w", 1);
+                it.h = o.optInt("h", 1);
+                it.widget = o.optInt("widget", -1);
+                if (!it.isWidget()) {
+                    it.cn = ComponentName.unflattenFromString(o.optString("app"));
+                    if (it.cn == null) continue;
+                }
+                items.add(it);
+            }
+        } catch (JSONException ignored) {
+        }
+    }
+
+    private void save() {
+        JSONArray arr = new JSONArray();
+        try {
+            for (Item it : items) {
+                JSONObject o = new JSONObject().put("x", it.x).put("y", it.y).put("w", it.w).put("h", it.h);
+                if (it.isWidget()) o.put("widget", it.widget);
+                else o.put("app", it.cn.flattenToString());
+                arr.put(o);
+            }
+        } catch (JSONException ignored) {
+        }
+        prefs().edit().putString("items", arr.toString()).apply();
+    }
+
+    /** Makes the page's views again from the items (after loading, or a change of look). */
+    private void rebuildHome() {
+        grid.removeAllViews();
+        boolean dropped = false;
+        for (Item it : new ArrayList<>(items)) {
+            it.view = null;
+            if (it.isWidget()) {
+                AppWidgetProviderInfo info = awm.getAppWidgetInfo(it.widget);
+                if (info == null) {   // its app is gone
+                    host.deleteAppWidgetId(it.widget);
+                    items.remove(it);
+                    dropped = true;
+                    continue;
+                }
+                it.view = widgetView(it, info);
+            } else {
+                AppTile.App a = byKey.get(it.cn.flattenToString());
+                if (a == null) continue;   // not listed (yet): keeps its place
+                it.view = tile(it, a);
+            }
+            grid.addView(it.view, new HomeGrid.Cell(it.x, it.y, it.w, it.h));
+        }
+        if (dropped) save();
+        hint.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private View tile(Item it, AppTile.App a) {
+        AppTile t = new AppTile(this);
+        t.bind(a, iconSize, look.labels, look.darkHomeText ? 0xFF1F2328 : 0xFFFFFFFF, !look.darkHomeText);
+        t.setOnClickListener(v -> launch(a, v));
+        t.setOnLongClickListener(v -> {
+            press(it, v, false);
+            return true;
+        });
+        return t;
+    }
+
+    private View widgetView(Item it, AppWidgetProviderInfo info) {
+        View v = widgetViews.get(it.widget);
+        if (v == null) {
+            v = host.createView(this, it.widget, info);
+            widgetViews.put(it.widget, v);
+        }
+        v.setOnLongClickListener(x -> {
+            press(it, x, false);
+            return true;
+        });
+        return v;
+    }
+
+    private void addItem(Item it) {
+        items.add(it);
+        save();
+        rebuildHome();
+    }
+
+    private void removeItem(Item it) {
+        items.remove(it);
+        if (it.isWidget()) {
+            host.deleteAppWidgetId(it.widget);
+            widgetViews.remove(it.widget);
+        }
+        save();
+        rebuildHome();
+    }
+
+    private static boolean overlaps(Item a, int x, int y, int w, int h) {
+        return x < a.x + a.w && a.x < x + w && y < a.y + a.h && a.y < y + h;
+    }
+
+    /** Whether w x h cells at x,y are on the page and free (apart from `ignore`). */
+    private boolean fits(List<Item> on, int x, int y, int w, int h, Item ignore) {
+        if (x < 0 || y < 0 || x + w > look.cols || y + h > look.rows) return false;
+        for (Item o : on) if (o != ignore && overlaps(o, x, y, w, h)) return false;
+        return true;
+    }
+
+    /** A free place for w x h cells, at x,y if free there, else the first one; null if there is none. */
+    private int[] spot(List<Item> on, int w, int h, int x, int y) {
+        if (x >= 0 && y >= 0) {
+            x = Math.min(x, look.cols - w);
+            y = Math.min(y, look.rows - h);
+            if (fits(on, x, y, w, h, null)) return new int[]{x, y};
+        }
+        for (int yy = 0; yy + h <= look.rows; yy++)
+            for (int xx = 0; xx + w <= look.cols; xx++)
+                if (fits(on, xx, yy, w, h, null)) return new int[]{xx, yy};
+        return null;
+    }
+
+    /** After the grid's size changed: everything that no longer fits moves to a free place (or goes, if none). */
+    private void reflow() {
+        List<Item> sorted = new ArrayList<>(items);
+        Collections.sort(sorted, (a, b) -> a.y != b.y ? Integer.compare(a.y, b.y) : Integer.compare(a.x, b.x));
+        List<Item> placed = new ArrayList<>();
+        for (Item it : sorted) {
+            it.w = Math.min(it.w, look.cols);
+            it.h = Math.min(it.h, look.rows);
+            if (!fits(placed, it.x, it.y, it.w, it.h, null)) {
+                int[] s = spot(placed, it.w, it.h, -1, -1);
+                if (s == null) {
+                    if (it.isWidget()) host.deleteAppWidgetId(it.widget);
+                    continue;
+                }
+                it.x = s[0];
+                it.y = s[1];
+            }
+            placed.add(it);
+        }
+        items = placed;
+        save();
+    }
+
+    /** The cell under a point on the screen. */
+    private int[] cellAt(float rawX, float rawY) {
+        int[] g = new int[2];
+        grid.getLocationOnScreen(g);
+        int x = (int) Math.floor((rawX - g[0] - grid.getPaddingLeft()) / grid.cellW());
+        int y = (int) Math.floor((rawY - g[1] - grid.getPaddingTop()) / grid.cellH());
+        return new int[]{Math.max(0, Math.min(look.cols - 1, x)), Math.max(0, Math.min(look.rows - 1, y))};
+    }
+
+    // ------------------------------------------------------------------ menus
+
+    private Context menuContext() {
+        return new ContextThemeWrapper(this, look.dark ? android.R.style.Theme_DeviceDefault
+                : android.R.style.Theme_DeviceDefault_Light);
+    }
+
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this, look.dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+    }
+
+    /** Long-press on the empty page. */
+    private void homeMenu() {
+        root.getLocationOnScreen(rootLoc);
+        anchor.setX(lastX - rootLoc[0]);
+        anchor.setY(lastY - rootLoc[1]);
+        final int[] cell = cellAt(lastX, lastY);
+        PopupMenu m = new PopupMenu(menuContext(), anchor);
+        m.getMenu().add(0, 1, 0, "Widgets");
+        m.getMenu().add(0, 2, 1, "Wallpaper");
+        m.getMenu().add(0, 3, 2, "Settings");
+        m.setOnMenuItemClickListener(mi -> {
+            if (mi.getItemId() == 1) widgetPicker(cell[0], cell[1]);
+            else if (mi.getItemId() == 2) wallpaper();
+            else startActivity(new Intent(this, HomeSettings.class));
+            return true;
+        });
+        popup = m;
+        m.show();
+    }
+
+    private void wallpaper() {
+        try {
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No wallpaper app", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** A long press on an app or widget: its menu now; moving the finger turns it into a drag. */
+    private void press(Item it, View v, boolean fromDrawer) {
+        if (pressItem != null) return;
+        pressItem = it;
+        pressView = v;
+        pressFromDrawer = fromDrawer;
+        pressX = lastX;
+        pressY = lastY;
+        dragging = false;
+        cancelSent = false;
+        PopupMenu m = new PopupMenu(menuContext(), v);
+        Menu menu = m.getMenu();
+        if (it.isWidget()) {
+            menu.add(0, 4, 0, "Resize");
+            menu.add(0, 5, 1, "Remove");
+        } else {
+            if (fromDrawer) menu.add(0, 1, 0, "Add to home");
+            menu.add(0, 2, 1, "App info");
+            if (!fromDrawer) menu.add(0, 3, 2, "Remove");
+        }
+        m.setOnMenuItemClickListener(mi -> {
+            switch (mi.getItemId()) {
+                case 1: {
+                    int[] s = spot(items, 1, 1, -1, -1);
+                    if (s == null) {
+                        Toast.makeText(this, "No room on the home page", Toast.LENGTH_SHORT).show();
+                    } else {
+                        it.x = s[0];
+                        it.y = s[1];
+                        addItem(it);
+                        animateTo(0);
+                    }
+                    break;
+                }
+                case 2:
+                    appInfo(it.cn);
+                    break;
+                case 3:
+                case 5:
+                    removeItem(it);
+                    break;
+                case 4:
+                    resize(it);
+                    break;
+                default:
+            }
+            return true;
+        });
+        popup = m;
+        m.show();
+    }
+
+    private void resize(Item it) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(12), dp(24), 0);
+        final int[] size = {it.w, it.h};
+        final TextView[] labels = new TextView[2];
+        String[] names = {"Width", "Height"};
+        for (int k = 0; k < 2; k++) {
+            final int axis = k;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(names[k]);
+            name.setTextSize(16);
+            name.setTextColor(look.dark ? 0xFFE6E8EB : 0xFF1F2328);
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView minus = stepper("−"), plus = stepper("+");
+            labels[k] = new TextView(this);
+            labels[k].setTextSize(18);
+            labels[k].setGravity(Gravity.CENTER);
+            labels[k].setTextColor(look.dark ? 0xFFE6E8EB : 0xFF1F2328);
+            labels[k].setText(String.valueOf(size[k]));
+            minus.setOnClickListener(v -> step(it, size, labels, axis, -1));
+            plus.setOnClickListener(v -> step(it, size, labels, axis, 1));
+            row.addView(minus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            row.addView(labels[k], new LinearLayout.LayoutParams(dp(40), -2));
+            row.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            box.addView(row);
+        }
+        dialog().setTitle("Resize widget").setView(box)
+                .setPositiveButton("Done", (d, w) -> {
+                    it.w = size[0];
+                    it.h = size[1];
+                    save();
+                    rebuildHome();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private TextView stepper(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(22);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(look.accent);
+        return t;
+    }
+
+    private void step(Item it, int[] size, TextView[] labels, int axis, int by) {
+        int w = size[0] + (axis == 0 ? by : 0), h = size[1] + (axis == 1 ? by : 0);
+        if (w < 1 || h < 1 || !fits(items, it.x, it.y, w, h, it)) return;
+        size[0] = w;
+        size[1] = h;
+        labels[axis].setText(String.valueOf(size[axis]));
+    }
+
+    // ------------------------------------------------------------------ widgets
+
+    private void widgetPicker(int x, int y) {
+        PackageManager pm = getPackageManager();
+        List<AppWidgetProviderInfo> all = new ArrayList<>();
+        for (AppWidgetProviderInfo p : awm.getInstalledProviders())
+            if ((p.widgetCategory & AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0) all.add(p);
+        if (all.isEmpty()) {
+            Toast.makeText(this, "No widgets installed", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Map<AppWidgetProviderInfo, String> appNames = new HashMap<>();
+        for (AppWidgetProviderInfo p : all) {
+            String app;
+            try {
+                app = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(p.provider.getPackageName(), 0)));
+            } catch (PackageManager.NameNotFoundException e) {
+                app = p.provider.getPackageName();
+            }
+            appNames.put(p, app);
+        }
+        Collator col = Collator.getInstance();
+        Collections.sort(all, (a, b) -> {
+            int c = col.compare(appNames.get(a), appNames.get(b));
+            return c != 0 ? c : col.compare(a.loadLabel(pm), b.loadLabel(pm));
+        });
+        AlertDialog.Builder b = dialog().setTitle("Widgets");
+        final Context dc = b.getContext();
+        BaseAdapter rows = new BaseAdapter() {
+            @Override
+            public int getCount() {
+                return all.size();
+            }
+
+            @Override
+            public Object getItem(int i) {
+                return all.get(i);
+            }
+
+            @Override
+            public long getItemId(int i) {
+                return i;
+            }
+
+            @Override
+            public View getView(int i, View old, ViewGroup parent) {
+                AppWidgetProviderInfo p = all.get(i);
+                LinearLayout row = new LinearLayout(dc);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(20), dp(10), dp(20), dp(10));
+                ImageView icon = new ImageView(dc);
+                Drawable d = null;
+                try {
+                    d = p.loadIcon(dc, getResources().getDisplayMetrics().densityDpi);
+                } catch (RuntimeException ignored) {
+                }
+                icon.setImageDrawable(d);
+                row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                TextView t = new TextView(dc);
+                int[] span = spanFor(p);
+                t.setText(p.loadLabel(pm) + "\n" + appNames.get(p) + "  ·  " + span[0] + "×" + span[1]);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                t.setPadding(dp(16), 0, 0, 0);
+                row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+                return row;
+            }
+        };
+        b.setAdapter(rows, (d, which) -> pickWidget(all.get(which), x, y));
+        b.setNegativeButton("Cancel", null);
+        b.show();
+    }
+
+    /** How many cells a widget takes at first: what it asks for (Android 12+), else its minimum size. */
+    private int[] spanFor(AppWidgetProviderInfo p) {
+        float cw = Math.max(1, grid.cellW()), ch = Math.max(1, grid.cellH());
+        int w = (int) Math.ceil(p.minWidth / cw), h = (int) Math.ceil(p.minHeight / ch);
+        if (Build.VERSION.SDK_INT >= 31 && p.targetCellWidth > 0 && p.targetCellHeight > 0) {
+            w = p.targetCellWidth;
+            h = p.targetCellHeight;
+        }
+        return new int[]{Math.max(1, Math.min(w, look.cols)), Math.max(1, Math.min(h, look.rows))};
+    }
+
+    @SuppressWarnings("deprecation")
+    private void pickWidget(AppWidgetProviderInfo info, int x, int y) {
+        int id = host.allocateAppWidgetId();
+        pendingWidget = id;
+        pendingInfo = info;
+        pendingX = x;
+        pendingY = y;
+        if (awm.bindAppWidgetIdIfAllowed(id, info.getProfile(), info.provider, null)) {
+            configureWidget();
+        } else {   // Android asks the owner once whether this app may add widgets
+            Intent i = new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.getProfile());
+            try {
+                startActivityForResult(i, REQ_BIND);
+            } catch (ActivityNotFoundException e) {
+                dropPending();
+            }
+        }
+    }
+
+    private void configureWidget() {
+        boolean optional = (pendingInfo.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0;
+        if (pendingInfo.configure != null && !optional) {
+            try {
+                host.startAppWidgetConfigureActivityForResult(this, pendingWidget, 0, REQ_CONFIG, null);
+                return;
+            } catch (ActivityNotFoundException | SecurityException e) {
+                // place it without its setup
+            }
+        }
+        placeWidget();
+    }
+
+    private void placeWidget() {
+        int[] span = spanFor(pendingInfo);
+        int[] s = spot(items, span[0], span[1], pendingX, pendingY);
+        if (s == null && (span[0] > 1 || span[1] > 1)) {
+            span = new int[]{1, 1};
+            s = spot(items, 1, 1, pendingX, pendingY);
+        }
+        if (s == null) {
+            Toast.makeText(this, "No room on the home page", Toast.LENGTH_SHORT).show();
+            dropPending();
+            return;
+        }
+        Item it = new Item();
+        it.widget = pendingWidget;
+        it.x = s[0];
+        it.y = s[1];
+        it.w = span[0];
+        it.h = span[1];
+        pendingWidget = -1;
+        pendingInfo = null;
+        addItem(it);
+    }
+
+    private void dropPending() {
+        if (pendingWidget >= 0) host.deleteAppWidgetId(pendingWidget);
+        pendingWidget = -1;
+        pendingInfo = null;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (pendingWidget < 0 || pendingInfo == null) return;
+        if (result != RESULT_OK) {
+            dropPending();
+        } else if (req == REQ_BIND) {
+            configureWidget();
+        } else if (req == REQ_CONFIG) {
+            placeWidget();
+        }
+    }
+
+    // ------------------------------------------------------------------ long press and drag
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        lastX = e.getRawX();
+        lastY = e.getRawY();
+        if (pressItem == null) return super.dispatchTouchEvent(e);
+        if (!cancelSent) {   // from now on the gesture is ours: the views under it let go
+            cancelSent = true;
+            MotionEvent c = MotionEvent.obtain(e);
+            c.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(c);
+            c.recycle();
+        }
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_MOVE:
+                if (!dragging && Math.hypot(lastX - pressX, lastY - pressY) > slop * 1.5) startDrag();
+                if (dragging) moveDrag();
+                break;
+            case MotionEvent.ACTION_UP:
+                endPress(dragging);
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                endPress(false);
+                break;
+            default:
+        }
+        return true;
+    }
+
+    private void startDrag() {
+        if (pressView == null || pressView.getWidth() == 0) {
+            endPress(false);
+            return;
+        }
+        dragging = true;
+        if (popup != null) popup.dismiss();
+        View src = pressView;
+        int[] loc = new int[2];
+        src.getLocationOnScreen(loc);
+        root.getLocationOnScreen(rootLoc);
+        Bitmap snap = Bitmap.createBitmap(src.getWidth(), src.getHeight(), Bitmap.Config.ARGB_8888);
+        src.draw(new Canvas(snap));
+        floater = new ImageView(this);
+        floater.setImageBitmap(snap);
+        root.addView(floater, new FrameLayout.LayoutParams(src.getWidth(), src.getHeight()));
+        offX = pressX - loc[0];
+        offY = pressY - loc[1];
+        floater.setAlpha(0.9f);
+        floater.setScaleX(1.06f);
+        floater.setScaleY(1.06f);
+        if (pressFromDrawer) animateTo(0);
+        else src.setVisibility(View.INVISIBLE);
+        moveDrag();
+    }
+
+    private void moveDrag() {
+        if (floater == null) return;
+        floater.setX(lastX - offX - rootLoc[0]);
+        floater.setY(lastY - offY - rootLoc[1]);
+        Item it = pressItem;
+        int w = it.isWidget() ? it.w : 1, h = it.isWidget() ? it.h : 1;
+        int x, y;
+        if (it.isWidget()) {   // where its top-left corner is
+            int[] g = new int[2];
+            grid.getLocationOnScreen(g);
+            x = Math.round((lastX - offX - g[0] - grid.getPaddingLeft()) / grid.cellW());
+            y = Math.round((lastY - offY - g[1] - grid.getPaddingTop()) / grid.cellH());
+        } else {   // the cell under the finger
+            int[] c = cellAt(lastX, lastY);
+            x = c[0];
+            y = c[1];
+        }
+        x = Math.max(0, Math.min(look.cols - w, x));
+        y = Math.max(0, Math.min(look.rows - h, y));
+        targetX = x;
+        targetY = y;
+        targetOk = fits(items, x, y, w, h, pressFromDrawer ? null : it);
+        grid.highlight(x, y, w, h, targetOk);
+    }
+
+    /** The finger is lifted (drop: put the dragged item where it was shown to go). */
+    private void endPress(boolean drop) {
+        Item it = pressItem;
+        if (it == null) return;
+        grid.clearHighlight();
+        if (floater != null) {
+            root.removeView(floater);
+            floater = null;
+        }
+        if (dragging && drop && targetOk) {
+            it.x = targetX;
+            it.y = targetY;
+            if (pressFromDrawer) {
+                addItem(it);
+            } else {
+                save();
+                if (it.view != null) {
+                    HomeGrid.Cell p = (HomeGrid.Cell) it.view.getLayoutParams();
+                    p.x = it.x;
+                    p.y = it.y;
+                    it.view.requestLayout();
+                }
+            }
+        }
+        if (!pressFromDrawer && pressView != null) pressView.setVisibility(View.VISIBLE);
+        pressItem = null;
+        pressView = null;
+        dragging = false;
+    }
+
+    // ------------------------------------------------------------------ the drawer
+
+    private void setProgress(float p) {
+        progress = Math.max(0, Math.min(1, p));
+        float h = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        drawer.setTranslationY((1 - progress) * h);
+        drawer.setVisibility(progress > 0 ? View.VISIBLE : View.INVISIBLE);
+        grid.setAlpha(1 - progress);
+        grid.setTranslationY(-progress * dp(48));
+        hint.setAlpha(1 - progress);
+        bars();
+    }
+
+    private void animateTo(float target) {
+        if (anim != null) anim.cancel();
+        anim = ValueAnimator.ofFloat(progress, target);
+        anim.setDuration((long) (120 + 180 * Math.abs(target - progress)));
+        anim.setInterpolator(new DecelerateInterpolator(1.6f));
+        anim.addUpdateListener(a -> setProgress((float) a.getAnimatedValue()));
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator a) {
+                if (target == 0) {
+                    hideKeyboard();
+                    if (search.length() > 0) search.setText("");
+                    list.setSelection(0);
+                }
+            }
+        });
+        anim.start();
+        if (target == 0) hideKeyboard();
+    }
+
+    /** The page and the drawer: a swipe up opens the drawer, down (at its top) closes it; down on the page pulls the shade. */
+    private final class Root extends FrameLayout {
+        private float x0, y0, start;
+        private boolean tracking, done;
+        private VelocityTracker vt;
+
+        Root(Context c) {
+            super(c);
+        }
+
+        /** Whether this move starts a gesture of ours. */
+        private boolean detect(MotionEvent e) {
+            float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
+            if (tracking || done || Math.abs(dy) < slop || Math.abs(dy) < Math.abs(dx) * 1.2f) return false;
+            if (progress == 0 && dy < 0) {
+                start = 0;
+            } else if (progress == 0 && dy > 0) {
+                done = true;
+                expandNotifications();
+                return true;
+            } else if (progress == 1 && dy > 0 && !list.canScrollVertically(-1)) {
+                start = 1;
+                hideKeyboard();
+            } else {
+                return false;
+            }
+            if (anim != null) anim.cancel();
+            tracking = true;
+            y0 = e.getRawY();
+            return true;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    x0 = e.getRawX();
+                    y0 = e.getRawY();
+                    tracking = false;
+                    done = false;
+                    if (vt == null) vt = VelocityTracker.obtain();
+                    vt.clear();
+                    vt.addMovement(e);
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    vt.addMovement(e);
+                    return detect(e);
+                default:
+                    return false;
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (vt == null) vt = VelocityTracker.obtain();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    vt.addMovement(e);
+                    if (!tracking) detect(e);
+                    if (tracking) setProgress(start - (e.getRawY() - y0) / (getHeight() * 0.6f));
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (tracking) {
+                        vt.addMovement(e);
+                        vt.computeCurrentVelocity(1000);
+                        float v = vt.getYVelocity(), fast = 600 * density;
+                        animateTo(v < -fast ? 1 : v > fast ? 0 : (progress > 0.5f ? 1 : 0));
+                    }
+                    tracking = false;
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
+}

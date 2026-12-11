@@ -1,0 +1,17 @@
+id: io.github.gerhardme.home
+name: Home
+summary: "A light home screen: one page of apps and widgets, every app a swipe away"
+description: |
+  A plain, quick home screen. One page on your wallpaper for the apps and widgets you choose; swipe
+  up for every app, with search and settings; swipe down for notifications. Choose the grid size, icon
+  type and shape, and colours. Fully native: no web view, nothing running in the background.
+  Set it as your home screen under Settings, "Default home app".
+categories: [Theming]
+color: "#1d3b53"
+icon: "Ho"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+native: true
+capabilities: [launcher]
+background: "#000000"

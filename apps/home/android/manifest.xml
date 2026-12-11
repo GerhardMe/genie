@@ -1,0 +1,28 @@
+<!-- Home: the home screen (and the app's icon opens it too), and its settings. -->
+<activity
+    android:name="store.shell.Home"
+    android:exported="true"
+    android:launchMode="singleTask"
+    android:stateNotNeeded="true"
+    android:clearTaskOnLaunch="true"
+    android:resumeWhilePausing="true"
+    android:theme="@style/HomeTheme"
+    android:screenOrientation="nosensor"
+    android:windowSoftInputMode="stateAlwaysHidden|adjustNothing"
+    android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+    <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.HOME" />
+        <category android:name="android.intent.category.DEFAULT" />
+    </intent-filter>
+    <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+    </intent-filter>
+</activity>
+<activity
+    android:name="store.shell.HomeSettings"
+    android:exported="false"
+    android:label="Home settings"
+    android:theme="@style/ShellTheme"
+    android:configChanges="orientation|screenSize|uiMode" />
