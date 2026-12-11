@@ -34,7 +34,7 @@ final class Look {
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
     // the ring: centred, as far from the bottom as from the sides, so its size is its place; shadow and colours as Time's widgets
-    float ringSize = 0.55f, ringShadow = 0.5f;
+    float ringSize = 0.8f, ringShadow = 0.5f;
     int ringColor, ringShadowColor;   // 0: automatic (white, or dark on a light wallpaper)
     /** Ring colour pairs (line, shadow), Time's light ones and its plain white. */
     static final int[][] RING_PAIRS = {{0xFFFFFFFF, 0xFF000000}, {ACCENT, 0xFF0B1E2B}, {0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446},
@@ -58,7 +58,7 @@ final class Look {
         l.scheme = p.getString("scheme", "auto");
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
-        l.ringSize = p.getFloat("ringSize", 0.55f);
+        l.ringSize = p.getFloat("ringSize", 0.8f);
         l.ringShadow = p.getFloat("ringShadow", 0.5f);
         l.ringColor = p.getInt("ringColor", 0);
         l.ringShadowColor = p.getInt("ringShadowColor", 0);
@@ -82,29 +82,17 @@ final class Look {
 
     // ---- the ring's geometry, shared by Home, its settings and the circle of apps (Fan)
 
-    /** The circle of apps' icons, and the least room it may have around a ring icon (dp). */
-    static final float FAN_ICON = 44, FAN_MIN = 76, FAN_MAX = 130;
+    /** The circle of apps' icons (dp), at most. */
+    static final float FAN_ICON = 44;
 
     /** The size of a category icon on a ring of diameter d (px). */
     static float glyph(float d, float density) {
         return Math.max(20 * density, Math.min(28 * density, d * 0.085f));
     }
 
-    /**
-     * How far the circle of apps may reach from any ring icon's centre (to the middle of its outer icons):
-     * the ring sits as far from the sides as from the bottom, so the icons at the sides and the bottom
-     * are the tightest. All circles take this one size, so every category opens alike.
-     */
-    static float fanRoom(float screenW, float d, float density) {
-        float m = (screenW - d) / 2f, toIcon = m + glyph(d, density) * 1.15f;
-        return Math.min(FAN_MAX * density, toIcon - FAN_ICON * density * 0.62f - 8 * density);
-    }
-
-    /** The largest ring (a share of the width) that still leaves every circle of apps its room. */
+    /** The largest ring, a share of the width. */
     static float ringMax(float screenW, float density) {
-        for (int pc = 100; pc > 30; pc--)
-            if (fanRoom(screenW, screenW * pc / 100f, density) >= FAN_MIN * density) return pc / 100f;
-        return 0.3f;
+        return 0.94f;   // the circles of apps run off the screen's edge where they must, so any size fits
     }
 
     /** The ring's size, kept within what fits. */

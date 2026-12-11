@@ -568,18 +568,30 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     // ------------------------------------------------------------------ the ring
 
     @Override
-    public void openFan(Cats.Cat cat, float rawX, float rawY, boolean held) {
-        if (pressItem != null || progress > 0) return;
+    public boolean openFan(Cats.Cat cat, float rawX, float rawY, boolean held) {
+        if (pressItem != null || progress > 0) return false;
         List<AppTile.App> in = catApps.get(cat.id);
         fanTaken = !held;   // a tap: the gesture is over; held: the views under the finger are told to let go
-        float w = root.getWidth();
-        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, Look.fanRoom(w, ring.getWidth(), density), look, held);
+        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, ring.glyphSize(), insetTop, insetBottom, look, held);
         fan.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        return true;
     }
 
     @Override
     public void openCentre(int x, int y, int size) {
         if (centreApp != null) start(centreApp, ring, new Rect(x, y, x + size, y + size));
+    }
+
+    /** The middle app in the ring's colour, its own one-colour icon or a globe. */
+    private Bitmap centreIcon(AppTile.App app) {
+        int size = Math.round(ring.centreSize());
+        if (size <= 0) size = dp(48);
+        Drawable d = null;
+        try {
+            d = getPackageManager().getActivityIcon(app.cn);
+        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+        }
+        return Icons.mono(d, look.ringLine(), size, 1.4f * density);
     }
 
     /** The app in the ring's middle (Look.centre), or null. */
@@ -601,6 +613,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     @Override
     public void closed() {
         fanTaken = false;
+        ring.unfocus();
     }
 
     /** The drawer's (or a home app's) menu: which ring categories the app is in. */
@@ -793,7 +806,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private void rebuildHome() {
         ring.bind(Cats.ring(this), look);
         centreApp = centre();
-        ring.setCentre(centreApp == null ? null : centreApp.icon);
+        ring.setCentre(centreApp == null ? null : centreIcon(centreApp));
         pad();
         grid.removeAllViews();
         boolean dropped = false;

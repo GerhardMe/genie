@@ -63,7 +63,8 @@ public final class HomeSettings extends Activity {
         root = new FrameLayout(this);
         ring = new RingView(this, new RingView.Opener() {
             @Override
-            public void openFan(Cats.Cat cat, float x, float y, boolean held) {
+            public boolean openFan(Cats.Cat cat, float x, float y, boolean held) {
+                return false;
             }
 
             @Override
@@ -161,7 +162,7 @@ public final class HomeSettings extends Activity {
         ComponentName cn = centreApp();
         if (cn == null) return null;
         try {
-            return Icons.draw(getPackageManager().getActivityIcon(cn), look, dp(48));
+            return Icons.mono(getPackageManager().getActivityIcon(cn), look.ringLine(), Math.max(dp(36), Math.round(ring.centreSize())), 1.4f * density);
         } catch (PackageManager.NameNotFoundException | RuntimeException e) {
             return null;
         }

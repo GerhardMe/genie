@@ -23,7 +23,8 @@ import java.util.List;
 final class RingView extends View {
     interface Opener {
         /** held: the finger is still down (the apps follow it); else a tap opened them. */
-        void openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
+        /** Opens its circle; false if it can't now. */
+        boolean openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
 
         /** The app in the middle was tapped (x, y: its middle on the screen; size: its icon's). */
         void openCentre(int x, int y, int size);
@@ -44,7 +45,9 @@ final class RingView extends View {
     private Bitmap centre;   // the app in the middle, drawn as its icon (a browser, unless chosen otherwise)
     private final Paint bmp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF dst = new RectF();
-    private ValueAnimator introAnim;
+    private ValueAnimator introAnim, focusAnim;
+    private int focus = -1;     // the category whose circle is open: the others fold into dots
+    private float folded;       // 0 all icons, 1 all but the open one dots
     private final Runnable hold = () -> open(true);
 
     RingView(Context c, Opener opener) {
@@ -62,6 +65,30 @@ final class RingView extends View {
         mark.setStrokeCap(Paint.Cap.ROUND);
         mark.setColor(Look.ACCENT);
         setLongClickable(true);
+    }
+
+    /** A category's size on the ring (px): its circle draws the sign at the same place and size. */
+    float glyphSize() {
+        measureRing();
+        return glyphSize;
+    }
+
+    /** The open category's circle is closing: the others unfold again. */
+    void unfocus() {
+        foldTo(0);
+    }
+
+    private void foldTo(float target) {
+        if (focusAnim != null) focusAnim.cancel();
+        focusAnim = ValueAnimator.ofFloat(folded, target);
+        focusAnim.setDuration(target > 0 ? 180 : 240);
+        focusAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        focusAnim.addUpdateListener(a -> {
+            folded = (float) a.getAnimatedValue();
+            if (folded <= 0) focus = -1;
+            invalidate();
+        });
+        focusAnim.start();
     }
 
     /** The app in the middle, or null for just a point. */
@@ -145,11 +172,17 @@ final class RingView extends View {
             float t = clamp((intro - 0.5f * i / n) * 2);   // one after another
             if (t <= 0) continue;
             float a = angle(i), x = cx + (float) Math.cos(a) * radius, y = cy + (float) Math.sin(a) * radius;
-            float s = glyphSize * (0.6f + 0.4f * t) * (i == down ? 1.15f : 1f);
-            int alpha = Math.round(255 * t);
+            if (i == focus && folded > 0) continue;   // its circle draws it now
+            float f = focus >= 0 ? folded : 0;       // the others fold into dots while a circle is open
+            float s = glyphSize * (0.6f + 0.4f * t) * (i == down ? 1.15f : 1f) * (1 - f);
+            int alpha = Math.round(255 * t * (1 - f));
             glyph.setAlpha(alpha);
             dot.setAlpha(alpha);
-            cats.get(i).draw(c, x, y, s, glyph, dot);
+            if (s > 1) cats.get(i).draw(c, x, y, s, glyph, dot);
+            if (f > 0) {
+                dot.setAlpha(Math.round(255 * f));
+                c.drawCircle(x, y, 2.2f * density * f, dot);
+            }
             if (i == down) {   // pressed: a fine blue arc round it
                 c.drawArc(new RectF(x - glyphSize, y - glyphSize, x + glyphSize, y + glyphSize), -90, 360, false, mark);
             }
@@ -197,9 +230,13 @@ final class RingView extends View {
         float a = angle(down);
         float x = loc[0] + cx + (float) Math.cos(a) * radius, y = loc[1] + cy + (float) Math.sin(a) * radius;
         Cats.Cat cat = cats.get(down);
+        int which = down;
         down = -1;
         invalidate();
-        opener.openFan(cat, x, y, held);
+        if (opener.openFan(cat, x, y, held)) {
+            focus = which;
+            foldTo(1);
+        }
     }
 
     @Override
