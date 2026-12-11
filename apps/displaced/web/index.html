@@ -72,6 +72,13 @@
       ENV.DISPLACED_DISPLAY = 'sdl';          // the GL canvas wants desktop OpenGL; SDL's renderer draws via WebGL
       // The game draws in CSS pixels; the ray tracer traces a column per screen pixel.
       ENV.DISPLACED_COLUMNS = window.__columns || String(Math.min(4, window.devicePixelRatio || 1));
+      // The eye layout: the two strips as a pointed eye near the top, the round panel much
+      // larger in the bottom-right corner.
+      ENV.DISPLACED_LAYOUT = window.__layout || 'eye';
+      // Foveated columns: full density in the middle of the view, FOVEA of it at the sides
+      // (about half the columns traced; the sides drawn blurred). 1 = uniform. The CPU ray
+      // tracer's only: the WebGPU one traces uniform columns.
+      ENV.DISPLACED_FOVEA = window.__fovea || '0.25';
       // Tests may set more (e.g. DISPLACED_TRACER for --strips-save).
       if (window.__env) for (var k in window.__env) ENV[k] = String(window.__env[k]);
     }],

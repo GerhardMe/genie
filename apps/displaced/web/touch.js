@@ -5,9 +5,12 @@
 //   - left half: a thumb stick where the thumb lands. Up swims (W), down brakes (S),
 //     sideways turns (mouse movement, faster the further out).
 //   - right half: drag to look (mouse movement).
-//   - the two arm buttons on the right edge: hold one and drag to move that arm
-//     (left / right mouse button held while moving); let go to drop or throw.
-//   - small buttons along the top: map (Tab), lamp (L), debug (G).
+//   - the two arm buttons just left of the round panel: hold one and drag to move that
+//     arm (left / right mouse button held while moving); let go to drop or throw.
+//   - small buttons down the left edge: map (Tab), lamp (L), debug (G).
+// The game's eye layout (DISPLACED_LAYOUT=eye) keeps the top for the eye and the
+// bottom-right corner for the round panel (about 36% of the width at a phone's
+// landscape size): the buttons sit below the eye, clear of both.
 //
 // SDL's relative mouse mode wants pointer lock, which a WebView does not have: a
 // stand-in lock is reported instead, so SDL takes each event's movementX/Y as motion.
@@ -74,15 +77,15 @@
     #touch .stick, #touch .knob { position: absolute; border-radius: 50%; pointer-events: none; display: none; }
     #touch .stick { width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid rgba(255,255,255,.18); }
     #touch .knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; background: rgba(255,255,255,.18); }
-    #touch .arm { position: absolute; right: calc(16px + env(safe-area-inset-right)); width: 64px; height: 64px;
+    #touch .arm { position: absolute; right: calc(36% + env(safe-area-inset-right)); width: 64px; height: 64px;
       border-radius: 50%; border: 2px solid rgba(255,255,255,.22); color: rgba(255,255,255,.55);
       font: 600 14px system-ui, sans-serif; display: flex; align-items: center; justify-content: center; }
     #touch .arm.on { background: rgba(255,255,255,.2); color: #fff; }
-    #touch .top { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-      display: flex; gap: 8px; }
-    #touch .top button { min-width: 52px; height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.18);
-      background: rgba(0,0,0,.25); color: rgba(255,255,255,.6); font: 500 13px system-ui, sans-serif; padding: 0 12px; }
-    #touch .top button:active { background: rgba(255,255,255,.2); }
+    #touch .side { position: absolute; top: 38%; left: calc(12px + env(safe-area-inset-left));
+      display: flex; flex-direction: column; gap: 8px; }
+    #touch .side button { width: 64px; height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.18);
+      background: rgba(0,0,0,.25); color: rgba(255,255,255,.6); font: 500 13px system-ui, sans-serif; padding: 0; }
+    #touch .side button:active { background: rgba(255,255,255,.2); }
     #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0b0d12;
       color: #aab; font: 16px system-ui, sans-serif; text-align: center; padding: 24px; }
     @media (orientation: portrait) { #rotate { display: flex; } }
@@ -92,9 +95,9 @@
   pad.id = 'touch';
   pad.innerHTML = `
     <div class="stick"></div><div class="knob"></div>
-    <div class="arm" data-button="0" style="top: 30%">L arm</div>
-    <div class="arm" data-button="2" style="top: calc(30% + 80px)">R arm</div>
-    <div class="top">
+    <div class="arm" data-button="0" style="top: 50%">L arm</div>
+    <div class="arm" data-button="2" style="top: calc(50% + 80px)">R arm</div>
+    <div class="side">
       <button data-key="Tab">Map</button><button data-key="KeyL">Lamp</button><button data-key="KeyG">Debug</button>
     </div>`;
   document.body.appendChild(pad);
@@ -125,7 +128,7 @@
     ensureLock();
     for (const ct of e.changedTouches) {
       const el = ct.target;
-      if (el.closest && el.closest('.top button')) { tapKey(el.dataset.key); continue; }
+      if (el.closest && el.closest('.side button')) { tapKey(el.dataset.key); continue; }
       const t = { x: ct.clientX, y: ct.clientY, ox: ct.clientX, oy: ct.clientY };
       if (el.classList && el.classList.contains('arm')) {
         t.kind = 'arm'; t.button = +el.dataset.button; t.el = el;
