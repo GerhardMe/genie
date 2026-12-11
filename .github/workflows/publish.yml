@@ -70,6 +70,7 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/store.p12
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: store
+          SOURCE_TOKEN: ${{ secrets.SOURCE_TOKEN }}   # reads apps' private `source:` repos (AGENTS.md)
         run: python scripts/build.py
 
       - uses: actions/upload-pages-artifact@v3

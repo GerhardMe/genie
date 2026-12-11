@@ -22,7 +22,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -49,6 +51,14 @@ public class MainActivity extends Activity {
     /** Whether app.yml lists this capability (internet, microphone, location, alarms, launcher; store for Genie). */
     static boolean can(String capability) {
         return CAPS.contains(capability);
+    }
+
+    /** Headers for an app with `threads`: cross-origin isolated, so the page may use SharedArrayBuffer (WebAssembly threads). */
+    private static final Map<String, String> ISOLATED = new HashMap<>();
+    static {
+        ISOLATED.put("Cache-Control", "no-cache");
+        ISOLATED.put("Cross-Origin-Opener-Policy", "same-origin");
+        ISOLATED.put("Cross-Origin-Embedder-Policy", "require-corp");
     }
 
     /** Open the page at this hash (e.g. "#alarm"), from a widget tap. */
@@ -253,7 +263,7 @@ public class MainActivity extends Activity {
             InputStream in = getAssets().open(asset);
             if (page) in = new ByteArrayInputStream(withGenie(in));
             WebResourceResponse r = new WebResourceResponse(type, "utf-8", in);
-            r.setResponseHeaders(Collections.singletonMap("Cache-Control", "no-cache"));
+            r.setResponseHeaders(can("threads") ? ISOLATED : Collections.singletonMap("Cache-Control", "no-cache"));
             return r;
         } catch (IOException e) {
             return notFound();
