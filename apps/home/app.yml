@@ -7,7 +7,7 @@ description: |
   type and shape, and colours. Fully native: no web view, nothing running in the background.
   Set it as your home screen under Settings, "Default home app".
 categories: [Theming]
-color: "#1d3b53"
+color: "#0f1d29"
 icon: "Ho"
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
