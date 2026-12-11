@@ -1584,7 +1584,7 @@ let nextRain = performance.now() + rand(60000, 140000);
 function maybeRain(now) {
   if (rain || rainMode === 'off' || simple() || now < nextRain || query || !nest || sheetOpen()) return;
   const side = Math.random() < .5 ? -1 : 1;
-  rain = { phase: 'in', side, t0: now, until: now + rand(22000, 38000), fade: 0, level: 0, ch: null, stream: null, flow: 0,
+  rain = { phase: 'in', side, t0: now, until: now + rand(34000, 48000), fade: 0, wy: Infinity, base: Infinity, target: Infinity, stream: null, wet: 0, drips: [], rips: [],
            clouds: Array.from({ length: 5 }, (_, i) => ({ x: W * (i + 0.5) / 5 + rand(-20, 20), y: rand(0.18, 0.42), s: rand(0.8, 1.3), off: -side * (W + 120 + i * 40) })),
            drops: [] };
 }
@@ -1595,13 +1595,12 @@ function stepRain(dt, now) {
   if (R.phase === 'out') for (const c of R.clouds) if (Math.abs(c.off) < 2) c.off = R.side * 3;
   if (R.phase === 'in' && now - R.t0 > 2500) {
     R.phase = 'rain';
-    const ready = nurseries().filter(c => c.eggs.length);
-    R.ch = ready.length ? ready[ready.length - 1] : null;
-    if (R.ch) {
-      const g = roomGeo(R.ch), ex = cellX(nest.entrance);
-      const p = pathBetween(ex, GROUND + CH, g.x, g.floor - 3);
-      if (p) { p.unshift({ x: ex, y: GROUND - 2 }); R.stream = { pts: p, total: pathLength(p) }; } else R.ch = null;
-    }
+    const deep = nestBottom();
+    R.wy = R.base = deep + CH;                       // one water level for the whole nest, rising from the bottom
+    R.target = deep - (deep - GROUND) * 0.36;
+    const ex = cellX(nest.entrance), dx = deepestCell();
+    const p = dx && pathBetween(ex, GROUND + CH, dx.x, dx.y);
+    if (p) { p.unshift({ x: ex, y: GROUND - 2 }); R.stream = { pts: p, total: pathLength(p) }; }
   }
   if (R.phase === 'rain' || R.phase === 'out') {
     const n = R.phase === 'rain' ? 3 : R.fade * 2;
@@ -1612,30 +1611,65 @@ function stepRain(dt, now) {
     if (d.y > laneY(d.x) + 2) { if (Math.random() < 0.15) sparks.push({ x: d.x, y: laneY(d.x), vx: rand(-1, 1), vy: -rand(0.5, 1.5), r: 1, a: 0.6, col: '#cde6ff', g: 0.12 }); R.drops.splice(i, 1); }
   }
   if (R.stream) {
-    if (R.phase === 'rain') {
-      R.flow = Math.min(R.stream.total, R.flow + 6 * dt);
-      if (R.flow >= R.stream.total) R.level = Math.min(0.62, R.level + 0.0007 * dt);
-    } else {
-      R.flow = Math.max(0, R.flow - 8 * dt);
-      R.level = Math.max(0, R.level - 0.0011 * dt);
+    const S = R.stream;
+    if (R.phase === 'rain' && Math.random() < 0.3 * dt) R.drips.push({ s: 0, v: rand(0.6, 1.2), len: rand(4, 7) });
+    for (let i = R.drips.length - 1; i >= 0; i--) {   // drops run down the tunnels, faster where they fall, slower on the flat
+      const d = R.drips[i], q = pointAt(S.pts, d.s);
+      d.v = Math.max(0.5, Math.min(6, d.v + (0.16 * q.dy - 0.03) * dt));
+      d.s += d.v * dt; d.x = q.x; d.y = q.y; d.dx = q.dx; d.dy = q.dy;
+      R.wet = Math.max(R.wet, d.s);
+      if (q.y > R.wy - 1 || d.s >= S.total) {
+        if (q.y > R.wy - 6) R.rips.push({ x: q.x, y: R.wy, a: 1 });
+        R.drips.splice(i, 1);
+      }
     }
-    if (R.level > 0.04 && R.ch) {                  // evacuate: every egg in the wet room gets a dry room for now
-      const dry = nurseries().filter(c => c !== R.ch);
-      const spare = dry.length ? dry : [guestRoom()].filter(c => c && c !== R.ch);
+    for (let i = R.rips.length - 1; i >= 0; i--) { R.rips[i].a -= 0.03 * dt; if (R.rips[i].a <= 0) R.rips.splice(i, 1); }
+    if (R.phase === 'rain') { if (R.wet >= S.total * 0.9) R.wy = Math.max(R.target, R.wy - (R.base - R.target) / 600 * dt); }
+    else { R.wy = Math.min(R.base, R.wy + Math.max(0.3, (R.base - R.target) / 500) * dt); R.wet = Math.max(0, R.wet - 3 * dt); }
+    if (R.phase === 'rain' && R.wet > S.total * 0.5) {   // every room the water will reach is emptied into a dry one for now
+      const dry = nurseries().filter(c => !wetRoom(c, R.target));
+      const spare = dry.length ? dry : [guestRoom()].filter(c => c && !wetRoom(c, R.target));
+      const load = new Map(spare.map(c => [c.id, 0]));   // how full each dry room will be
+      for (const e of eggs) { const id = e.tmp || (e.state !== 'gone' && (e.at || e.home)); if (load.has(id)) load.set(id, load.get(id) + 1); }
+      const room = c => slotList(c).length - load.get(c.id);
+      const guest = guestRoom();
       for (const e of eggs) {
-        if (e.tmp || (e.at !== R.ch.id && (roomOf(e) !== R.ch || e.state === 'gone'))) continue;
-        if (!spare.length) break;
-        e.tmp = spare.slice().sort((a, b) => a.eggs.length / slotList(a).length - b.eggs.length / slotList(b).length)[0].id;
+        if (e.tmp || e.state === 'gone') continue;
+        const r = e.at ? roomById(e.at) : roomOf(e);
+        if (!r || !wetRoom(r, R.target) || !spare.length) continue;
+        let to = spare.slice().sort((a, b) => room(b) - room(a))[0];
+        if (room(to) <= 0 && guest && !wetRoom(guest, R.target) && !load.has(guest.id)) { load.set(guest.id, guest.eggs.length); spare.push(guest); to = guest; }
+        e.tmp = to.id; load.set(to.id, load.get(to.id) + 1);
       }
     }
   }
   if (R.phase === 'rain' && now > R.until) R.phase = 'out';
-  if (R.phase === 'out' && R.fade <= 0 && R.level <= 0) {
+  if (R.phase === 'out' && R.fade <= 0 && (!R.stream || R.wy >= R.base)) {
     for (const e of eggs) e.tmp = null;
     rain = null;
     const [lo, hi] = RAIN_GAP[rainMode] || RAIN_GAP.rare;
     nextRain = now + lo + Math.random() * (hi - lo);
   }
+}
+/** The lowest dug point of the nest (its centre y), and the dug cell there. */
+function deepestCell() {
+  for (let r = ROWS - 1; r >= AIR; r--) {
+    let best = -1, bd = Infinity;
+    for (let c = 0; c < GX; c++) if (dug[r * GX + c]) { const d = Math.abs(c - nest.entrance); if (d < bd) { bd = d; best = c; } }
+    if (best >= 0) return { x: cellX(best), y: cellY(r) };
+  }
+  return null;
+}
+function nestBottom() { const d = deepestCell(); return d ? d.y + CH * 0.8 : H; }
+function wetRoom(ch, wy) { return roomGeo(ch).floor > wy - 4; }
+function floodedAt(ch) { return !!(rain && rain.stream && rain.wet > rain.stream.total * 0.5 && rain.phase === 'rain' && wetRoom(ch, rain.target)); }
+function pointAt(pts, s) {
+  for (let k = 1; k < pts.length; k++) {
+    const ax = pts[k - 1].x, ay = pts[k - 1].y, d = Math.hypot(pts[k].x - ax, pts[k].y - ay);
+    if (s <= d || k === pts.length - 1) { const u = d ? Math.min(1, s / d) : 0; return { x: ax + (pts[k].x - ax) * u, y: ay + (pts[k].y - ay) * u, dx: d ? (pts[k].x - ax) / d : 0, dy: d ? (pts[k].y - ay) / d : 1 }; }
+    s -= d;
+  }
+  return { x: pts[0].x, y: pts[0].y, dx: 0, dy: 1 };
 }
 function clearRain() { if (rain && rain.phase !== 'out') { rain.phase = 'out'; } }
 function hitClouds(x, y) {
@@ -1659,59 +1693,56 @@ function drawClouds() {
   ctx.stroke();
   ctx.restore();
 }
-function drawWater() {   // drawn behind the soil, so it only shows in the tunnels
-  const R = rain;
-  if (R.stream && R.flow > 0) {
-    const pts = R.stream.pts;
-    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-    let left = R.flow;
-    const surface = R.ch && R.level > 0 ? floodTop(R) : Infinity;
-    for (let k = 1; k < pts.length; k++) {
-      if (pts[k].y > surface) break;                    // it disappears into the pool
-      const d = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
-      if (left < d) { const u = left / (d || 1); ctx.lineTo(pts[k - 1].x + (pts[k].x - pts[k - 1].x) * u, pts[k - 1].y + (pts[k].y - pts[k - 1].y) * u); break; }
-      left -= d; ctx.lineTo(pts[k].x, pts[k].y);
+/** The tunnels' own shape (the circles they were carved with), for clipping the water to them. */
+let holes = null;
+function holePath() {
+  if (holes) return holes;
+  holes = new Path2D();
+  const rad = Math.max(CW, CH) * 0.78;
+  for (let i = AIR * GX; i < dug.length; i++) if (dug[i]) { const c = i % GX, r = (i - c) / GX, px = cellX(c), py = cellY(r); holes.moveTo(px + rad, py); holes.arc(px, py, rad, 0, 7); }
+  return holes;
+}
+function drawWater() {   // over the soil, clipped to the tunnels' round shape
+  const R = rain, S = R.stream;
+  if (!S) return;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.clip(holePath());
+  if (R.wet > 0) {                                      // the wet streak the drops leave behind
+    ctx.beginPath(); ctx.moveTo(S.pts[0].x, S.pts[0].y);
+    let left = R.wet;
+    for (let k = 1; k < S.pts.length; k++) {
+      const d = Math.hypot(S.pts[k].x - S.pts[k - 1].x, S.pts[k].y - S.pts[k - 1].y);
+      if (left < d) { const u = left / (d || 1); ctx.lineTo(S.pts[k - 1].x + (S.pts[k].x - S.pts[k - 1].x) * u, S.pts[k - 1].y + (S.pts[k].y - S.pts[k - 1].y) * u); break; }
+      left -= d; ctx.lineTo(S.pts[k].x, S.pts[k].y);
     }
-    ctx.strokeStyle = 'rgba(96,160,220,.55)'; ctx.lineWidth = 4; ctx.stroke();
-    ctx.setLineDash([4, 9]); ctx.lineDashOffset = -t * 0.06;
-    ctx.strokeStyle = 'rgba(220,240,255,.7)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(110,165,225,.22)'; ctx.lineWidth = 6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(190,225,255,.3)'; ctx.lineWidth = 1.4; ctx.stroke();
+  }
+  if (R.wy < H) {                                       // the pool: one level for the whole nest
+    const surf = x => R.wy + Math.sin(x * 0.07 + t * 0.003) * 1.1 + Math.sin(x * 0.19 - t * 0.005) * 0.5;
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 6; x += 6) ctx.lineTo(x, surf(x));
+    ctx.lineTo(W, H); ctx.closePath();
+    const g = ctx.createLinearGradient(0, R.wy, 0, Math.max(R.wy + 1, R.base));
+    g.addColorStop(0, 'rgba(82,148,214,.8)'); g.addColorStop(1, 'rgba(30,72,134,.9)');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath();
+    for (let x = 0; x <= W + 6; x += 6) ctx.lineTo(x, surf(x));
+    ctx.strokeStyle = 'rgba(225,242,255,.8)'; ctx.lineWidth = 1.2; ctx.stroke();
+    for (const r of R.rips) {                           // rings where drops land
+      ctx.strokeStyle = 'rgba(230,245,255,' + (r.a * 0.8).toFixed(2) + ')'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, 2 + (1 - r.a) * 9, 0.8 + (1 - r.a) * 2, 0, 0, 7); ctx.stroke();
+    }
+  }
+  for (const d of R.drips) {                            // the drops: stretched the faster they run, with a glint
+    if (d.x == null) continue;
+    const L = d.len * (0.6 + d.v * 0.25), ang = Math.atan2(d.dy, d.dx);
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(ang);
+    ctx.fillStyle = 'rgba(130,190,250,.95)';
+    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-0.4, -2.8, 2.4, 0); ctx.quadraticCurveTo(-0.4, 2.8, -L, 0); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(0.6, -0.8, 0.8, 0, 7); ctx.fill();
     ctx.restore();
   }
-}
-function floodTop(R) { const g = roomGeo(R.ch), bottom = g.y + g.ryb + CH; return bottom - (g.ry + g.ryb + CH * 1.5) * R.level; }
-/** The water in the flooded room: the room's own rounded shape, filled up to a flat, rippling surface. */
-function drawFlood() {
-  const R = rain;
-  if (!R || !R.ch || R.level <= 0) return;
-  const g = roomGeo(R.ch), rad = Math.max(CW, CH) * 0.78 - 0.5;
-  const bottom = g.y + g.ryb + CH, top = floodTop(R);
-  const surf = x => top + Math.sin(x * 0.09 + t * 0.004) * 1.2;
-  ctx.save();
-  ctx.beginPath();                                       // only below the surface
-  ctx.moveTo(g.x - g.rx - 40, H);
-  for (let x = g.x - g.rx - 40; x <= g.x + g.rx + 40; x += 5) ctx.lineTo(x, surf(x));
-  ctx.lineTo(g.x + g.rx + 40, H); ctx.closePath(); ctx.clip();
-  ctx.beginPath();                                       // the room's dug cells (and any tunnel mouth beside it)
-  const c0 = Math.max(0, Math.floor((g.x - g.rx) / CW) - 3), c1 = Math.min(GX - 1, Math.ceil((g.x + g.rx) / CW) + 3);
-  const r0 = Math.max(AIR, cellAt(0, top) / GX | 0), r1 = Math.min(ROWS - 1, cellAt(0, bottom + CH) / GX | 0);
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-    if (!dug[r * GX + c]) continue;
-    const px = cellX(c), py = cellY(r);
-    ctx.moveTo(px + rad, py); ctx.arc(px, py, rad, 0, 7);
-  }
-  ctx.fillStyle = 'rgba(66,124,192,.62)'; ctx.fill();
-  ctx.restore();
-  ctx.save();                                            // the surface line, only where there is water under it
-  ctx.beginPath();
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-    if (dug[r * GX + c]) { const px = cellX(c), py = cellY(r); ctx.moveTo(px + rad, py); ctx.arc(px, py, rad, 0, 7); }
-  }
-  ctx.clip();
-  ctx.strokeStyle = 'rgba(225,242,255,.75)'; ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  for (let x = g.x - g.rx - 40; x <= g.x + g.rx + 40; x += 5) ctx.lineTo(x, surf(x));
-  ctx.stroke();
   ctx.restore();
 }
 // ------------------------------------------------------------------ the earthworm
@@ -1876,6 +1907,7 @@ function renderSoil() {
   carve(all);
 }
 function carve(list) {
+  holes = null;
   if (!soilC || !list.length) return;
   const x = soilC.getContext('2d');
   x.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -2079,12 +2111,11 @@ function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.drawImage(backC, 0, 0, W, H);
   if (rain) drawClouds();
-  // behind the soil, so they only show in the tunnels
-  if (rain) drawWater();
+  // behind the soil, so it only shows in the tunnels
   if (anteater && anteater.tongue) drawTongue();
   if (soilC) ctx.drawImage(soilC, 0, 0, W, H);
   if (!nest) return;
-  if (rain) drawFlood();
+  if (rain) drawWater();
   drawSurface();
   drawPantry(); drawBrood();
   if (worm) drawWorm(worm);
@@ -2359,7 +2390,7 @@ function dropEgg(e, x, y) {
   if (e.kind === 'search') { e.state = 'grass'; e.vy = 0; layoutGrass(false); return; }
   const ch = roomAt(x, y);
   const fits = ch && (ch.type === 'nursery' || (ch.type === 'guest' && e.kind === 'visitor'));
-  if (fits && !(rain && rain.ch === ch && rain.level > 0.04)) {
+  if (fits && !floodedAt(ch)) {
     if (e.kind === 'resident') {
       e.home = ch.id; e.tmp = null;
       if (!pins.includes(e.key)) { pins.push(e.key); store.set('pins', pins); }
