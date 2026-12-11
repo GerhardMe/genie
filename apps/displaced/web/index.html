@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Displaced</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d12; overscroll-behavior: none; }
+  canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #loading { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; background: #0b0d12; color: #8a93a6; font: 15px system-ui, sans-serif;
+    text-align: center; padding: 24px; box-sizing: border-box; }
+  #loading h1 { margin: 0; font: 600 22px system-ui, sans-serif; color: #c9d0dc; letter-spacing: .04em; }
+  #bar { width: min(320px, 70vw); height: 6px; border-radius: 3px; background: #20252f; overflow: hidden; }
+  #fill { width: 0; height: 100%; background: #96aac8; transition: width .2s; }
+  #bar.busy #fill { width: 30%; animation: busy 1.2s ease-in-out infinite; transition: none; }
+  @keyframes busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  #error { display: none; max-width: 640px; color: #f08a8a; font: 13px ui-monospace, monospace; white-space: pre-wrap;
+    user-select: text; -webkit-user-select: text; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="loading">
+  <h1>Displaced</h1>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="status">Starting…</div>
+  <div id="error"></div>
+</div>
+<script src="touch.js"></script>
+<script>
+(function () {
+  'use strict';
+  var loading = document.getElementById('loading'), bar = document.getElementById('bar'),
+      fill = document.getElementById('fill'), status = document.getElementById('status'),
+      errorBox = document.getElementById('error');
+  var failed = false;
+
+  function show(text, share) {          // share 0..1, or null for "busy, no measure"
+    if (failed) return;
+    status.textContent = text;
+    bar.classList.toggle('busy', share == null);
+    if (share != null) fill.style.width = Math.round(share * 100) + '%';
+  }
+  function fail(text) {
+    failed = true;
+    loading.style.display = 'flex';
+    bar.style.display = 'none';
+    status.textContent = 'Something went wrong';
+    errorBox.style.display = 'block';
+    errorBox.textContent += (errorBox.textContent ? '\n' : '') + text;
+  }
+  window.addEventListener('error', function (e) { fail(e.message || String(e.error || e)); });
+  window.addEventListener('unhandledrejection', function (e) { fail(String(e.reason && (e.reason.stack || e.reason))); });
+
+  // The game in full screen, the screen kept on while it runs (window.genie only exists in the app).
+  if (window.genie) { genie.screen.fullscreen(true); genie.screen.keepOn(true); }
+
+  // Threads need SharedArrayBuffer, which a browser gives only a page served cross-origin isolated;
+  // Android's WebView gives it to none, so the app runs the one-thread build.
+  var threads = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated !== false;
+  var build = threads ? 'game-mt.js' : 'game-st.js';
+  console.log('Displaced: ' + (threads ? 'threaded' : 'one-thread') + ' build');
+
+  window.Module = {
+    canvas: document.getElementById('canvas'),
+    arguments: window.__args || [],
+    preRun: [function () {
+      ENV.SDL_EMSCRIPTEN_ASYNCIFY = '0';     // only the game loop yields (emscripten_sleep)
+      ENV.DISPLACED_DISPLAY = 'sdl';          // the GL canvas wants desktop OpenGL; SDL's renderer draws via WebGL
+    }],
+    print: function (t) {
+      console.log(t);
+      if (/^Entering game loop/.test(t)) loading.style.display = 'none';
+      else if (/^Map loaded|^Loading|^Level ready/.test(t)) show('Building the world…', null);
+    },
+    printErr: function (t) { console.log(t); },
+    setStatus: function (t) {
+      var m = /\((\d+)\/(\d+)\)/.exec(t || '');
+      if (m) show('Loading ' + (m[2] / 1048576).toFixed(0) + ' MB…', +m[1] / +m[2]);
+      else if (t) show(t.replace(/\.\.\.$/, '…'), null);
+      else show('Building the world…', null);
+    },
+    monitorRunDependencies: function () {},
+    onAbort: function (what) { fail('Aborted: ' + what); },
+  };
+
+  function load(src, then) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = then;
+    s.onerror = function () { fail('Could not load ' + src); };
+    document.body.appendChild(s);
+  }
+  show('Loading…', 0);
+  load('assets.js', function () { load(build); });
+})();
+</script>
+</body>
+</html>
