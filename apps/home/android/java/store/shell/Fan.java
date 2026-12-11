@@ -56,7 +56,6 @@ final class Fan extends View {
         glyph.setStrokeJoin(Paint.Join.ROUND);
         glyph.setStrokeWidth(1.6f);   // as the ring's, so the sign sits exactly over it
         label.setTextAlign(Paint.Align.CENTER);
-        hand.setColor(Look.ACCENT);
         hand.setStrokeWidth(Math.max(1f, 1.4f * density));
         hand.setStrokeCap(Paint.Cap.ROUND);
         label.setTextSize(17 * density);
@@ -84,6 +83,7 @@ final class Fan extends View {
         outside = false;
         this.held = held;
         int fg = look.ringLine();
+        hand.setColor(fg);
         line.setColor(fg);
         line.setAlpha(150);
         glyph.setColor(fg);
@@ -314,6 +314,12 @@ final class Fan extends View {
         // the circles, growing out of the icon
         line.setAlpha(Math.round(150 * clamp(t * 2)));
         for (float r : radii) c.drawCircle(cx, cy, r * grow, line);
+        // opening: a faint pulse runs out past the circle and fades, as on a scope
+        if (!closing && t < 1) {
+            line.setAlpha(Math.round(110 * (1 - t)));
+            c.drawCircle(cx, cy, radii.get(0) * (0.4f + 0.9f * t) + icon, line);
+            line.setAlpha(150);
+        }
         // a fine tick outside the outer circle for each app: a dial for the apps
         float outerR = radii.get(0) * grow;
         for (int i = 0; i < px.length; i++) {

@@ -121,6 +121,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private Gear gear, widgetsBtn;
     private View searchLine;
     private LinearLayout drawer, updateRow;
+    private View grabberView;
     private EditText search;
     private TextView updateText, updateGo, updateX;
     private GridView list;
@@ -293,9 +294,18 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         anchor = new View(this);
         root.addView(anchor, new FrameLayout.LayoutParams(1, 1));
 
+        // the list of all apps: a card of paper over the page (as Fishtank's), not the whole screen
         drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
         drawer.setClickable(true);   // touches on it don't reach the page below
+        drawer.setElevation(dp(14));
+        drawer.setClipToOutline(true);
+        View grabber = new View(this);   // a short line at its top: it can be pulled
+        grabberView = grabber;
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(36), Math.max(2, dp(2.5f)));
+        gp.gravity = Gravity.CENTER_HORIZONTAL;
+        gp.topMargin = dp(10);
+        drawer.addView(grabber, gp);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -383,7 +393,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             }
         });
         drawer.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(drawer, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
         drawer.setVisibility(View.INVISIBLE);
         fan = new Fan(this, this);
         root.addView(fan, new FrameLayout.LayoutParams(-1, -1));
@@ -433,13 +443,22 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
                 rebuildHome();
             });
         }
-        drawer.setPadding(0, insetTop, 0, 0);
-        list.setPadding(dp(8), 0, dp(8), insetBottom + dp(16));
+        FrameLayout.LayoutParams sheet = (FrameLayout.LayoutParams) drawer.getLayoutParams();
+        int sheetH = Math.round(h * 0.64f), margin = dp(10);
+        if (sheet.height != sheetH || sheet.bottomMargin != insetBottom + margin) {
+            sheet.height = sheetH;
+            sheet.leftMargin = margin;
+            sheet.rightMargin = margin;
+            sheet.bottomMargin = insetBottom + margin;
+            drawer.setLayoutParams(sheet);
+        }
+        list.setPadding(dp(8), 0, dp(8), dp(12));
     }
 
     /** Colours from the look: drawer, search, buttons, labels, the system bars' icons. */
     private void style() {
-        drawer.setBackgroundColor(look.panel);
+        drawer.setBackground(round(look.panel, 24));
+        grabberView.setBackground(round((look.text & 0x00FFFFFF) | 0x55000000, 2));
         search.setTextColor(look.text);
         search.setHintTextColor(look.subtext);
         gear.setColor(look.text);
@@ -447,7 +466,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         searchLine.setBackgroundColor((look.text & 0x00FFFFFF) | 0x40000000);
         updateRow.setBackground(round(look.field, 16));
         updateText.setTextColor(look.text);
-        updateGo.setTextColor(look.dark ? 0xFF101216 : 0xFFFFFFFF);
+        updateGo.setTextColor(look.panelSolid);
         updateGo.setBackground(round(look.accent, 20));
         updateX.setTextColor(look.subtext);
         list.setNumColumns(look.cols);
@@ -466,7 +485,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     /** Status and navigation bar icons: dark on a light wallpaper or an open light drawer. */
     @SuppressWarnings("deprecation")
     private void bars() {
-        boolean darkIcons = progress > 0.5f ? !look.dark : look.darkHomeText;
+        boolean darkIcons = look.darkHomeText;   // the status bar is always over the wallpaper
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | NO_NAV;
         if (darkIcons) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
@@ -1325,13 +1344,16 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
 
     private void setProgress(float p) {
         progress = Math.max(0, Math.min(1, p));
-        float h = root.getHeight() > 0 ? root.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        float h = drawer.getHeight() > 0 ? drawer.getHeight() + dp(10) + insetBottom
+                : getResources().getDisplayMetrics().heightPixels;
         drawer.setTranslationY((1 - progress) * h);
         drawer.setVisibility(progress > 0 ? View.VISIBLE : View.INVISIBLE);
-        grid.setAlpha(1 - progress);
-        grid.setTranslationY(-progress * dp(48));
+        // the page stays, a little back; the ring (under the card) folds away
+        grid.setAlpha(1 - 0.45f * progress);
+        grid.setTranslationY(-progress * dp(16));
         ring.setAlpha(1 - progress);
-        ring.setTranslationY(-progress * dp(48));
+        ring.setScaleX(1 - 0.08f * progress);
+        ring.setScaleY(1 - 0.08f * progress);
         bars();
     }
 

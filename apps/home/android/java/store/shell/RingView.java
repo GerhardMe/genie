@@ -31,7 +31,11 @@ final class RingView extends View {
 
     private List<Cats.Cat> cats = new ArrayList<>();
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), glyph = new Paint(Paint.ANTI_ALIAS_FLAG),
-            dot = new Paint(Paint.ANTI_ALIAS_FLAG), mark = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dot = new Paint(Paint.ANTI_ALIAS_FLAG), mark = new Paint(Paint.ANTI_ALIAS_FLAG),
+            tick = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** The dial inside the ring: its turn in degrees, which follows the category pressed or open. */
+    private float dialTurn, dialFrom, dialTo;
+    private ValueAnimator dialAnim;
     private final RectF oval = new RectF();
     private final float density;
     private final int slop;
@@ -60,7 +64,7 @@ final class RingView extends View {
         glyph.setStrokeWidth(1.6f);   // in icon units (24 across), Cats.Cat.draw scales it
         mark.setStyle(Paint.Style.STROKE);
         mark.setStrokeCap(Paint.Cap.ROUND);
-        mark.setColor(Look.ACCENT);
+        tick.setStrokeCap(Paint.Cap.ROUND);
         setLongClickable(true);
     }
 
@@ -70,9 +74,28 @@ final class RingView extends View {
         return glyphSize;
     }
 
+    /** The dial turns so its long mark points at category i (or back to the top for -1). */
+    private void turnDial(int i) {
+        float target = i < 0 ? 0 : (float) Math.toDegrees(angle(i)) + 90;
+        while (target - dialTurn > 180) target -= 360;
+        while (target - dialTurn < -180) target += 360;
+        if (dialAnim != null) dialAnim.cancel();
+        dialFrom = dialTurn;
+        dialTo = target;
+        dialAnim = ValueAnimator.ofFloat(0, 1);
+        dialAnim.setDuration(420);
+        dialAnim.setInterpolator(new android.view.animation.OvershootInterpolator(1.2f));
+        dialAnim.addUpdateListener(a -> {
+            dialTurn = dialFrom + (dialTo - dialFrom) * (float) a.getAnimatedValue();
+            invalidate();
+        });
+        dialAnim.start();
+    }
+
     /** The open category's circle is closing: the others unfold again. */
     void unfocus() {
         foldTo(0);
+        turnDial(-1);
     }
 
     private void foldTo(float target) {
@@ -102,7 +125,10 @@ final class RingView extends View {
         line.setColor(fg);
         line.setAlpha(170);
         line.setStrokeWidth(Math.max(1f, 1.2f * density));
-        mark.setStrokeWidth(Math.max(1.5f, 1.6f * density));
+        mark.setStrokeWidth(Math.max(1f, 1.1f * density));
+        mark.setColor(fg);
+        tick.setColor(fg);
+        tick.setStrokeWidth(Math.max(1f, 0.8f * density));
         glyph.setColor(fg);
         dot.setColor(fg);
         setContentDescription("Ring: " + cats.size() + " categories");
@@ -151,6 +177,27 @@ final class RingView extends View {
         if (n == 0) {
             c.drawArc(oval, -90, 360 * intro, false, line);
             return;
+        }
+        // the dial: fine ticks inside the ring, every fifth longer, one long mark that turns to the category
+        // pressed or open; coming home the ticks draw round with the arcs
+        float rIn = radius - glyphSize * 1.3f;
+        if (rIn > glyphSize * 2) {
+            int ticks = 72;
+            for (int k = 0; k < ticks; k++) {
+                if (k / (float) ticks > intro) break;
+                double a = Math.toRadians(k * 360f / ticks + dialTurn - 90);
+                boolean major = k % 6 == 0, marker = k == 0;
+                float len = (marker ? 9 : major ? 5 : 2.5f) * density;
+                tick.setAlpha(marker ? 230 : major ? 110 : 60);
+                float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
+                c.drawLine(cx + cs * rIn, cy + sn * rIn, cx + cs * (rIn - len), cy + sn * (rIn - len), tick);
+            }
+        }
+        // coming home a small dot runs once round the ring and settles at the top, like a satellite
+        if (intro < 1) {
+            double a = Math.toRadians(360 * intro * intro - 90);
+            dot.setAlpha(255);
+            c.drawCircle(cx + (float) Math.cos(a) * radius, cy + (float) Math.sin(a) * radius, 2.2f * density, dot);
         }
         // the circle in arcs, a gap around each icon; coming home each arc grows from its start
         float gap = (float) Math.toDegrees(2 * Math.asin(Math.min(1, glyphSize * 0.85f / radius)));
@@ -231,6 +278,8 @@ final class RingView extends View {
         if (opener.openFan(cat, x, y, held)) {
             focus = which;
             foldTo(1);
+        } else {
+            turnDial(-1);
         }
     }
 
@@ -251,6 +300,7 @@ final class RingView extends View {
                 downX = e.getX();
                 downY = e.getY();
                 getParent().requestDisallowInterceptTouchEvent(true);   // no drawer swipe from an icon
+                turnDial(down);
                 postDelayed(hold, 160);
                 invalidate();
                 return true;
@@ -283,6 +333,7 @@ final class RingView extends View {
                 centreDown = false;
                 if (down >= 0) {
                     down = -1;
+                    turnDial(-1);
                     invalidate();
                     return true;
                 }

@@ -25,17 +25,15 @@ final class Look {
     String sort = "used";
     static final String[] SORTS = {"used", "name", "least"};
     static final String[] SORT_NAMES = {"Most used", "A–Z", "Least used"};
-    /** Arch's blue: a touch of it where the finger points (the line to the chosen app). */
-    static final int ACCENT = 0xFF1793D1;
     String icons = "colour", shape = "system";
     boolean labels = true;
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
     // the ring: centred, as far from the bottom as from the sides, so its size is its place; shadow and colours as Time's widgets
-    float ringSize = 0.8f, ringShadow = 0.5f;
+    float ringSize = 0.9f, ringShadow = 0.5f;
     int ringColor, ringShadowColor;   // 0: automatic (white, or dark on a light wallpaper)
     /** Ring colour pairs (line, shadow), Time's light ones and its plain white. */
-    static final int[][] RING_PAIRS = {{0xFFFFFFFF, 0xFF000000}, {ACCENT, 0xFF0B1E2B}, {0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446},
+    static final int[][] RING_PAIRS = {{0xFFFFFFFF, 0xFF000000}, {0xFFFFFFFF, 0xFF5C5C5C}, {0xFFF4F1EA, 0xFF5E5446},
             {0xFFEEF1EE, 0xFF465448}, {0xFFEEF1F5, 0xFF46526A}, {0xFFFBEFE9, 0xFF7A4A38}, {0xFF111111, 0xFFFFFFFF},
             {0xFF5C5C5C, 0xFFFFFFFF}};
 
@@ -54,7 +52,7 @@ final class Look {
         l.shape = p.getString("shape", "system");
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
-        l.ringSize = p.getFloat("ringSize", 0.8f);
+        l.ringSize = p.getFloat("ringWidth", 0.9f);   // (ringSize was an older, smaller scale)
         l.ringShadow = p.getFloat("ringShadow", 0.5f);
         l.ringColor = p.getInt("ringColor", 0);
         l.ringShadowColor = p.getInt("ringShadowColor", 0);
@@ -65,7 +63,7 @@ final class Look {
     void save(Context c) {
         prefs(c).edit().putInt("cols", cols).putInt("rows", rows).putString("icons", icons)
                 .putString("shape", shape).putBoolean("labels", labels)
-                .putFloat("labelShadow", labelShadow).putFloat("ringSize", ringSize).putString("sort", sort)
+                .putFloat("labelShadow", labelShadow).putFloat("ringWidth", ringSize).putString("sort", sort)
                 .putFloat("ringShadow", ringShadow).putInt("ringColor", ringColor)
                 .putInt("ringShadowColor", ringShadowColor).apply();
     }
@@ -88,7 +86,7 @@ final class Look {
 
     /** The largest ring, a share of the width. */
     static float ringMax(float screenW, float density) {
-        return 0.94f;   // the circles of apps run off the screen's edge where they must, so any size fits
+        return 1f;   // the circles of apps run off the screen's edge where they must, so any size fits
     }
 
     /** The ring's size, kept within what fits. */
@@ -177,7 +175,7 @@ final class Look {
         int bg = dark ? NIGHT_BG : DAY_BG, fg = dark ? NIGHT_FG : DAY_FG;
         // as Time's CSS: soft text, fills and lines mixed from the two (more of the text at night)
         int field = mix(fg, bg, dark ? 0.17f : 0.11f);
-        set(bg & 0x00FFFFFF | 0xF5000000, fg, mix(fg, bg, dark ? 0.82f : 0.78f), ACCENT, field, field, fg);
+        set(bg & 0x00FFFFFF | 0xF5000000, fg, mix(fg, bg, dark ? 0.82f : 0.78f), fg, field, field, fg);   // Time's main button: the text colour
     }
 
     /** a over b: the share of a. */
