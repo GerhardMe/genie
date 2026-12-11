@@ -72,6 +72,8 @@
       ENV.DISPLACED_DISPLAY = 'sdl';          // the GL canvas wants desktop OpenGL; SDL's renderer draws via WebGL
       // The game draws in CSS pixels; the ray tracer traces a column per screen pixel.
       ENV.DISPLACED_COLUMNS = window.__columns || String(Math.min(4, window.devicePixelRatio || 1));
+      // Tests may set more (e.g. DISPLACED_TRACER for --strips-save).
+      if (window.__env) for (var k in window.__env) ENV[k] = String(window.__env[k]);
     }],
     print: function (t) {
       console.log(t);
@@ -89,6 +91,39 @@
     onAbort: function (what) { fail('Aborted: ' + what); },
   };
 
+  // WebGPU for the GPU ray tracer, where the browser has it: the device is made here (its
+  // promises before the game starts) and handed over as Module.webgpuDevice; the game's
+  // canvas then has compute (platform/webgpu_compute.*). Without it, or if anything fails,
+  // the game traces on the CPU as before. ?webgpu=0 (or window.__webgpu = false) leaves it off.
+  function webgpu() {
+    var off = window.__webgpu === false || /[?&]webgpu=0/.test(location.search);
+    if (off || !navigator.gpu) {
+      window.__webgpuStatus = off ? 'off (?webgpu=0)' : 'no (navigator.gpu missing)';
+      return Promise.resolve();
+    }
+    var timeout = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 4000); });
+    return Promise.race([navigator.gpu.requestAdapter(), timeout]).then(function (a) {
+      if (!a) { window.__webgpuStatus = 'no adapter'; return; }
+      // A software one (SwiftShader: the CPU emulating a GPU) is far slower than the CPU's own
+      // ray tracer; only on request (?webgpu=1, or window.__webgpu = true in tests).
+      var info = a.info || {}, forced = window.__webgpu === true || /[?&]webgpu=1/.test(location.search);
+      if (!forced && (info.isFallbackAdapter || a.isFallbackAdapter || /swiftshader/i.test(info.vendor + ' ' + info.description))) {
+        window.__webgpuStatus = 'software only (' + (info.vendor || 'fallback adapter') + '; ?webgpu=1 uses it)';
+        return;
+      }
+      var L = a.limits;
+      return a.requestDevice({requiredLimits: {
+        maxStorageBufferBindingSize: L.maxStorageBufferBindingSize,
+        maxBufferSize: L.maxBufferSize,
+      }}).then(function (d) {
+        var i = a.info || {};
+        Module.webgpuDevice = d;
+        Module.webgpuName = [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'adapter';
+        window.__webgpuStatus = 'yes';
+      });
+    }).catch(function (e) { window.__webgpuStatus = 'error: ' + (e && e.message || e); });
+  }
+
   function load(src, then) {
     var s = document.createElement('script');
     s.src = src;
@@ -97,7 +132,7 @@
     document.body.appendChild(s);
   }
   show('Loading…', 0);
-  load('assets.js', function () { load(build); });
+  webgpu().then(function () { load('assets.js', function () { load(build); }); });
 })();
 </script>
 </body>

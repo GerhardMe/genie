@@ -1,7 +1,7 @@
-// What this browser offers a GPU port: WebGPU (its adapter and the limits the
-// ray tracer needs: 14 storage buffers in a pass, 64-wide workgroups with
-// shared memory), WebGL2, and threads. Shown under the top buttons while
-// Debug is on, so the phone can tell what a port could use.
+// What this browser offers the GPU ray tracer: WebGPU (its adapter and the
+// limits the tracer needs: 6 storage buffers in a pass after merging, 64-wide
+// workgroups with shared memory), WebGL2, threads, and which ray tracer runs
+// (CPU or WebGPU). Shown under the top buttons while Debug is on.
 (function () {
   'use strict';
   const box = document.createElement('div');
@@ -10,7 +10,9 @@
     'font:11px ui-monospace,monospace;color:#9fb0c8;background:rgba(10,12,18,.8);padding:6px 8px;' +
     'border-radius:6px;white-space:pre-wrap;pointer-events:none';
   const lines = [];
-  const put = s => { lines.push(s); box.textContent = lines.join('\n'); };
+  let last = ''; // which ray tracer runs (below), the last line
+  const show = () => { box.textContent = lines.concat(last ? [last] : []).join('\n'); };
+  const put = s => { lines.push(s); show(); };
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(box));
   put('threads: ' + (typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated ? 'yes' : 'no') +
       ', cores ' + (navigator.hardwareConcurrency || '?'));
@@ -31,9 +33,27 @@
         ', invocations ' + L.maxComputeInvocationsPerWorkgroup);
     put('  features: ' + [...a.features].join(' '));
   }).catch(e => put('WebGPU: error ' + e.message));
+  // Which ray tracer runs: the game's WebGPU compute counts its dispatches and reads each
+  // frame (Module.webgpuStats, platform/webgpu_compute.js); none in a frame: the CPU traced.
+  const tracer = () => {
+    const st = window.Module && Module.webgpuStats;
+    let t;
+    if (!window.Module || !Module.webgpuDevice) t = 'CPU (no WebGPU device: ' + (window.__webgpuStatus || '?') + ')';
+    else if (!st) t = 'CPU (WebGPU not taken up)';
+    else if (st.failed) t = 'CPU (WebGPU failed, see the console)';
+    else if (st.dispatches > 0) t = 'WebGPU (' + st.dispatches + ' dispatches a frame, ' + st.waitMs.toFixed(1) + ' ms waiting)';
+    else t = 'CPU (WebGPU ready)';
+    last = 'ray tracer: ' + t;
+    show();
+  };
   // Debug (G) shows it.
-  let on = false;
+  let on = false, timer = 0;
   window.addEventListener('keydown', e => {
-    if (e.code === 'KeyG') { on = !on; box.style.display = on ? 'block' : 'none'; }
+    if (e.code === 'KeyG') {
+      on = !on;
+      box.style.display = on ? 'block' : 'none';
+      clearInterval(timer);
+      if (on) { tracer(); timer = setInterval(tracer, 500); }
+    }
   });
 })();
