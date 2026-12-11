@@ -67,6 +67,7 @@
     arguments: window.__args || [],
     preRun: [function () {
       ENV.SDL_EMSCRIPTEN_ASYNCIFY = '0';     // only the game loop yields (emscripten_sleep)
+      ENV.DISPLACED_MINIMAP_SCALE = '2';      // the minimap painted at twice its size: the canvas has the screen's pixels
       ENV.DISPLACED_DISPLAY = 'sdl';          // the GL canvas wants desktop OpenGL; SDL's renderer draws via WebGL
     }],
     print: function (t) {
