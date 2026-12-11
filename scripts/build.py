@@ -37,6 +37,7 @@ TEMPLATE = ROOT / "template"
 GENIE = ROOT / "genie"   # the store app: its pages (genie/web) on the shared shell, branded from store.yml
 WORK = ROOT / "build"
 SITE = ROOT / "_site"
+SOURCES = ROOT / ".sources"   # apps whose web/ comes from another repo (`source:` in app.yml), fetched here
 FDROID = WORK / "fdroid"
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
@@ -111,15 +112,23 @@ def load_apps() -> list[dict]:
             raise SystemExit(f"{yml}: unknown capabilities {unknown}; known: {', '.join(set(CAPABILITIES) - APP_ONLY)}")
         meta["internet"] = "internet" in meta["capabilities"]
         meta.setdefault("icon", meta["name"][:1].upper())
+        if meta.get("orientation") not in (None, "landscape", "portrait"):
+            raise SystemExit(f"{yml}: orientation must be landscape or portrait, got {meta['orientation']!r}")
         app_id = meta.get("id", "")
         if not ID_RE.match(app_id):
             raise SystemExit(f"{yml}: 'id' must be a package name like com.example.app, got {app_id!r}")
         if app_id in seen or app_id == (yaml.safe_load((ROOT / "store.yml").read_text()) or {}).get("id"):
             raise SystemExit(f"{yml}: duplicate id {app_id}")
         seen.add(app_id)
-        if not (folder / "web" / "index.html").is_file():
+        fetched = 0
+        if meta.get("source"):
+            try:
+                meta["web"], fetched = fetch_source(meta)
+            except SourceError as e:   # reported as this app's failure; the others still publish
+                meta["source_error"] = str(e)
+        elif not (folder / "web" / "index.html").is_file():
             raise SystemExit(f"{folder}: missing web/index.html")
-        meta["versionCode"], meta["versionName"] = version_for(folder, shell_paths(meta["capabilities"]))
+        meta["versionCode"], meta["versionName"] = version_for(folder, shell_paths(meta["capabilities"]), fetched)
         apps.append(meta)
     return apps
 
@@ -145,11 +154,12 @@ def in_shell(path: str, caps: list[str]) -> bool:
         path == SHELL + f for c, fs in CAP_FILES.items() if c not in caps for f in fs)
 
 
-def version_for(folder: Path, shared: list[str] | None = None) -> tuple[int, str]:
+def version_for(folder: Path, shared: list[str] | None = None, newer: int = 0) -> tuple[int, str]:
     """Version = time of the last commit touching the app (or the shared template).
 
     Monotonic without anyone bumping numbers by hand: every change to an app, or to
-    the shell all apps share, becomes an update on the phone.
+    the shell all apps share, becomes an update on the phone. `newer`: the time of the
+    commit an app's fetched web/ comes from (`source:`), when that is later.
     """
     paths = [str(folder.relative_to(ROOT)), *(shared if shared is not None else ["template"])]
     try:
@@ -160,8 +170,58 @@ def version_for(folder: Path, shared: list[str] | None = None) -> tuple[int, str
         ts = 0
     if ts == 0:  # uncommitted / no git: use now
         ts = int(dt.datetime.now(dt.timezone.utc).timestamp())
+    ts = max(ts, newer)
     when = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
     return ts // 60, when.strftime("%Y.%m.%d-%H%M")
+
+
+# ---------------------------------------------------------------- apps from other repos
+# An app's web/ may come from another repo (e.g. a private one whose sources should stay out of
+# this public store): `source:` in app.yml names it, and the build fetches it instead of reading
+# apps/<slug>/web/. Only the built page is fetched; the APK and site stay as public as any app's.
+#
+#   source:
+#     repo: owner/name     # GitHub repo
+#     ref: dist            # branch, tag or commit (default: the default branch)
+#     path: .              # the folder in it that holds index.html (default: the top)
+#
+# A private repo is read with the token in SOURCE_TOKEN (the workflow's secret); without it, git's own
+# credentials. The app's version is also at least the time of the fetched commit, so a new build
+# there is an update on the phone.
+
+class SourceError(Exception):
+    pass
+
+
+def fetch_source(meta: dict) -> tuple[Path, int]:
+    """Fetch an app's `source:` into .sources/<slug>/; its web folder and its commit's time."""
+    src = meta["source"]
+    if isinstance(src, str):
+        src = {"repo": src}
+    repo, ref, sub = src.get("repo", ""), str(src.get("ref", "HEAD")), str(src.get("path", "."))
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        raise SourceError(f"source.repo must be owner/name, got {repo!r}")
+    token = os.environ.get("SOURCE_TOKEN", "")
+    url = f"https://{'x-access-token:' + token + '@' if token else ''}github.com/{repo}"
+    dest = SOURCES / meta["slug"]
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True)
+    git = lambda *a: subprocess.run(["git", "-C", str(dest), *a], capture_output=True, text=True,
+                                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    git("init", "-q")
+    got = git("fetch", "-q", "--depth", "1", url, ref)
+    if got.returncode != 0:
+        err = got.stderr.replace(token, "***") if token else got.stderr
+        hint = "" if token else " (a private repo needs the SOURCE_TOKEN secret)"
+        raise SourceError(f"could not fetch {repo}@{ref}{hint}: {err.strip().splitlines()[-1] if err.strip() else 'git failed'}")
+    git("-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD")
+    when = git("log", "-1", "--format=%ct", "FETCH_HEAD").stdout.strip()
+    shutil.rmtree(dest / ".git", ignore_errors=True)
+    when = int(when) if when.isdigit() else 0
+    web = (dest / sub).resolve()
+    if dest.resolve() not in [web, *web.parents] or not (web / "index.html").is_file():
+        raise SourceError(f"{repo}@{ref}: no index.html in {sub!r}")
+    return web, when
 
 
 # ---------------------------------------------------------------- release notes
@@ -361,6 +421,10 @@ CAPABILITIES = {
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>""",
     },
+    # Threads in the page (SharedArrayBuffer, e.g. WebAssembly built with pthreads): its files are served
+    # cross-origin isolated (COOP/COEP headers, MainActivity.serve). Such a page can't show other sites'
+    # images or frames unless they allow it (Cross-Origin-Resource-Policy).
+    "threads": {},
     # Genie itself (not for apps): downloads, verifies and installs the store's apps (StoreApi, Installer),
     # and answers apps' "is there a newer me?" (VersionProvider). Its launcher entry is the alias
     # store.genie.MainActivity, the name the first, native Genie had: home-screen icons and apps'
@@ -393,6 +457,8 @@ def manifest(meta: dict, store: dict) -> str:
     caps = [CAPABILITIES[c] for c in meta["capabilities"]]
     perms = dict.fromkeys(BASE_PERMISSIONS + [p for c in caps for p in c.get("permissions", [])])
     attrs = {k: v for c in caps for k, v in c.get("activity_attrs", {}).items()}
+    if meta.get("orientation"):   # app.yml `orientation: landscape | portrait`: held that way (either side up)
+        attrs["screenOrientation"] = {"landscape": "sensorLandscape", "portrait": "sensorPortrait"}[meta["orientation"]]
     part = lambda key: "".join(c.get(key, "") for c in caps)
     own = meta["folder"] / "android" / "manifest.xml"   # the app's own receivers etc., if any
     own_xml = textwrap.indent("\n" + own.read_text().strip(), " " * 8) if own.is_file() else ""
@@ -691,6 +757,8 @@ def main() -> int:
     for meta in apps:
         log(f"\n=== {meta['name']} ({meta['id']}) v{meta['versionName']} [{meta['versionCode']}] ===")
         try:
+            if meta.get("source_error"):
+                raise SourceError(meta["source_error"])
             icon = prepare_input(meta, store)
             icon.save(SITE / "icons" / f"{meta['id']}.png")
             if not SKIP_ANDROID:
