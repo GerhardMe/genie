@@ -105,7 +105,7 @@ final class RingView extends View {
         focusAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
         focusAnim.addUpdateListener(a -> {
             folded = (float) a.getAnimatedValue();
-            if (folded <= 0) focus = -1;
+            if (target <= 0 && a.getAnimatedFraction() >= 1) focus = -1;   // unfolded again (not the first frame of folding)
             invalidate();
         });
         focusAnim.start();
