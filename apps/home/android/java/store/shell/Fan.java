@@ -47,12 +47,7 @@ final class Fan extends View {
     private int selected = -1;
     private boolean outside;   // the finger is past the circle (beyond its apps): letting go closes it
     private boolean closing, held;
-    private final Tween anim = new Tween(0, (v, done) -> {
-        t = v;
-        listener.moved(follow());
-        invalidate();
-        if (closing && done && v <= 0.001f) finish();
-    });
+    private final Tween anim = new Tween(0, this::step);
     private float scale = 1;   // 1 open; collapsed into the icon (0) while the finger is pulled away
     private final Tween collapse = new Tween(1, (v, done) -> {
         scale = v;
@@ -297,6 +292,13 @@ final class Fan extends View {
     private static float outBack(float x) {
         float c1 = 1.4f, c3 = c1 + 1, y = x - 1;
         return 1 + c3 * y * y * y + c1 * y * y;
+    }
+
+    private void step(float v, boolean done) {
+        t = v;
+        listener.moved(follow());
+        invalidate();
+        if (closing && done && v <= 0.001f) finish();
     }
 
     /** How far the middle has moved from the ring's icon to where the circle fits (the ring draws in as far). */
