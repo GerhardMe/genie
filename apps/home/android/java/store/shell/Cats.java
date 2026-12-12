@@ -105,9 +105,9 @@ final class Cats {
             new Cat("media", "Media", new String[]{"r:4,3.5,20,20.5,2", "p:M8,3.5 V20.5 M16,3.5 V20.5 M4,8 H8 M4,12 H8 M4,16 H8 M16,8 H20 M16,12 H20 M16,16 H20"},
                     "video", "youtube", "newpipe", "netflix", "player", "vlc", "mpv", "nrk", "twitch", "music", "spotify",
                     "podcast", "radio", "tidal", "deezer", "antennapod", "camera", "gallery", "photo", "picture"),
-            // a particle on its orbit
-            new Cat("proton", "Proton", new String[]{"d:12,12,2.2", "p:M3,12 C3,8.7 7,6.5 12,6.5 C17,6.5 21,8.7 21,12 C21,15.3 17,17.5 12,17.5 C7,17.5 3,15.3 3,12 Z",
-                    "d:19.6,9.4,1.2"},
+            // a shield: Proton's apps are its private mail, calendar, drive, passwords and VPN
+            new Cat("proton", "Proton", new String[]{"p:M12,3 L19.5,5.8 V11.5 C19.5,15.9 16.4,19.5 12,21 C7.6,19.5 4.5,15.9 4.5,11.5 V5.8 Z",
+                    "d:12,11.5,1.6"},
                     "proton"),
             new Cat("games", "Games", new String[]{"r:4,4,20,20,3.5", "d:8.5,8.5,1.3", "d:12,12,1.3", "d:15.5,15.5,1.3"},
                     "game", "games", "chess", "puzzle", "sudoku", "solitaire", "anthill", "displaced"),
