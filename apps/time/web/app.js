@@ -1108,6 +1108,7 @@ function ring(info) {
   const r = parseRing(info);
   if (!r) { if (G) G.alarms.done(); return; }
   if (R) stopRing(false);
+  endRing();
   R = r;
   if (!r.preview) closeSheet();
   const now = r.began = Date.now(), a = r.a;
@@ -1200,23 +1201,40 @@ function stepRing() {
   const limit = r.end + (r.kind === 't' ? 10 : HOLD) * MIN;   // an alarm (and a Try) stays at full for 3 minutes, then stops
   if (now > limit) stop(false);
 }
+// Stopping has two steps, so nothing jumps. The sound goes off at once; the phone's volume, the screen's
+// brightness and the page come back a moment later: once the lock screen has covered the app, or, with
+// the phone unlocked, after a short fade. (Sound still in the pipe would play at the phone's own volume,
+// and the page at the phone's own brightness would flash before the lock screen.)
+let ending = null;   // a stopped ring whose screen and volume are still to be put back
 function stopRing(restore = true) {
   const r = R;
   if (!r) return;
   clearInterval(r.timer);
+  if (audio) audio.volume = 0;
   if (r.stop) r.stop();
   stopTone();
   if (r.media && G) G.media.key('pause');
-  if (G && r.volBefore != null) G.media.setVolume(r.volBefore);
-  if (G && restore) {
-    G.screen.keepOn(false);
-    G.screen.brightness(-1); G.screen.fullscreen(false);
-  }
   R = null;
-  $('#ring').hidden = true;
   noZoom(false);
   applyTheme();
+  const el = $('#ring'), e = ending = { t: 0 };
+  e.done = () => {
+    clearTimeout(e.t);
+    ending = null;
+    if (G && r.volBefore != null) G.media.setVolume(r.volBefore);
+    if (G && restore) { G.screen.keepOn(false); G.screen.brightness(-1); G.screen.fullscreen(false); }
+    el.hidden = true;
+    el.classList.remove('out');
+  };
+  if (!restore || document.hidden) return e.done();   // another alarm takes over, or nothing is on screen
+  const fade = () => {
+    if (G) G.screen.brightness(-1);
+    el.classList.add('out');
+    e.t = setTimeout(e.done, 300);
+  };
+  if (r.preview) fade(); else e.t = setTimeout(fade, 300);   // an alarm: time for the lock screen to come back
 }
+const endRing = () => { if (ending) ending.done(); };
 function stop(snooze) {
   const r = R;
   if (!r) return;
@@ -1713,9 +1731,9 @@ function handleIntent() {
 // ------------------------------------------------------------------ loop
 
 if (G) { G.on('alarm', checkDue); G.on('intent', handleIntent); }
-function calm() { if (G && !R) { G.screen.brightness(-1); G.screen.keepOn(false); G.screen.fullscreen(false); } }
+function calm() { endRing(); if (G && !R) { G.screen.brightness(-1); G.screen.keepOn(false); G.screen.fullscreen(false); } }
 if (G) G.on('resume', () => { calm(); sync(); refreshSchedule(); applyTheme(); render(); checkDue(); handleIntent(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); render(); checkDue(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) endRing(); else { applyTheme(); render(); checkDue(); } });
 
 let lastMinute = -1;
 function frame() {

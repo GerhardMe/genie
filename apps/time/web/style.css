@@ -126,6 +126,7 @@ nav button.on { color: var(--fg); font-weight: 600; }
 /* ringing: the sunrise */
 #ring { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #000; color: rgba(255,255,255,.55); transition: background 1s linear; touch-action: none; user-select: none; }
 #ring[hidden] { display: none; }
+#ring.out { opacity: 0; pointer-events: none; transition: opacity .3s; }   /* stopped with the phone unlocked: fades to the page */
 /* Try: a time slider to move anywhere in the wake-up */
 .ring-scrub { display: flex; flex-direction: column; gap: 4px; padding: 0 20px; color: var(--ctl, currentColor); font-size: 14px; font-variant-numeric: tabular-nums; text-align: center; }
 .ring-scrub[hidden] { display: none; }
