@@ -274,11 +274,11 @@ final class Fan extends View {
         }
         if (out != outside) {
             outside = out;
-            // pulled away the whole circle shrinks, still solid, towards its icon (letting go there
-            // closes it); back in, it grows again
+            // pulled away the whole circle collapses into its icon (the ring stays drawn in until the
+            // finger lets go, which closes it); back in, it grows out again
             if (held && !closing) {
                 small_.set(small_.value());
-                small_.to(out ? 0.45f : 1f, 200, new android.view.animation.DecelerateInterpolator());
+                small_.to(out ? 0f : 1f, 220, new android.view.animation.DecelerateInterpolator());
             }
             invalidate();
         }
@@ -312,6 +312,7 @@ final class Fan extends View {
         float follow = 1 - (1 - t) * (1 - t);
         int moved = c.save();
         c.translate((fromX - cx) * (1 - follow), (fromY - cy) * (1 - follow));
+        int scaled = c.save();
         c.scale(scale, scale, cx, cy);
         float grow = outBack(clamp(t * 1.25f));   // springs out; the same curve back, so it can turn at any moment
         // the circles, growing out of the icon
@@ -343,9 +344,12 @@ final class Fan extends View {
             }
         }
         // the category's sign, exactly over the ring's, and its name (or the chosen app's) beside it
+        c.restoreToCount(scaled);   // the category's sign stays its size, the circle collapses into it
         glyph.setAlpha(255);
         dot.setAlpha(255);
         cat.draw(c, cx, cy, glyphSize, glyph, dot);
+        c.save();
+        c.scale(scale, scale, cx, cy);
 
         // the icons: dots shot out from the middle one after another, opening into icons as they land
         for (int i = 0; i < px.length; i++) {
