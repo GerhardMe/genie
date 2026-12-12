@@ -1,6 +1,5 @@
 package store.shell;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -45,7 +44,11 @@ final class Fan extends View {
     private int selected = -1;
     private boolean outside;   // the finger is past the circle (beyond its apps): letting go closes it
     private boolean closing, held;
-    private ValueAnimator anim;
+    private final Tween anim = new Tween(0, (v, done) -> {
+        t = v;
+        invalidate();
+        if (closing && done && v <= 0.001f) finish();
+    });
     private final int[] loc = new int[2];
 
     Fan(Context c, Listener listener) {
@@ -181,17 +184,11 @@ final class Fan extends View {
         }
     }
 
+    /** t towards target, linear (each part eases itself in onDraw): out in 280 ms, in in 160, in proportion. */
     private void animateTo(float target) {
-        if (anim != null) anim.cancel();
-        anim = ValueAnimator.ofFloat(t, target);
-        anim.setDuration(target > 0 ? 280 : 160);
-        anim.setInterpolator(new android.view.animation.LinearInterpolator());   // eased per part in onDraw
-        anim.addUpdateListener(a -> {
-            t = (float) a.getAnimatedValue();
-            invalidate();
-            if (closing && t <= 0.001f) finish();
-        });
-        anim.start();
+        anim.set(t);
+        long full = target > t ? 280 : 160;
+        anim.to(target, Math.max(60, Math.round(full * Math.abs(target - t))), null);
     }
 
     void close() {
@@ -203,7 +200,7 @@ final class Fan extends View {
     }
 
     private void finish() {
-        if (anim != null) anim.cancel();
+        anim.cancel();
         cat = null;
         closing = false;
         t = 0;
@@ -268,6 +265,8 @@ final class Fan extends View {
         }
         if (out != outside) {
             outside = out;
+            // pulled away the circle shrinks back towards its icon (letting go there closes it); back in, it grows
+            if (held && !closing) animateTo(out ? 0.35f : 1f);
             invalidate();
         }
         if (best != selected) {
@@ -296,12 +295,11 @@ final class Fan extends View {
     protected void onDraw(Canvas c) {
         if (cat == null) return;
         // the finger past the circle (letting go closes it): the whole circle fades back
-        int layer = outside && held ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), 90) : -1;
         // the middle follows the ring's icon as the ring draws in (and out again): Ring's fold, eased the same
         float follow = 1 - (1 - t) * (1 - t);
         int moved = c.save();
         c.translate((fromX - cx) * (1 - follow), (fromY - cy) * (1 - follow));
-        float grow = closing ? t * t : outBack(clamp(t * 1.25f));   // springs out; on closing falls back in
+        float grow = outBack(clamp(t * 1.25f));   // springs out; the same curve back, so it can turn at any moment
         // the circles, growing out of the icon
         line.setAlpha(Math.round(150 * clamp(t * 2)));
         for (float r : radii) c.drawCircle(cx, cy, r * grow, line);
@@ -344,7 +342,7 @@ final class Fan extends View {
 
         // the icons: dots shot out from the middle one after another, opening into icons as they land
         for (int i = 0; i < px.length; i++) {
-            float come = closing ? t : clamp((t - order[i] * 0.45f) / 0.55f);
+            float come = clamp((t - order[i] * 0.45f) / 0.55f);
             if (come <= 0) continue;
             float e = outBack(come);
             AppTile.App app = apps.get(i);
@@ -362,6 +360,5 @@ final class Fan extends View {
             if (app.icon != null) c.drawBitmap(app.icon, null, dst, bmp);
         }
         c.restoreToCount(moved);
-        if (layer >= 0) c.restoreToCount(layer);
     }
 }

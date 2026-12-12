@@ -1,8 +1,5 @@
 package store.shell;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
@@ -128,7 +125,14 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private final Adapter adapter = new Adapter();
     private View anchor;
     private float progress;   // drawer: 0 closed .. 1 open
-    private ValueAnimator anim;
+    private final Tween anim = new Tween(0, (v, done) -> {
+        setProgress(v);
+        if (done && v == 0) {   // closed: the list as new
+            hideKeyboard();
+            if (search.length() > 0) search.setText("");
+            list.setSelection(0);
+        }
+    });
     private int insetTop, insetBottom;
 
     private WidgetView.Host host;
@@ -237,7 +241,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         }
         endPress(false);
         fan.close();
-        if (anim != null) anim.cancel();
+        anim.cancel();
         setProgress(0);   // back home: the page, not the drawer
         search.setText("");
     }
@@ -1386,22 +1390,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     }
 
     private void animateTo(float target) {
-        if (anim != null) anim.cancel();
-        anim = ValueAnimator.ofFloat(progress, target);
-        anim.setDuration((long) (120 + 180 * Math.abs(target - progress)));
-        anim.setInterpolator(new DecelerateInterpolator(1.6f));
-        anim.addUpdateListener(a -> setProgress((float) a.getAnimatedValue()));
-        anim.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator a) {
-                if (target == 0) {
-                    hideKeyboard();
-                    if (search.length() > 0) search.setText("");
-                    list.setSelection(0);
-                }
-            }
-        });
-        anim.start();
+        anim.set(progress);
+        anim.to(target, (long) (120 + 180 * Math.abs(target - progress)), new DecelerateInterpolator(1.6f));
         if (target == 0) hideKeyboard();
     }
 
@@ -1431,7 +1421,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             } else {
                 return false;
             }
-            if (anim != null) anim.cancel();
+            anim.cancel();
             tracking = true;
             y0 = e.getRawY();
             return true;

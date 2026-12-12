@@ -1,6 +1,5 @@
 package store.shell;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -38,7 +37,10 @@ final class RingView extends View {
             tick = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** The dial inside the ring: its turn in degrees, which follows the category pressed or open. */
     private float dialTurn, dialFrom, dialTo;
-    private ValueAnimator dialAnim;
+    private final Tween dialAnim = new Tween(0, (v, done) -> {
+        dialTurn = dialFrom + (dialTo - dialFrom) * v;
+        invalidate();
+    });
     private final RectF oval = new RectF();
     private final float density;
     private final int slop;
@@ -49,7 +51,15 @@ final class RingView extends View {
     private float downX, downY;
     private boolean opened, centreDown;
     private final RectF dst = new RectF();
-    private ValueAnimator introAnim, focusAnim;
+    private final Tween introAnim = new Tween(1, (v, done) -> {
+        intro = v;
+        invalidate();
+    });
+    private final Tween focusAnim = new Tween(0, (v, done) -> {
+        folded = v;
+        if (done && v <= 0) focus = -1;   // unfolded again
+        invalidate();
+    });
     private int focus = -1;     // the category whose circle is open: the others fold into dots
     private float folded;       // 0 all icons, 1 all but the open one dots
     private float shrink = 1;   // the ring's size, folded, so the open circle fits on the screen
@@ -84,17 +94,10 @@ final class RingView extends View {
         float target = i < 0 ? 0 : (float) Math.toDegrees(angle(i)) + 90;
         while (target - dialTurn > 180) target -= 360;
         while (target - dialTurn < -180) target += 360;
-        if (dialAnim != null) dialAnim.cancel();
         dialFrom = dialTurn;
         dialTo = target;
-        dialAnim = ValueAnimator.ofFloat(0, 1);
-        dialAnim.setDuration(420);
-        dialAnim.setInterpolator(new android.view.animation.OvershootInterpolator(1.2f));
-        dialAnim.addUpdateListener(a -> {
-            dialTurn = dialFrom + (dialTo - dialFrom) * (float) a.getAnimatedValue();
-            invalidate();
-        });
-        dialAnim.start();
+        dialAnim.set(0);
+        dialAnim.to(1, 420, new android.view.animation.OvershootInterpolator(1.2f));
     }
 
     /** The open category's circle is closing: the others unfold again. */
@@ -105,19 +108,9 @@ final class RingView extends View {
 
     /** In step with the circle of apps (Fan): 280 ms out, decelerating; 160 ms back, accelerating. */
     private void foldTo(float target) {
-        if (focusAnim != null && focusAnim.isRunning() && foldTarget == target) return;
-        foldTarget = target;
-        if (focusAnim != null) focusAnim.cancel();
-        focusAnim = ValueAnimator.ofFloat(folded, target);
-        focusAnim.setDuration(target > 0 ? 280 : 160);
-        focusAnim.setInterpolator(target > 0 ? new android.view.animation.DecelerateInterpolator()
+        if (focusAnim.target() == target && (focusAnim.running() || folded == target)) return;
+        focusAnim.to(target, target > 0 ? 280 : 160, target > 0 ? new android.view.animation.DecelerateInterpolator()
                 : new android.view.animation.AccelerateInterpolator());
-        focusAnim.addUpdateListener(a -> {
-            folded = (float) a.getAnimatedValue();
-            if (target <= 0 && a.getAnimatedFraction() >= 1) focus = -1;   // unfolded again (not the first frame of folding)
-            invalidate();
-        });
-        focusAnim.start();
     }
 
     /** The middle's size: the recent apps' square, about a category's. */
@@ -146,15 +139,9 @@ final class RingView extends View {
 
     /** Draws itself in: the arcs sweep round and the icons arrive in turn (on coming home). */
     void playIntro() {
-        if (introAnim != null) introAnim.cancel();
-        introAnim = ValueAnimator.ofFloat(0, 1);
-        introAnim.setDuration(650);
-        introAnim.setInterpolator(new DecelerateInterpolator(1.8f));
-        introAnim.addUpdateListener(a -> {
-            intro = (float) a.getAnimatedValue();
-            invalidate();
-        });
-        introAnim.start();
+        introAnim.set(0);
+        intro = 0;
+        introAnim.to(1, 650, new DecelerateInterpolator(1.8f));
     }
 
     private void measureRing() {
