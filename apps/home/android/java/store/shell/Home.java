@@ -443,21 +443,27 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
                 rebuildHome();
             });
         }
+        // as Anthill's: the full width, from a little below the status bar down to the bottom, the
+        // navigation buttons over its foot
         FrameLayout.LayoutParams sheet = (FrameLayout.LayoutParams) drawer.getLayoutParams();
-        int sheetH = Math.round(h * 0.64f), margin = dp(10);
-        if (sheet.height != sheetH || sheet.bottomMargin != margin) {
+        int sheetH = h - insetTop - dp(28);
+        if (sheet.height != sheetH) {
             sheet.height = sheetH;
-            sheet.leftMargin = margin;
-            sheet.rightMargin = margin;
-            sheet.bottomMargin = margin;
+            sheet.leftMargin = 0;
+            sheet.rightMargin = 0;
+            sheet.bottomMargin = 0;
             drawer.setLayoutParams(sheet);
         }
-        list.setPadding(dp(8), 0, dp(8), dp(12));
+        list.setPadding(dp(8), 0, dp(8), insetBottom + dp(12));
     }
 
     /** Colours from the look: drawer, search, buttons, labels, the system bars' icons. */
     private void style() {
-        drawer.setBackground(round(look.panel, 24));
+        GradientDrawable card = new GradientDrawable();   // rounded at the top only
+        card.setColor(look.panel);
+        float r = 22 * density;
+        card.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        drawer.setBackground(card);
         grabberView.setBackground(round((look.text & 0x00FFFFFF) | 0x55000000, 2));
         search.setTextColor(look.text);
         search.setHintTextColor(look.subtext);
@@ -485,10 +491,13 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     /** Status and navigation bar icons: dark on a light wallpaper or an open light drawer. */
     @SuppressWarnings("deprecation")
     private void bars() {
-        boolean darkIcons = look.darkHomeText;   // the status bar is always over the wallpaper
+        // the status bar is always over the wallpaper; the navigation buttons show only with all apps
+        // open, over its paper
+        boolean open = progress > 0.5f;
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | NO_NAV;
-        if (darkIcons) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | (open ? 0 : NO_NAV);
+        if (look.darkHomeText) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (open ? !look.dark : look.darkHomeText) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         if (root.getSystemUiVisibility() != flags) root.setSystemUiVisibility(flags);
     }
 
@@ -1344,8 +1353,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
 
     private void setProgress(float p) {
         progress = Math.max(0, Math.min(1, p));
-        float h = drawer.getHeight() > 0 ? drawer.getHeight() + dp(10)
-                : getResources().getDisplayMetrics().heightPixels;
+        float h = drawer.getHeight() > 0 ? drawer.getHeight() : getResources().getDisplayMetrics().heightPixels;
         drawer.setTranslationY((1 - progress) * h);
         drawer.setVisibility(progress > 0 ? View.VISIBLE : View.INVISIBLE);
         // the page stays, a little back; the ring (under the card) folds away
@@ -1438,7 +1446,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
                 case MotionEvent.ACTION_MOVE:
                     vt.addMovement(e);
                     if (!tracking) detect(e);
-                    if (tracking) setProgress(start - (e.getRawY() - y0) / (getHeight() * 0.6f));
+                    if (tracking) setProgress(start - (e.getRawY() - y0) / Math.max(1f, drawer.getHeight() > 0 ? drawer.getHeight() : getHeight() * 0.8f));
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
