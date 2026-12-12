@@ -20,9 +20,8 @@ import java.util.List;
  */
 final class RingView extends View {
     interface Opener {
-        /** held: the finger is still down (the apps follow it); else a tap opened them. */
         /**
-         * Opens its circle; returns how far the ring must draw in for the circle to fit on the screen
+         * Opens its circle (held: the finger is still down; else a tap opened it, and it stays open); returns how far the ring must draw in for the circle to fit on the screen
          * (1: not at all; 0.6: to 60% of its size), or 0 if it can't open now.
          */
         float openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
@@ -46,7 +45,7 @@ final class RingView extends View {
     private final int slop;
     private final Opener opener;
     private Look look;
-    private float cx, cy, radius, glyphSize, intro = 1;
+    private float cx, cy, radius, glyphSize, intro = 1, dim = 1;
     private int down = -1;   // the category pressed, or -1
     private float downX, downY;
     private boolean opened, centreDown;
@@ -55,15 +54,9 @@ final class RingView extends View {
         intro = v;
         invalidate();
     });
-    private final Tween focusAnim = new Tween(0, (v, done) -> {
-        folded = v;
-        if (done && v <= 0) focus = -1;   // unfolded again
-        invalidate();
-    });
     private int focus = -1;     // the category whose circle is open: the others fold into dots
-    private float folded;       // 0 all icons, 1 all but the open one dots
+    private float folded;       // 0 all icons, 1 all but the open one dots (in step with the circle, Fan)
     private float shrink = 1;   // the ring's size, folded, so the open circle fits on the screen
-    private float foldTarget;
     private final Runnable hold = () -> open(true);
 
     RingView(Context c, Opener opener) {
@@ -80,7 +73,6 @@ final class RingView extends View {
         mark.setStyle(Paint.Style.STROKE);
         mark.setStrokeCap(Paint.Cap.ROUND);
         tick.setStrokeCap(Paint.Cap.ROUND);
-        setLongClickable(true);
     }
 
     /** A category's size on the ring (px): its circle draws the sign at the same place and size. */
@@ -100,17 +92,16 @@ final class RingView extends View {
         dialAnim.to(1, 420, new android.view.animation.OvershootInterpolator(1.2f));
     }
 
-    /** The open category's circle is closing: the others unfold again. */
+    /** The open circle is closing: the dial turns back to the top. */
     void unfocus() {
-        foldTo(0);
         turnDial(-1);
     }
 
-    /** In step with the circle of apps (Fan): 280 ms out, decelerating; 160 ms back, accelerating. */
-    private void foldTo(float target) {
-        if (focusAnim.target() == target && (focusAnim.running() || folded == target)) return;
-        focusAnim.to(target, target > 0 ? 280 : 160, target > 0 ? new android.view.animation.DecelerateInterpolator()
-                : new android.view.animation.AccelerateInterpolator());
+    /** How far the open circle is out (Fan, every frame): the ring draws in with it; 0 is all back. */
+    void fold(float f) {
+        folded = f;
+        if (f <= 0) focus = -1;
+        invalidate();
     }
 
     /** The middle's size: the recent apps' square, about a category's. */
@@ -172,6 +163,9 @@ final class RingView extends View {
         // category's sign stays where it was (the circle draws it)
         float full = radius, held = focus >= 0 ? folded : 0;
         radius = full * (1 - (1 - shrink) * held);
+        // and steps back, a little faint, so the circle in front reads first
+        dim = 1 - 0.45f * held;
+        line.setAlpha(Math.round(170 * dim));
         try {
             drawRing(c);
         } finally {
@@ -196,7 +190,7 @@ final class RingView extends View {
                 double a = Math.toRadians(k * 360f / ticks + dialTurn - 90);
                 boolean major = k % 6 == 0, marker = k == 0;
                 float len = (marker ? 9 : major ? 5 : 2.5f) * density;
-                tick.setAlpha(marker ? 230 : major ? 110 : 60);
+                tick.setAlpha(Math.round((marker ? 230 : major ? 110 : 60) * dim));
                 float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
                 c.drawLine(cx + cs * rIn, cy + sn * rIn, cx + cs * (rIn - len), cy + sn * (rIn - len), tick);
             }
@@ -221,15 +215,15 @@ final class RingView extends View {
             if (i == focus && folded > 0) continue;   // its circle draws it now
             float f = focus >= 0 ? folded : 0;       // the others fold into dots while a circle is open
             float s = glyphSize * (0.6f + 0.4f * t) * (i == down ? 1.15f : 1f) * (1 - f);
-            int alpha = Math.round(255 * t * (1 - f));
+            int alpha = Math.round(255 * t * (1 - f) * dim);
             glyph.setAlpha(alpha);
             dot.setAlpha(alpha);
             if (s > 1) cats.get(i).draw(c, x, y, s, glyph, dot);
             if (f > 0) {
-                dot.setAlpha(Math.round(255 * f));
+                dot.setAlpha(Math.round(255 * f * dim));
                 c.drawCircle(x, y, 2.2f * density * f, dot);
             }
-            if (i == down) {   // pressed: a fine blue arc round it
+            if (i == down) {   // pressed: a fine circle round it
                 c.drawArc(new RectF(x - glyphSize, y - glyphSize, x + glyphSize, y + glyphSize), -90, 360, false, mark);
             }
         }
@@ -284,10 +278,9 @@ final class RingView extends View {
         down = -1;
         invalidate();
         float k = opener.openFan(cat, x, y, held);
-        if (k > 0) {
+        if (k > 0) {   // the circle (Fan) now draws the ring in with it, frame by frame (fold)
             focus = which;
             shrink = k;
-            foldTo(1);
         } else {
             turnDial(-1);
         }
@@ -306,7 +299,7 @@ final class RingView extends View {
                     invalidate();
                     return true;
                 }
-                if (down < 0) return super.onTouchEvent(e);   // not on an icon: a long press is the page's menu
+                if (down < 0) return super.onTouchEvent(e);   // not on an icon: the page's (a swipe up)
                 downX = e.getX();
                 downY = e.getY();
                 getParent().requestDisallowInterceptTouchEvent(true);   // no drawer swipe from an icon

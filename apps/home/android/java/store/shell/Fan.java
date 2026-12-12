@@ -22,7 +22,10 @@ final class Fan extends View {
     interface Listener {
         void launch(AppTile.App app, View from, int x, int y, int size);
 
-        /** It starts to close (the ring draws out again with it). */
+        /** How far the circle is out (0 shut, 1 open), every frame: the ring draws in and out with it. */
+        void moved(float out);
+
+        /** It starts to close. */
         void closing();
 
         void closed();
@@ -32,8 +35,8 @@ final class Fan extends View {
     private final float density;
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), glyph = new Paint(Paint.ANTI_ALIAS_FLAG),
             dot = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG), small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF dst = new RectF(), arc = new RectF();
+    private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF dst = new RectF();
     private final Paint hand = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Cats.Cat cat;
     private List<AppTile.App> apps = new ArrayList<>();
@@ -46,11 +49,12 @@ final class Fan extends View {
     private boolean closing, held;
     private final Tween anim = new Tween(0, (v, done) -> {
         t = v;
+        listener.moved(follow());
         invalidate();
         if (closing && done && v <= 0.001f) finish();
     });
-    private float scale = 1;   // 1 open; smaller while the finger is pulled away
-    private final Tween small_ = new Tween(1, (v, done) -> {
+    private float scale = 1;   // 1 open; collapsed into the icon (0) while the finger is pulled away
+    private final Tween collapse = new Tween(1, (v, done) -> {
         scale = v;
         invalidate();
     });
@@ -71,16 +75,12 @@ final class Fan extends View {
         hand.setStrokeCap(Paint.Cap.ROUND);
         label.setTextSize(20 * density);
         label.setTypeface(Look.serif(c, true));
-        small.setTypeface(Look.serif(c, false));
-        small.setTextAlign(Paint.Align.CENTER);
-        small.setTextSize(13 * density);
     }
 
     boolean isOpen() {
         return cat != null && !closing;
     }
 
-    /** Opens around rawX,rawY (the icon's place on the screen), in the ring's colours; `inset`: the system bars, kept clear. */
     /**
      * How far a circle of n apps reaches from its middle (px), its outer icons included: Home moves the
      * ring's icon in until that much room is free around it.
@@ -102,18 +102,15 @@ final class Fan extends View {
         closing = false;
         selected = -1;
         outside = false;
-        small_.set(1);
+        collapse.set(1);
         scale = 1;
         this.held = held;
         int fg = look.ringLine();
         hand.setColor(fg);
         line.setColor(fg);
-        line.setAlpha(150);
         glyph.setColor(fg);
         dot.setColor(fg);
         label.setColor(fg);
-        small.setColor(fg);
-        small.setAlpha(190);
         getLocationOnScreen(loc);
         fromX = fromRawX - loc[0];
         fromY = fromRawY - loc[1];
@@ -129,7 +126,7 @@ final class Fan extends View {
             px[i] = cx + offX[i];
             py[i] = cy + offY[i];
         }
-        for (Paint q : new Paint[]{line, glyph, dot, label, small}) Look.lineShadow(q, look.ringShadow, look.ringShadowOf(), density);
+        for (Paint q : new Paint[]{line, glyph, dot, label}) Look.lineShadow(q, look.ringShadow, look.ringShadowOf(), density);
         animateTo(1);
     }
 
@@ -195,7 +192,6 @@ final class Fan extends View {
 
     /** t towards target, linear (each part eases itself in onDraw): out in 280 ms, in in 160, in proportion. */
     private void animateTo(float target) {
-        anim.set(t);
         long full = target > t ? 280 : 160;
         anim.to(target, Math.max(60, Math.round(full * Math.abs(target - t))), null);
     }
@@ -258,7 +254,7 @@ final class Fan extends View {
         int best = -1;
         float r = (float) Math.hypot(x - cx, y - cy);
         float outer = radii.get(0) + icon * 1.0f, inner = Math.min(radii.get(radii.size() - 1) * 0.4f, glyphSize);
-        // far past the circle: letting go closes it (it fades to say so); inside it stays open and clear
+        // past the outer apps: letting go closes it; inside it stays open
         boolean out = r > outer;
         if (!out && r >= inner && px.length > 0) {
             float bestD = Float.MAX_VALUE;
@@ -277,8 +273,7 @@ final class Fan extends View {
             // pulled away the whole circle collapses into its icon (the ring stays drawn in until the
             // finger lets go, which closes it); back in, it grows out again
             if (held && !closing) {
-                small_.set(small_.value());
-                small_.to(out ? 0f : 1f, 220, new android.view.animation.DecelerateInterpolator());
+                collapse.to(out ? 0f : 1f, 220, new android.view.animation.DecelerateInterpolator());
             }
             invalidate();
         }
@@ -304,26 +299,29 @@ final class Fan extends View {
         return 1 + c3 * y * y * y + c1 * y * y;
     }
 
+    /** How far the middle has moved from the ring's icon to where the circle fits (the ring draws in as far). */
+    private float follow() {
+        return 1 - (1 - t) * (1 - t);
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         if (cat == null) return;
-        // the finger past the circle (letting go closes it): the whole circle fades back
-        // the middle follows the ring's icon as the ring draws in (and out again): Ring's fold, eased the same
-        float follow = 1 - (1 - t) * (1 - t);
+        float follow = follow();
         int moved = c.save();
         c.translate((fromX - cx) * (1 - follow), (fromY - cy) * (1 - follow));
         int scaled = c.save();
         c.scale(scale, scale, cx, cy);
         float grow = outBack(clamp(t * 1.25f));   // springs out; the same curve back, so it can turn at any moment
         // the circles, growing out of the icon
-        line.setAlpha(Math.round(150 * clamp(t * 2)));
+        line.setAlpha(Math.round(235 * clamp(t * 2)));
         for (float r : radii) c.drawCircle(cx, cy, r * grow, line);
         // opening: a faint pulse runs out past the circle and fades, as on a scope
         if (!closing && t < 1) {
             line.setAlpha(Math.round(110 * (1 - t)));
             c.drawCircle(cx, cy, radii.get(0) * (0.4f + 0.9f * t) + icon, line);
-            line.setAlpha(150);
         }
+        line.setAlpha(Math.round(235 * clamp(t * 2)));
         // a fine tick outside the outer circle for each app: a dial for the apps
         float outerR = radii.get(0) * grow;
         for (int i = 0; i < px.length; i++) {
@@ -333,7 +331,7 @@ final class Fan extends View {
             c.drawLine(cx + (float) Math.cos(a) * r0, cy + (float) Math.sin(a) * r0,
                     cx + (float) Math.cos(a) * r1, cy + (float) Math.sin(a) * r1, p);
         }
-        // the chosen app: a fine blue line to it from the middle, like a hand on a dial
+        // the chosen app: a fine line to it from the middle, like a hand on a dial
         if (selected >= 0) {
             double a = Math.atan2(py[selected] - cy, px[selected] - cx);
             float len = (float) Math.hypot(px[selected] - cx, py[selected] - cy) - icon * 0.7f;
