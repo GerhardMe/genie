@@ -251,6 +251,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         super.onNewIntent(intent);
         // Home pressed while home: close whatever is open
         if (popup != null) popup.dismiss();
+        endResize();
         fan.close();
         if (progress > 0) animateTo(0);
     }
@@ -258,7 +259,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (fan.isOpen()) fan.close();
+        if (resizing != null) endResize();
+        else if (fan.isOpen()) fan.close();
         else if (progress > 0) animateTo(0);   // a home screen never closes
     }
 
@@ -1041,8 +1043,20 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
      */
     private void resize(Item it) {
         if (it.view == null) return;
-        root.addView(new ResizeFrame(this, it), new FrameLayout.LayoutParams(-1, -1));
+        endResize();
+        resizing = new ResizeFrame(this, it);
+        root.addView(resizing, new FrameLayout.LayoutParams(-1, -1));
     }
+
+    /** Resizing ends: saved, the frame gone. */
+    private void endResize() {
+        if (resizing == null) return;
+        save();
+        root.removeView(resizing);
+        resizing = null;
+    }
+
+    private ResizeFrame resizing;
 
     private final class ResizeFrame extends View {
         private final Item it;
@@ -1101,8 +1115,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
                         }
                     }
                     if (edge < 0 && !r.contains(e.getX(), e.getY())) {   // a tap elsewhere: done
-                        save();
-                        root.removeView(this);
+                        endResize();
                         return true;
                     }
                     invalidate();
@@ -1257,6 +1270,15 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     public boolean dispatchTouchEvent(MotionEvent e) {
         lastX = e.getRawX();
         lastY = e.getRawY();
+        if (resizing != null) {   // while resizing every touch is the frame's: no all apps, no shade
+            MotionEvent m = MotionEvent.obtain(e);
+            int[] at = new int[2];
+            resizing.getLocationOnScreen(at);
+            m.setLocation(e.getRawX() - at[0], e.getRawY() - at[1]);
+            resizing.onTouchEvent(m);
+            m.recycle();
+            return true;
+        }
         if (fan.isOpen()) {
             if (!fanTaken) {   // the views under the finger let go
                 fanTaken = true;
