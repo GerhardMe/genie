@@ -77,7 +77,7 @@ final class Look {
     // ---- the ring's geometry, shared by Home, its settings and the circle of apps (Fan)
 
     /** The circle of apps' icons (dp), at most. */
-    static final float FAN_ICON = 44;
+    static final float FAN_ICON = 50;
 
     /** The size of a category icon on a ring of diameter d (px). */
     static float glyph(float d, float density) {

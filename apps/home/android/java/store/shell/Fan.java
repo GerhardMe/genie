@@ -133,7 +133,7 @@ final class Fan extends View {
     private void plan(int n) {
         float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
         float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
-        float outer = Math.min(132 * density, Math.min(w, h) * 0.42f);
+        float outer = Math.min(168 * density, Math.min(w, h) * 0.46f);
         List<float[]> placed = new ArrayList<>();
         for (float size = Look.FAN_ICON * density; ; size -= 2 * density) {
             icon = size;
@@ -141,12 +141,12 @@ final class Fan extends View {
             placed.clear();
             radii.clear();
             if (n == 0) {
-                radii.add(64 * density);
+                radii.add(100 * density);
                 break;
             }
             float single = (float) (n * spacing / (2 * Math.PI));
             if (single <= outer) {
-                float rr = Math.max(single, 64 * density);
+                float rr = Math.max(single, 100 * density);   // never small: room round the sign and its name
                 radii.add(rr);
                 ring(placed, n, rr, 0);
                 break;
