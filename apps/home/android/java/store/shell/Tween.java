@@ -5,8 +5,8 @@ import android.view.Choreographer;
 
 /**
  * One value moving from one number to another, a step on every frame the screen draws (60 fps or
- * more), timed by the frame clock. Unlike Android's animators it ignores the system's animation
- * scale, so Home's circles grow and shrink even where animations are turned down.
+ * more), timed by the frame clock. With the phone's animations turned off it goes straight to the
+ * end, as Android's own animators do.
  */
 final class Tween implements Choreographer.FrameCallback {
     interface Step {
@@ -43,7 +43,7 @@ final class Tween implements Choreographer.FrameCallback {
         cancel();
         from = value;
         to = target;
-        this.ms = ms;
+        this.ms = android.animation.ValueAnimator.areAnimatorsEnabled() ? ms : 0;
         this.ease = ease;
         start = -1;
         running = true;
