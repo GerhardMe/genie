@@ -599,13 +599,28 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     // ------------------------------------------------------------------ the ring
 
     @Override
-    public boolean openFan(Cats.Cat cat, float rawX, float rawY, boolean held) {
-        if (pressItem != null || progress > 0) return false;
+    public float openFan(Cats.Cat cat, float rawX, float rawY, boolean held) {
+        if (pressItem != null || progress > 0) return 0;
         List<AppTile.App> in = catApps.get(cat.id);
+        if (in == null) in = new ArrayList<>();
         fanTaken = !held;   // a tap: the gesture is over; held: the views under the finger are told to let go
-        fan.open(cat, in == null ? new ArrayList<>() : in, rawX, rawY, ring.glyphSize(), insetTop, insetBottom, look, held);
+        // the circle centred on the icon: if it doesn't fit on the screen there, the ring draws in (the icon
+        // with it) as little as needed
+        float reach = fan.reach(in.size());
+        float[] ring0 = ring.centreOnScreen();
+        int[] at = new int[2];
+        root.getLocationOnScreen(at);
+        float left = at[0], top = at[1] + insetTop, right = at[0] + root.getWidth(), bottom = at[1] + root.getHeight();
+        float k = 1;
+        for (float kk = 1f; kk >= 0.3f; kk -= 0.01f) {
+            float x = ring0[0] + (rawX - ring0[0]) * kk, y = ring0[1] + (rawY - ring0[1]) * kk;
+            k = kk;
+            if (x - reach >= left && x + reach <= right && y - reach >= top && y + reach <= bottom) break;
+        }
+        fan.open(cat, in, rawX, rawY, ring0[0] + (rawX - ring0[0]) * k, ring0[1] + (rawY - ring0[1]) * k,
+                ring.glyphSize(), look, held);
         fan.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-        return true;
+        return k;
     }
 
     @Override
@@ -622,6 +637,11 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     @Override
     public void launch(AppTile.App app, View from, int x, int y, int size) {
         start(app, from, new Rect(x, y, x + size, y + size));
+    }
+
+    @Override
+    public void closing() {
+        ring.unfocus();
     }
 
     @Override

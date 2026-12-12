@@ -63,8 +63,8 @@ public final class HomeSettings extends Activity {
         root = new FrameLayout(this);
         ring = new RingView(this, new RingView.Opener() {
             @Override
-            public boolean openFan(Cats.Cat cat, float x, float y, boolean held) {
-                return false;
+            public float openFan(Cats.Cat cat, float x, float y, boolean held) {
+                return 0;
             }
 
             @Override

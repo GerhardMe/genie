@@ -22,8 +22,11 @@ import java.util.List;
 final class RingView extends View {
     interface Opener {
         /** held: the finger is still down (the apps follow it); else a tap opened them. */
-        /** Opens its circle; false if it can't now. */
-        boolean openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
+        /**
+         * Opens its circle; returns how far the ring must draw in for the circle to fit on the screen
+         * (1: not at all; 0.6: to 60% of its size), or 0 if it can't open now.
+         */
+        float openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
 
         /** The middle was tapped: the recent apps. */
         void openCentre();
@@ -49,6 +52,8 @@ final class RingView extends View {
     private ValueAnimator introAnim, focusAnim;
     private int focus = -1;     // the category whose circle is open: the others fold into dots
     private float folded;       // 0 all icons, 1 all but the open one dots
+    private float shrink = 1;   // the ring's size, folded, so the open circle fits on the screen
+    private float foldTarget;
     private final Runnable hold = () -> open(true);
 
     RingView(Context c, Opener opener) {
@@ -98,11 +103,15 @@ final class RingView extends View {
         turnDial(-1);
     }
 
+    /** In step with the circle of apps (Fan): 280 ms out, decelerating; 160 ms back, accelerating. */
     private void foldTo(float target) {
+        if (focusAnim != null && focusAnim.isRunning() && foldTarget == target) return;
+        foldTarget = target;
         if (focusAnim != null) focusAnim.cancel();
         focusAnim = ValueAnimator.ofFloat(folded, target);
-        focusAnim.setDuration(target > 0 ? 180 : 240);
-        focusAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        focusAnim.setDuration(target > 0 ? 280 : 160);
+        focusAnim.setInterpolator(target > 0 ? new android.view.animation.DecelerateInterpolator()
+                : new android.view.animation.AccelerateInterpolator());
         focusAnim.addUpdateListener(a -> {
             folded = (float) a.getAnimatedValue();
             if (target <= 0 && a.getAnimatedFraction() >= 1) focus = -1;   // unfolded again (not the first frame of folding)
@@ -175,7 +184,7 @@ final class RingView extends View {
         // while a category's circle is open the ring draws in, leaving the circle room; the open
         // category's sign stays where it was (the circle draws it)
         float full = radius, held = focus >= 0 ? folded : 0;
-        radius = full * (1 - 0.32f * held);
+        radius = full * (1 - (1 - shrink) * held);
         try {
             drawRing(c);
         } finally {
@@ -287,8 +296,10 @@ final class RingView extends View {
         int which = down;
         down = -1;
         invalidate();
-        if (opener.openFan(cat, x, y, held)) {
+        float k = opener.openFan(cat, x, y, held);
+        if (k > 0) {
             focus = which;
+            shrink = k;
             foldTo(1);
         } else {
             turnDial(-1);

@@ -23,6 +23,9 @@ final class Fan extends View {
     interface Listener {
         void launch(AppTile.App app, View from, int x, int y, int size);
 
+        /** It starts to close (the ring draws out again with it). */
+        void closing();
+
         void closed();
     }
 
@@ -71,11 +74,21 @@ final class Fan extends View {
 
     /** Opens around rawX,rawY (the icon's place on the screen), in the ring's colours; `inset`: the system bars, kept clear. */
     /**
-     * Opens centred on rawX,rawY (the ring icon's middle on the screen), the category's sign drawn over the
-     * ring's at its size (glyphSize); insets: the system bars, which the apps keep clear of.
+     * How far a circle of n apps reaches from its middle (px), its outer icons included: Home moves the
+     * ring's icon in until that much room is free around it.
      */
-    void open(Cats.Cat cat, List<AppTile.App> apps, float rawX, float rawY, float glyphSize, int insetTop, int insetBottom,
-              Look look, boolean held) {
+    float reach(int n) {
+        plan(n);
+        return radii.get(0) + icon * 0.62f + 8 * density;
+    }
+
+    /**
+     * Opens at the ring icon (fromRaw, on the screen) and moves with it as the ring draws in, to toRaw,
+     * where the whole circle is on the screen; closing it goes back. The category's sign is drawn over
+     * the ring's, at its size (glyphSize).
+     */
+    void open(Cats.Cat cat, List<AppTile.App> apps, float fromRawX, float fromRawY, float toRawX, float toRawY,
+              float glyphSize, Look look, boolean held) {
         this.cat = cat;
         this.apps = apps;
         closing = false;
@@ -92,111 +105,80 @@ final class Fan extends View {
         small.setColor(fg);
         small.setAlpha(190);
         getLocationOnScreen(loc);
-        fromX = rawX - loc[0];
-        fromY = rawY - loc[1];
+        fromX = fromRawX - loc[0];
+        fromY = fromRawY - loc[1];
+        cx = toRawX - loc[0];
+        cy = toRawY - loc[1];
         this.glyphSize = glyphSize;
-        arrange(insetTop, insetBottom);
+        plan(apps.size());
+        px = new float[offX.length];
+        py = new float[offX.length];
+        for (int i = 0; i < offX.length; i++) {
+            px[i] = cx + offX[i];
+            py[i] = cy + offY[i];
+        }
         for (Paint q : new Paint[]{line, glyph, dot, label, small}) Look.lineShadow(q, look.ringShadow, look.ringShadowOf(), density);
         animateTo(1);
     }
 
+    private float[] offX = new float[0], offY = new float[0];
+
     /**
-     * Centred on the ring icon it opens from, always. Near the screen's edge the circle runs off it, and
-     * the apps share the part that is on the screen. Few apps: one circle, as small as suits them; many:
-     * circles inside each other, outer first; more still: smaller icons.
+     * Lays n apps out round a middle (offsets): few on one circle, as small as suits them; many on circles
+     * inside each other, outer first; more still with smaller icons. Order: outer circle first, round from the top.
      */
-    private void arrange(int insetTop, int insetBottom) {
-        int n = apps.size();
-        cx = fromX;
-        cy = fromY;
-        float w = getWidth(), h = getHeight(), outer = Math.min(132 * density, Math.min(w, h) * 0.4f);
-        List<float[]> placed = new ArrayList<>();   // {x, y} of each app
-        radii.clear();
+    private void plan(int n) {
+        float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float h = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+        float outer = Math.min(132 * density, Math.min(w, h) * 0.42f);
+        List<float[]> placed = new ArrayList<>();
         for (float size = Look.FAN_ICON * density; ; size -= 2 * density) {
             icon = size;
-            float spacing = icon * 1.35f, edge = icon * 0.62f;
-            float l = edge, t0 = insetTop + edge, r = w - edge, b = h - insetBottom - edge;
+            float spacing = icon * 1.35f;
             placed.clear();
             radii.clear();
             if (n == 0) {
                 radii.add(64 * density);
                 break;
             }
-            // one circle, the smallest that holds them all
-            float one = -1;
-            for (float rr = 64 * density; rr <= outer; rr += 4 * density)
-                if (fit(rr, spacing, l, t0, r, b)[2] >= n) {
-                    one = rr;
-                    break;
-                }
-            int left = n;
-            float rr = one > 0 ? one : outer;
-            int ringNo = 0;
-            while (left > 0 && rr >= 40 * density) {
-                float[] f = fit(rr, spacing, l, t0, r, b);   // {start deg, span deg, capacity}
-                int take = Math.min(left, (int) f[2]);
-                if (take > 0) {
-                    radii.add(rr);
-                    boolean full = f[1] >= 359.5f;
-                    for (int k = 0; k < take; k++) {
-                        float deg = full ? f[0] + k * 360f / take + (ringNo % 2) * 180f / take
-                                : f[0] + f[1] * (k + 0.5f) / take;
-                        double a = Math.toRadians(deg - 90);
-                        placed.add(new float[]{cx + (float) Math.cos(a) * rr, cy + (float) Math.sin(a) * rr});
-                    }
-                    left -= take;
-                    ringNo++;
-                }
-                rr -= spacing;
+            float single = (float) (n * spacing / (2 * Math.PI));
+            if (single <= outer) {
+                float rr = Math.max(single, 64 * density);
+                radii.add(rr);
+                ring(placed, n, rr, 0);
+                break;
+            }
+            int left = n, no = 0;
+            for (float rr = outer; left > 0 && rr >= 40 * density; rr -= spacing, no++) {
+                int take = Math.min(left, (int) Math.floor(2 * Math.PI * rr / spacing));
+                if (take <= 0) break;
+                radii.add(rr);
+                ring(placed, take, rr, no);
+                left -= take;
             }
             if (left == 0) break;
             if (size <= 28 * density) {   // the smallest: what is left goes on the innermost, however tight
                 float last = radii.isEmpty() ? 40 * density : radii.get(radii.size() - 1);
                 if (radii.isEmpty()) radii.add(last);
-                for (int k = 0; k < left; k++) {
-                    double a = Math.toRadians(k * 360f / left - 90);
-                    placed.add(new float[]{cx + (float) Math.cos(a) * last, cy + (float) Math.sin(a) * last});
-                }
+                ring(placed, left, last, 1);
                 break;
             }
         }
-        px = new float[placed.size()];
-        py = new float[placed.size()];
+        offX = new float[placed.size()];
+        offY = new float[placed.size()];
         order = new float[placed.size()];
         for (int i = 0; i < placed.size(); i++) {
-            px[i] = placed.get(i)[0];
-            py[i] = placed.get(i)[1];
+            offX[i] = placed.get(i)[0];
+            offY[i] = placed.get(i)[1];
             order[i] = placed.size() <= 1 ? 0 : i / (float) (placed.size() - 1);
         }
     }
 
-    /**
-     * The longest stretch of a circle of radius rr round the centre that lies on the screen (within l,t,r,b):
-     * {its start, clockwise from the top, and its length, in degrees; how many apps it holds}.
-     */
-    private float[] fit(float rr, float spacing, float l, float t, float r, float b) {
-        boolean[] on = new boolean[360];
-        int count = 0;
-        for (int d = 0; d < 360; d++) {
-            double a = Math.toRadians(d - 90);
-            float x = cx + (float) Math.cos(a) * rr, y = cy + (float) Math.sin(a) * rr;
-            on[d] = x >= l && x <= r && y >= t && y <= b;
-            if (on[d]) count++;
+    private static void ring(List<float[]> into, int count, float r, int no) {
+        for (int k = 0; k < count; k++) {
+            double a = Math.toRadians(k * 360f / count + (no % 2) * 180f / count - 90);
+            into.add(new float[]{(float) Math.cos(a) * r, (float) Math.sin(a) * r});
         }
-        if (count == 360) return new float[]{0, 360, (float) Math.floor(2 * Math.PI * rr / spacing)};
-        if (count == 0) return new float[]{0, 0, 0};
-        int bestStart = 0, bestLen = 0;
-        for (int d = 0; d < 360; d++) {
-            if (!on[d] || on[(d + 359) % 360]) continue;   // the start of a stretch
-            int len = 0;
-            while (len < 360 && on[(d + len) % 360]) len++;
-            if (len > bestLen) {
-                bestLen = len;
-                bestStart = d;
-            }
-        }
-        float cap = (float) Math.floor(Math.toRadians(bestLen) * rr / spacing);
-        return new float[]{bestStart, bestLen, cap};
     }
 
     private void animateTo(float target) {
@@ -215,6 +197,7 @@ final class Fan extends View {
     void close() {
         if (cat == null || closing) return;
         closing = true;
+        listener.closing();
         selected = -1;
         animateTo(0);
     }
@@ -314,6 +297,10 @@ final class Fan extends View {
         if (cat == null) return;
         // the finger past the circle (letting go closes it): the whole circle fades back
         int layer = outside && held ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), 90) : -1;
+        // the middle follows the ring's icon as the ring draws in (and out again): Ring's fold, eased the same
+        float e = 1 - (1 - t) * (1 - t);
+        int moved = c.save();
+        c.translate((fromX - cx) * (1 - e), (fromY - cy) * (1 - e));
         float grow = closing ? t * t : outBack(clamp(t * 1.25f));   // springs out; on closing falls back in
         // the circles, growing out of the icon
         line.setAlpha(Math.round(150 * clamp(t * 2)));
@@ -374,6 +361,7 @@ final class Fan extends View {
             bmp.setAlpha(Math.round(255 * open));
             if (app.icon != null) c.drawBitmap(app.icon, null, dst, bmp);
         }
+        c.restoreToCount(moved);
         if (layer >= 0) c.restoreToCount(layer);
     }
 }
