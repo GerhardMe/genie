@@ -298,9 +298,9 @@ final class Fan extends View {
         // the finger past the circle (letting go closes it): the whole circle fades back
         int layer = outside && held ? c.saveLayerAlpha(0, 0, getWidth(), getHeight(), 90) : -1;
         // the middle follows the ring's icon as the ring draws in (and out again): Ring's fold, eased the same
-        float e = 1 - (1 - t) * (1 - t);
+        float follow = 1 - (1 - t) * (1 - t);
         int moved = c.save();
-        c.translate((fromX - cx) * (1 - e), (fromY - cy) * (1 - e));
+        c.translate((fromX - cx) * (1 - follow), (fromY - cy) * (1 - follow));
         float grow = closing ? t * t : outBack(clamp(t * 1.25f));   // springs out; on closing falls back in
         // the circles, growing out of the icon
         line.setAlpha(Math.round(150 * clamp(t * 2)));
