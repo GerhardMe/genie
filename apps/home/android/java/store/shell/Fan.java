@@ -40,7 +40,7 @@ final class Fan extends View {
     private float cx, cy, fromX, fromY, icon, t, glyphSize;
     private float[] order = new float[0];   // when each app arrives, 0..1 (outer circle first, round from the top)
     private int selected = -1;
-    private boolean outside;   // the finger is past the circle (or back in its middle): letting go closes it
+    private boolean outside;   // the finger is past the circle (beyond its apps): letting go closes it
     private boolean closing, held;
     private ValueAnimator anim;
     private final int[] loc = new int[2];
@@ -247,8 +247,11 @@ final class Fan extends View {
                     listener.launch(apps.get(selected), this, Math.round(px[selected] - s / 2f),
                             Math.round(py[selected] - s / 2f), s);
                     finish();
-                } else {
+                } else if (outside) {
                     close();
+                } else {   // let go inside the circle: it stays open, for a tap on an app
+                    held = false;
+                    invalidate();
                 }
                 break;
             case MotionEvent.ACTION_CANCEL:
@@ -265,9 +268,10 @@ final class Fan extends View {
     private void select(float x, float y) {
         int best = -1;
         float r = (float) Math.hypot(x - cx, y - cy);
-        float outer = radii.get(0) + icon * 1.1f, inner = Math.min(radii.get(radii.size() - 1) * 0.4f, glyphSize);
-        boolean out = px.length == 0 || r > outer || r < inner;
-        if (!out) {
+        float outer = radii.get(0) + icon * 1.1f + 24 * density, inner = Math.min(radii.get(radii.size() - 1) * 0.4f, glyphSize);
+        // far past the circle: letting go closes it (it fades to say so); inside it stays open and clear
+        boolean out = r > outer;
+        if (!out && r >= inner && px.length > 0) {
             float bestD = Float.MAX_VALUE;
             for (int i = 0; i < px.length; i++) {
                 // with one circle, only the direction counts; with more, the distance
