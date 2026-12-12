@@ -475,7 +475,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     /** Colours from the look: drawer, search, buttons, labels, the system bars' icons. */
     private void style() {
         GradientDrawable card = new GradientDrawable();   // rounded at the top only
-        card.setColor(look.panel);
+        card.setColor(look.panelSolid);
         float r = 22 * density;
         card.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         drawer.setBackground(card);
