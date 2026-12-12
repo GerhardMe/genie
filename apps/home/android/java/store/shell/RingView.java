@@ -47,6 +47,7 @@ final class RingView extends View {
     private Look look;
     private float cx, cy, radius, glyphSize, intro = 1, dim = 1;
     private int down = -1;   // the category pressed, or -1
+    private int hover = -1;  // the category an app is dragged over (Home), or -1
     private float downX, downY;
     private boolean opened, centreDown;
     private final RectF dst = new RectF();
@@ -225,7 +226,7 @@ final class RingView extends View {
                 continue;
             }
             float f = focus >= 0 ? folded : 0;       // the others fold into dots while a circle is open
-            float s = glyphSize * (0.6f + 0.4f * t) * (i == down ? 1.15f : 1f) * (1 - f);
+            float s = glyphSize * (0.6f + 0.4f * t) * (i == down || i == hover ? 1.15f : 1f) * (1 - f);
             int alpha = Math.round(255 * t * (1 - f) * dim);
             glyph.setAlpha(alpha);
             dot.setAlpha(alpha);
@@ -234,7 +235,7 @@ final class RingView extends View {
                 dot.setAlpha(Math.round(255 * f * dim));
                 c.drawCircle(x, y, 2.2f * density * f, dot);
             }
-            if (i == down) {   // pressed: a fine circle round it
+            if (i == down || i == hover) {   // pressed, or an app held over it: a fine circle round it
                 c.drawArc(new RectF(x - glyphSize, y - glyphSize, x + glyphSize, y + glyphSize), -90, 360, false, mark);
             }
         }
@@ -270,6 +271,27 @@ final class RingView extends View {
             }
         }
         return best;
+    }
+
+    /** The category at a point on the screen (an app dragged over the ring), or -1. */
+    int catAtScreen(float rawX, float rawY) {
+        if (getAlpha() < 0.5f) return -1;
+        int[] loc = new int[2];
+        getLocationOnScreen(loc);
+        return catAt(rawX - loc[0], rawY - loc[1]);
+    }
+
+    /** An app is dragged over category i (-1: none): it shows, and the dial points at it. */
+    void hover(int i) {
+        if (i == hover) return;
+        hover = i;
+        if (i >= 0) {
+            turnDial(i);
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        } else {
+            turnDial(-1);
+        }
+        invalidate();
     }
 
     /** The ring's middle on the screen: the circle of apps opens from the icon, away from it. */

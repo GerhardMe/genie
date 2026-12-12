@@ -147,6 +147,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private boolean pressFromDrawer, dragging, cancelSent, targetOk;
     private float lastX, lastY, pressX, pressY, offX, offY;
     private int targetX, targetY;
+    private int targetCat = -1;   // dragging an app over a ring category: dropping puts it in that category
     private ImageView floater;
     private final int[] rootLoc = new int[2];
     private PopupMenu popup;
@@ -1377,6 +1378,14 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         floater.setX(lastX - offX - rootLoc[0]);
         floater.setY(lastY - offY - rootLoc[1]);
         Item it = pressItem;
+        // an app over one of the ring's categories: dropped there it joins that category
+        targetCat = it.big() ? -1 : ring.catAtScreen(lastX, lastY);
+        ring.hover(targetCat);
+        if (targetCat >= 0) {
+            targetOk = false;
+            grid.clearHighlight();
+            return;
+        }
         int w = it.big() ? it.w : 1, h = it.big() ? it.h : 1;
         int x, y;
         if (it.big()) {   // where its top-left corner is
@@ -1402,10 +1411,22 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         Item it = pressItem;
         if (it == null) return;
         grid.clearHighlight();
+        ring.hover(-1);
         if (floater != null) {
             root.removeView(floater);
             floater = null;
         }
+        if (dragging && drop && targetCat >= 0 && it.cn != null) {
+            List<Cats.Cat> onRing = Cats.ring(this);
+            if (targetCat < onRing.size()) {
+                Set<String> now = new LinkedHashSet<>(Cats.of(this, it.cn.flattenToString(), it.cn.getPackageName(), getPackageManager()));
+                now.add(onRing.get(targetCat).id);
+                Cats.set(this, it.cn.flattenToString(), now);
+                loadCats();
+                ring.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+        }
+        targetCat = -1;
         if (dragging && drop && targetOk) {
             it.x = targetX;
             it.y = targetY;

@@ -247,12 +247,39 @@ public final class HomeSettings extends Activity {
     private void catsPage() {
         add(back("Categories"));
         List<Cats.Cat> on = Cats.ring(this);
-        Flow cats = new Flow(this);
-        for (Cats.Cat cat : Cats.ALL) {
-            boolean in = on.contains(cat);
-            cats.addView(button(cat.name, in, v -> chooseApps(cat, in)));
-        }
-        add(cats);
+        heading("On the ring");
+        for (Cats.Cat cat : on) add(catRow(cat, true));
+        heading("More");
+        for (Cats.Cat cat : Cats.ALL) if (!on.contains(cat)) add(catRow(cat, false));
+    }
+
+    /** A category: its sign, its name, an arrow; a tap opens its apps (and puts it on or off the ring). */
+    private View catRow(Cats.Cat cat, boolean in) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(46));
+        View sign = new View(this) {
+            private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(Canvas c) {
+                line.setStyle(Paint.Style.STROKE);
+                line.setStrokeCap(Paint.Cap.ROUND);
+                line.setStrokeJoin(Paint.Join.ROUND);
+                line.setStrokeWidth(1.6f);
+                line.setColor(in ? look.text : look.subtext);
+                dot.setColor(line.getColor());
+                cat.draw(c, getWidth() / 2f, getHeight() / 2f, dp(22), line, dot);
+            }
+        };
+        r.addView(sign, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView t = text(cat.name, 17, in ? look.text : look.subtext);
+        t.setPadding(dp(14), 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(text("\u2192", 15, look.subtext));
+        r.setOnClickListener(v -> chooseApps(cat, in));
+        r.setBackground(hairBelow());
+        return r;
     }
 
     private void pagePage() {
