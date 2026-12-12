@@ -49,6 +49,11 @@ final class Fan extends View {
         invalidate();
         if (closing && done && v <= 0.001f) finish();
     });
+    private float scale = 1;   // 1 open; smaller while the finger is pulled away
+    private final Tween small_ = new Tween(1, (v, done) -> {
+        scale = v;
+        invalidate();
+    });
     private final int[] loc = new int[2];
 
     Fan(Context c, Listener listener) {
@@ -97,6 +102,8 @@ final class Fan extends View {
         closing = false;
         selected = -1;
         outside = false;
+        small_.set(1);
+        scale = 1;
         this.held = held;
         int fg = look.ringLine();
         hand.setColor(fg);
@@ -250,7 +257,7 @@ final class Fan extends View {
     private void select(float x, float y) {
         int best = -1;
         float r = (float) Math.hypot(x - cx, y - cy);
-        float outer = radii.get(0) + icon * 1.1f + 24 * density, inner = Math.min(radii.get(radii.size() - 1) * 0.4f, glyphSize);
+        float outer = radii.get(0) + icon * 1.0f, inner = Math.min(radii.get(radii.size() - 1) * 0.4f, glyphSize);
         // far past the circle: letting go closes it (it fades to say so); inside it stays open and clear
         boolean out = r > outer;
         if (!out && r >= inner && px.length > 0) {
@@ -267,8 +274,12 @@ final class Fan extends View {
         }
         if (out != outside) {
             outside = out;
-            // pulled away the circle shrinks back towards its icon (letting go there closes it); back in, it grows
-            if (held && !closing) animateTo(out ? 0.35f : 1f);
+            // pulled away the whole circle shrinks, still solid, towards its icon (letting go there
+            // closes it); back in, it grows again
+            if (held && !closing) {
+                small_.set(small_.value());
+                small_.to(out ? 0.45f : 1f, 200, new android.view.animation.DecelerateInterpolator());
+            }
             invalidate();
         }
         if (best != selected) {
@@ -301,6 +312,7 @@ final class Fan extends View {
         float follow = 1 - (1 - t) * (1 - t);
         int moved = c.save();
         c.translate((fromX - cx) * (1 - follow), (fromY - cy) * (1 - follow));
+        c.scale(scale, scale, cx, cy);
         float grow = outBack(clamp(t * 1.25f));   // springs out; the same curve back, so it can turn at any moment
         // the circles, growing out of the icon
         line.setAlpha(Math.round(150 * clamp(t * 2)));
