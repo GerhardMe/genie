@@ -169,8 +169,8 @@ final class RingView extends View {
         // category's sign stays where it was (the circle draws it)
         float full = radius, held = focus >= 0 ? folded : 0;
         radius = full * (1 - (1 - shrink) * held);
-        // and steps back, a little faint, so the circle in front reads first
-        dim = 1 - 0.45f * held;
+        // and goes half see-through, so the circle in front reads first (its category's sign stays clear)
+        dim = 1 - 0.55f * held;
         line.setAlpha(Math.round(170 * dim));
         try {
             drawRing(c);
@@ -218,7 +218,12 @@ final class RingView extends View {
             float t = clamp((intro - 0.5f * i / n) * 2);   // one after another
             if (t <= 0) continue;
             float a = angle(i), x = cx + (float) Math.cos(a) * radius, y = cy + (float) Math.sin(a) * radius;
-            if (i == focus && folded > 0) continue;   // its circle draws it now
+            if (i == focus) {   // the open circle's middle: the sign stays whole and clear, moving in with the ring
+                glyph.setAlpha(255);
+                dot.setAlpha(255);
+                cats.get(i).draw(c, x, y, glyphSize, glyph, dot);
+                continue;
+            }
             float f = focus >= 0 ? folded : 0;       // the others fold into dots while a circle is open
             float s = glyphSize * (0.6f + 0.4f * t) * (i == down ? 1.15f : 1f) * (1 - f);
             int alpha = Math.round(255 * t * (1 - f) * dim);
@@ -236,7 +241,7 @@ final class RingView extends View {
         glyph.setAlpha(255);
         dot.setAlpha(255);
         // the middle: the recent apps, as the square button; a fine square with a point in it, last to come
-        float t = clamp(intro * 2 - 1) * (1 - (focus >= 0 ? folded : 0)), s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
+        float t = clamp(intro * 2 - 1) * (1 - (focus >= 0 ? folded : 0)) * dim, s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
         if (t > 0) {
             glyph.setAlpha(Math.round(255 * t));
             float sw = glyph.getStrokeWidth();
@@ -247,7 +252,9 @@ final class RingView extends View {
             glyph.setAlpha(255);
             if (centreDown) c.drawCircle(cx, cy, s * 1.9f, mark);
         }
+        dot.setAlpha(Math.round(255 * dim));
         c.drawCircle(cx, cy, 1.6f * density * intro, dot);   // the centre point, as on Time's dials
+        dot.setAlpha(255);
     }
 
     private int catAt(float x, float y) {

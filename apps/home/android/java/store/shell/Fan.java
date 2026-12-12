@@ -33,7 +33,7 @@ final class Fan extends View {
 
     private final Listener listener;
     private final float density;
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), glyph = new Paint(Paint.ANTI_ALIAS_FLAG),
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG),
             dot = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF dst = new RectF();
@@ -61,10 +61,6 @@ final class Fan extends View {
         density = c.getResources().getDisplayMetrics().density;
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeWidth(Math.max(1f, 1.2f * density));
-        glyph.setStyle(Paint.Style.STROKE);
-        glyph.setStrokeCap(Paint.Cap.ROUND);
-        glyph.setStrokeJoin(Paint.Join.ROUND);
-        glyph.setStrokeWidth(1.6f);   // as the ring's, so the sign sits exactly over it
         label.setTextAlign(Paint.Align.CENTER);
         hand.setStrokeWidth(Math.max(1f, 1.4f * density));
         hand.setStrokeCap(Paint.Cap.ROUND);
@@ -87,8 +83,8 @@ final class Fan extends View {
 
     /**
      * Opens at the ring icon (fromRaw, on the screen) and moves with it as the ring draws in, to toRaw,
-     * where the whole circle is on the screen; closing it goes back. The category's sign is drawn over
-     * the ring's, at its size (glyphSize).
+     * where the whole circle is on the screen; closing it goes back. Its middle is the
+     * ring's own icon (the ring draws it); glyphSize: that icon's size.
      */
     void open(Cats.Cat cat, List<AppTile.App> apps, float fromRawX, float fromRawY, float toRawX, float toRawY,
               float overRawX, float overRawY, float glyphSize, Look look, boolean held) {
@@ -103,7 +99,6 @@ final class Fan extends View {
         int fg = look.ringLine();
         hand.setColor(fg);
         line.setColor(fg);
-        glyph.setColor(fg);
         dot.setColor(fg);
         label.setColor(fg);
         getLocationOnScreen(loc);
@@ -121,7 +116,7 @@ final class Fan extends View {
             px[i] = cx + offX[i];
             py[i] = cy + offY[i];
         }
-        for (Paint q : new Paint[]{line, glyph, dot, label}) Look.lineShadow(q, look.ringShadow, look.ringShadowOf(), density);
+        for (Paint q : new Paint[]{line, dot, label}) Look.lineShadow(q, look.ringShadow, look.ringShadowOf(), density);
         animateTo(1);
     }
 
@@ -312,8 +307,7 @@ final class Fan extends View {
         float follow = follow();
         int moved = c.save();
         c.translate((fromX - cx) * (1 - follow), (fromY - cy) * (1 - follow));
-        int scaled = c.save();
-        c.scale(scale, scale, cx, cy);
+        c.scale(scale, scale, cx, cy);   // pulled away: everything collapses into the ring's icon
         float grow = outBack(clamp(t * 1.25f));   // springs out; the same curve back, so it can turn at any moment
         // the circles, growing out of the icon
         line.setAlpha(Math.round(235 * clamp(t * 2)));
@@ -343,13 +337,6 @@ final class Fan extends View {
                         cx + (float) Math.cos(a) * len, cy + (float) Math.sin(a) * len, hand);
             }
         }
-        // the category's sign, exactly over the ring's, and its name (or the chosen app's) beside it
-        c.restoreToCount(scaled);   // the category's sign stays its size, the circle collapses into it
-        glyph.setAlpha(255);
-        dot.setAlpha(255);
-        cat.draw(c, cx, cy, glyphSize, glyph, dot);
-        c.save();
-        c.scale(scale, scale, cx, cy);
 
         // the icons: dots shot out from the middle one after another, opening into icons as they land
         for (int i = 0; i < px.length; i++) {
