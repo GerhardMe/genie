@@ -102,7 +102,7 @@ final class Cats {
                     "c:9,7,2", "c:15,12,2", "c:8,17,2"},
                     "settings", "documentsui", "files", "lamp", "scratchpad", "toolbox", "calc", "clock", "notes", "flashlight",
                     "torch", "scanner", "compass", "auditor", "backup", "keyboard", "authenticator", "otp", "time."),
-            new Cat("media", "Media", new String[]{"c:12,12,9", "p:M10,8.5 L15.5,12 L10,15.5 Z"},
+            new Cat("media", "Media", new String[]{"r:4,3.5,20,20.5,2", "p:M8,3.5 V20.5 M16,3.5 V20.5 M4,8 H8 M4,12 H8 M4,16 H8 M16,8 H20 M16,12 H20 M16,16 H20"},
                     "video", "youtube", "newpipe", "netflix", "player", "vlc", "mpv", "nrk", "twitch", "music", "spotify",
                     "podcast", "radio", "tidal", "deezer", "antennapod", "camera", "gallery", "photo", "picture"),
             // a particle on its orbit

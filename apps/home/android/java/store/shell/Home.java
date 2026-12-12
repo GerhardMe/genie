@@ -342,6 +342,15 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             if (!shown.isEmpty()) launch(shown.get(0), list.getChildCount() > 0 ? list.getChildAt(0) : v);
             return true;
         });
+        TextView close = new TextView(this);   // back: every menu has one
+        close.setText("\u2039");
+        close.setTextSize(26);
+        close.setTypeface(Look.serif(this, false));
+        close.setTextColor(look.text);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription("Back");
+        close.setOnClickListener(v -> animateTo(0));
+        bar.addView(close, new LinearLayout.LayoutParams(dp(40), dp(48)));
         bar.addView(search, new LinearLayout.LayoutParams(0, dp(52), 1));
         widgetsBtn = new Gear(this, true);
         widgetsBtn.setContentDescription("Add a widget");

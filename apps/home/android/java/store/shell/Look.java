@@ -15,8 +15,8 @@ import android.os.Build;
 final class Look {
     static final String[] ICONS = {"colour", "themed", "grey"};
     static final String[] ICON_NAMES = {"Colour", "Themed", "Greyscale"};
-    static final String[] SHAPES = {"system", "circle", "squircle", "rounded", "square", "teardrop"};
-    static final String[] SHAPE_NAMES = {"System", "Circle", "Squircle", "Rounded", "Square", "Teardrop"};
+    static final String[] SHAPES = {"circle", "squircle", "rounded", "square", "teardrop"};
+    static final String[] SHAPE_NAMES = {"Circle", "Squircle", "Rounded", "Square", "Teardrop"};
     /** Time's colours, as everything in Home's menus: two colours, by day and at night (as the phone is). */
     static final int DAY_BG = 0xFFFFFFFF, DAY_FG = 0xFF5C5C5C, NIGHT_BG = 0xFF000000, NIGHT_FG = 0xFF8E8E8E;
 
@@ -25,7 +25,7 @@ final class Look {
     String sort = "used";
     static final String[] SORTS = {"used", "name", "least"};
     static final String[] SORT_NAMES = {"Most used", "A–Z", "Least used"};
-    String icons = "colour", shape = "system";
+    String icons = "colour", shape = "circle";
     boolean labels = true;
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
@@ -49,7 +49,8 @@ final class Look {
         l.rows = p.getInt("rows", 5);
         l.sort = p.getString("sort", "used");
         l.icons = p.getString("icons", "colour");
-        l.shape = p.getString("shape", "system");
+        l.shape = p.getString("shape", "circle");
+        if ("system".equals(l.shape)) l.shape = "circle";   // was a choice: the phone's own shape, a circle here too
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
         l.ringSize = p.getFloat("ringWidth", 0.9f);   // (ringSize was an older, smaller scale)

@@ -201,9 +201,10 @@ public final class HomeSettings extends Activity {
     private void mainPage() {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = text("Home", 22, look.text);
-        t.setMinHeight(dp(48));
+        TextView t = text("\u2039  Home", 22, look.text);   // back to the home screen
+        t.setMinHeight(dp(56));
         t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setOnClickListener(v -> finish());
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(text(Genie.versionName(this), 13, look.subtext));
         add(head);
