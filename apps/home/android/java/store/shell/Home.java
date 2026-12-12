@@ -659,7 +659,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     public void closed() {
         fanTaken = false;
         ring.unfocus();
-        ring.fold(0);
+        ring.unfold();
     }
 
     /** The drawer's (or a home app's) menu: which ring categories the app is in. */

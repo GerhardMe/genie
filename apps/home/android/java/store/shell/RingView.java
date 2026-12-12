@@ -97,10 +97,16 @@ final class RingView extends View {
         turnDial(-1);
     }
 
-    /** How far the open circle is out (Fan, every frame): the ring draws in with it; 0 is all back. */
+    /** How far the open circle is out (Fan, every frame): the ring draws in with it. */
     void fold(float f) {
         folded = f;
-        if (f <= 0) focus = -1;
+        invalidate();
+    }
+
+    /** The circle is gone: the ring is whole again. (Not on fold(0): the first frame of opening is 0 too.) */
+    void unfold() {
+        folded = 0;
+        focus = -1;
         invalidate();
     }
 
