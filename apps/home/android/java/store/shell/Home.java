@@ -624,7 +624,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             if (x - reach >= left && x + reach <= right && y - reach >= top && y + reach <= bottom) break;
         }
         fan.open(cat, in, rawX, rawY, ring0[0] + (rawX - ring0[0]) * k, ring0[1] + (rawY - ring0[1]) * k,
-                ring.glyphSize(), look, held);
+                ring0[0], ring0[1] - ring0[2] - ring.glyphSize(), ring.glyphSize(), look, held);
         fan.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
         return k;
     }

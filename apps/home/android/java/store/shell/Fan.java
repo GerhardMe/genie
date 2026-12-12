@@ -39,7 +39,7 @@ final class Fan extends View {
     private List<AppTile.App> apps = new ArrayList<>();
     private float[] px = new float[0], py = new float[0];
     private final List<Float> radii = new ArrayList<>();
-    private float cx, cy, fromX, fromY, icon, t, glyphSize;
+    private float cx, cy, fromX, fromY, icon, t, glyphSize, overX, overY;
     private float[] order = new float[0];   // when each app arrives, 0..1 (outer circle first, round from the top)
     private int selected = -1;
     private boolean outside;   // the finger is past the circle (beyond its apps): letting go closes it
@@ -64,7 +64,7 @@ final class Fan extends View {
         label.setTextAlign(Paint.Align.CENTER);
         hand.setStrokeWidth(Math.max(1f, 1.4f * density));
         hand.setStrokeCap(Paint.Cap.ROUND);
-        label.setTextSize(17 * density);
+        label.setTextSize(20 * density);
         label.setTypeface(Look.serif(c, true));
         small.setTypeface(Look.serif(c, false));
         small.setTextAlign(Paint.Align.CENTER);
@@ -91,7 +91,7 @@ final class Fan extends View {
      * the ring's, at its size (glyphSize).
      */
     void open(Cats.Cat cat, List<AppTile.App> apps, float fromRawX, float fromRawY, float toRawX, float toRawY,
-              float glyphSize, Look look, boolean held) {
+              float overRawX, float overRawY, float glyphSize, Look look, boolean held) {
         this.cat = cat;
         this.apps = apps;
         closing = false;
@@ -112,6 +112,8 @@ final class Fan extends View {
         fromY = fromRawY - loc[1];
         cx = toRawX - loc[0];
         cy = toRawY - loc[1];
+        overX = overRawX - loc[0];
+        overY = overRawY - loc[1];
         this.glyphSize = glyphSize;
         plan(apps.size());
         px = new float[offX.length];
@@ -332,13 +334,6 @@ final class Fan extends View {
         glyph.setAlpha(255);
         dot.setAlpha(255);
         cat.draw(c, cx, cy, glyphSize, glyph, dot);
-        String text = selected >= 0 ? apps.get(selected).label : cat.name;
-        label.setAlpha(Math.round(255 * clamp(t * 2 - 0.6f)));
-        CharSequence fit = TextUtils.ellipsize(text, label, Math.max(radii.get(radii.size() - 1) * 1.6f - icon, 80 * density),
-                TextUtils.TruncateAt.END);
-        float below = cy + glyphSize * 1.1f + label.getTextSize();
-        float ty = below + label.descent() < getHeight() - 8 * density ? below : cy - glyphSize * 1.1f;   // above, at the bottom edge
-        c.drawText(fit, 0, fit.length(), cx, ty, label);
 
         // the icons: dots shot out from the middle one after another, opening into icons as they land
         for (int i = 0; i < px.length; i++) {
@@ -360,5 +355,13 @@ final class Fan extends View {
             if (app.icon != null) c.drawBitmap(app.icon, null, dst, bmp);
         }
         c.restoreToCount(moved);
+
+        // the category's name, or the chosen app's: high above the ring and the circle, where no finger covers it
+        String text = selected >= 0 ? apps.get(selected).label : cat.name;
+        label.setAlpha(Math.round(255 * clamp(t * 2 - 0.6f)));
+        CharSequence fit = TextUtils.ellipsize(text, label, getWidth() - 48 * density, TextUtils.TruncateAt.END);
+        float top = Math.min(overY, cy - radii.get(0) - icon * 0.7f) - 18 * density - label.descent();
+        float ty = Math.max(top, 56 * density + label.getTextSize());
+        c.drawText(fit, 0, fit.length(), overX, ty, label);
     }
 }
