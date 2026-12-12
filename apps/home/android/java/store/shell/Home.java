@@ -718,6 +718,18 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         }
     }
 
+    /** Whether the owner can uninstall it: not part of the phone's system, and not Home itself. */
+    private boolean removable(String pkg) {
+        if (pkg.equals(getPackageName())) return false;
+        try {
+            android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(pkg, 0);
+            return (ai.flags & (android.content.pm.ApplicationInfo.FLAG_SYSTEM
+                    | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     private void appInfo(ComponentName cn) {
         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + cn.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -1004,6 +1016,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             menu.add(0, 7, 1, "Ring categories");
             menu.add(0, 2, 2, "App info");
             if (!fromDrawer) menu.add(0, 3, 3, "Remove");
+            if (removable(it.cn.getPackageName())) menu.add(0, 8, 4, "Uninstall");
         }
         m.setOnMenuItemClickListener(mi -> {
             switch (mi.getItemId()) {
@@ -1034,6 +1047,10 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
                     break;
                 case 7:
                     chooseCats(it.cn);
+                    break;
+                case 8:   // Android asks to confirm; when it's gone the package broadcast takes it off everywhere
+                    startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + it.cn.getPackageName()))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     break;
                 default:
             }

@@ -507,6 +507,8 @@ def manifest(meta: dict, store: dict) -> str:
     own = meta.get("android", meta["folder"] / "android") / "manifest.xml"   # the app's own receivers etc., if any
     own_xml = textwrap.indent("\n" + own.read_text().strip(), " " * 8) if own.is_file() else ""
     if meta.get("native"):
+        if "launcher" in meta["capabilities"]:   # a native home screen may also ask to uninstall apps (Android asks the owner)
+            perms["REQUEST_DELETE_PACKAGES"] = None
         return native_manifest(meta, store, perms, part("queries"), attrs, own_xml)
     launcher_entry = """
             <intent-filter>
