@@ -285,7 +285,7 @@ final class Fan extends View {
 
     /** Out fast and a little past, then back: the circle springing out of the icon. */
     private static float outBack(float x) {
-        float c1 = 1.4f, c3 = c1 + 1, y = x - 1;
+        float c1 = 0.8f, c3 = c1 + 1, y = x - 1;
         return 1 + c3 * y * y * y + c1 * y * y;
     }
 
@@ -312,12 +312,6 @@ final class Fan extends View {
         // the circles, growing out of the icon
         line.setAlpha(Math.round(235 * clamp(t * 2)));
         for (float r : radii) c.drawCircle(cx, cy, r * grow, line);
-        // opening: a faint pulse runs out past the circle and fades, as on a scope
-        if (!closing && t < 1) {
-            line.setAlpha(Math.round(110 * (1 - t)));
-            c.drawCircle(cx, cy, radii.get(0) * (0.4f + 0.9f * t) + icon, line);
-        }
-        line.setAlpha(Math.round(235 * clamp(t * 2)));
         // a fine tick outside the outer circle for each app: a dial for the apps
         float outerR = radii.get(0) * grow;
         for (int i = 0; i < px.length; i++) {
