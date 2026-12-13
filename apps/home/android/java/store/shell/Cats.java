@@ -86,6 +86,9 @@ final class Cats {
     }
 
     /** Every category there is, in ring order. Icons are 24 units with a stroke of 1.6 (Home sets it). */
+    /** The category held at the ring's middle. */
+    static final String MIDDLE = "middle";
+
     static final Cat[] ALL = {
             new Cat("talk", "Communication", new String[]{"p:M6.5,16 L4.5,20 L10,16.5", "r:3,4,21,16.5,3.5"},
                     "signal", "molly", "whatsapp", "telegram", "messenger", "messaging", "sms", "mms", "dialer", "contacts",
@@ -128,12 +131,10 @@ final class Cats {
                     "p:M16.5,21 L16.5,3 C19,4.5 19.5,8 19.5,11 L16.5,12"},
                     "food", "recipe", "taters", "foodora", "wolt", "restaurant", "cook", "delivery"),
             // the ring's middle (held), not a place on it: a globe, for the browsers (and Claude)
-            new Cat(MIDDLE, "Middle", new String[]{"c:12,12,9", "p:M12,3 C8.5,6 8.5,18 12,21 M12,3 C15.5,6 15.5,18 12,21 M3,12 H21"},
+            new Cat("middle", "Middle", new String[]{"c:12,12,9", "p:M12,3 C8.5,6 8.5,18 12,21 M12,3 C15.5,6 15.5,18 12,21 M3,12 H21"},
                     "browser", "firefox", "fennec", "chrome", "chromium", "vanadium", "brave", "duckduckgo", "cromite",
                     "claude", "anthropic"),
     };
-    /** The category held at the ring's middle. */
-    static final String MIDDLE = "middle";
     static final String[] DEFAULT_RING = {"talk", "money", "travel", "utility", "media", "proton"};
     /** Categories that were merged into others: an app's saved choice of an old one counts for the new. */
     private static final Map<String, String> RENAMED = new HashMap<>();
