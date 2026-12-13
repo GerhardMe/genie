@@ -250,7 +250,9 @@ public final class HomeSettings extends Activity {
         heading("On the ring");
         for (Cats.Cat cat : on) add(catRow(cat, true));
         heading("More");
-        for (Cats.Cat cat : Cats.ALL) if (!on.contains(cat)) add(catRow(cat, false));
+        for (Cats.Cat cat : Cats.ALL) if (!on.contains(cat) && !cat.id.equals(Cats.MIDDLE)) add(catRow(cat, false));
+        heading("Held in the middle");
+        add(catRow(Cats.get(Cats.MIDDLE), true));
     }
 
     /** A category: its sign, its name, an arrow; a tap opens its apps (and puts it on or off the ring). */
@@ -731,7 +733,7 @@ public final class HomeSettings extends Activity {
                     }
                 })
                 .setNegativeButton("Cancel", null)
-                .setNeutralButton(onRing ? "Off the ring" : "On the ring", (d, w) -> {
+                .setNeutralButton(cat.id.equals(Cats.MIDDLE) ? null : onRing ? "Off the ring" : "On the ring", (d, w) -> {
                     List<String> ids = new ArrayList<>();
                     for (Cats.Cat c : Cats.ring(this)) if (c != cat) ids.add(c.id);
                     if (!onRing) ids.add(cat.id);

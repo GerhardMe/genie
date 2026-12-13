@@ -628,7 +628,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         root.getLocationOnScreen(at);
         float left = at[0], top = at[1] + insetTop, right = at[0] + root.getWidth(), bottom = at[1] + root.getHeight();
         float k = 1;
-        for (float kk = 1f; kk >= 0.3f; kk -= 0.01f) {
+        boolean middle = Math.hypot(rawX - ring0[0], rawY - ring0[1]) < 1;   // the ring's middle: drawing in moves nothing
+        for (float kk = 1f; kk >= 0.3f && !middle; kk -= 0.01f) {
             float x = ring0[0] + (rawX - ring0[0]) * kk, y = ring0[1] + (rawY - ring0[1]) * kk;
             k = kk;
             if (x - reach >= left && x + reach <= right && y - reach >= top && y + reach <= bottom) break;

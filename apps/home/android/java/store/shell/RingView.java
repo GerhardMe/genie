@@ -59,6 +59,8 @@ final class RingView extends View {
     private float folded;       // 0 all icons, 1 all but the open one dots (in step with the circle, Fan)
     private float shrink = 1;   // the ring's size, folded, so the open circle fits on the screen
     private final Runnable hold = () -> open(true);
+    private final Runnable centreHold = () -> openMiddle(true);
+    private static final int MIDDLE = -2;   // focus: the middle's circle is open
 
     RingView(Context c, Opener opener) {
         super(c);
@@ -168,7 +170,7 @@ final class RingView extends View {
         if (radius <= 0) return;
         // while a category's circle is open the ring draws in, leaving the circle room; the open
         // category's sign stays where it was (the circle draws it)
-        float full = radius, held = focus >= 0 ? folded : 0;
+        float full = radius, held = focus != -1 ? folded : 0;
         radius = full * (1 - (1 - shrink) * held);
         // and goes half see-through, so the circle in front reads first (its category's sign stays clear)
         dim = 1 - 0.55f * held;
@@ -225,7 +227,7 @@ final class RingView extends View {
                 cats.get(i).draw(c, x, y, glyphSize, glyph, dot);
                 continue;
             }
-            float f = focus >= 0 ? folded : 0;       // the others fold into dots while a circle is open
+            float f = focus != -1 ? folded : 0;      // the others fold into dots while a circle is open
             float s = glyphSize * (0.6f + 0.4f * t) * (i == down || i == hover ? 1.15f : 1f) * (1 - f);
             int alpha = Math.round(255 * t * (1 - f) * dim);
             glyph.setAlpha(alpha);
@@ -242,7 +244,12 @@ final class RingView extends View {
         glyph.setAlpha(255);
         dot.setAlpha(255);
         // the middle: the recent apps, as the square button; a fine square with a point in it, last to come
-        float t = clamp(intro * 2 - 1) * (1 - (focus >= 0 ? folded : 0)) * dim, s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
+        if (focus == MIDDLE) {   // its circle is open: the middle shows its sign, clear
+            glyph.setAlpha(255);
+            dot.setAlpha(255);
+            Cats.get(Cats.MIDDLE).draw(c, cx, cy, glyphSize, glyph, dot);
+        }
+        float t = clamp(intro * 2 - 1) * (1 - (focus != -1 ? folded : 0)) * dim, s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
         if (t > 0) {
             glyph.setAlpha(Math.round(255 * t));
             float sw = glyph.getStrokeWidth();
@@ -301,6 +308,21 @@ final class RingView extends View {
         return new float[]{loc[0] + cx, loc[1] + cy, radius};
     }
 
+    /** Held, the middle opens its own circle (the browsers); tapped it is the recent apps. */
+    private void openMiddle(boolean held) {
+        if (!centreDown) return;
+        centreDown = false;
+        opened = true;
+        int[] loc = new int[2];
+        getLocationOnScreen(loc);
+        float k = opener.openFan(Cats.get(Cats.MIDDLE), loc[0] + cx, loc[1] + cy, held);
+        if (k > 0) {
+            focus = MIDDLE;
+            shrink = k;
+        }
+        invalidate();
+    }
+
     private void open(boolean held) {
         if (down < 0 || opened) return;
         opened = true;
@@ -331,6 +353,8 @@ final class RingView extends View {
                 if (centreDown) {
                     downX = e.getX();
                     downY = e.getY();
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    postDelayed(centreHold, 280);
                     invalidate();
                     return true;
                 }
@@ -343,17 +367,18 @@ final class RingView extends View {
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (centreDown && Math.hypot(e.getX() - downX, e.getY() - downY) > slop * 2) {
-                    centreDown = false;
-                    invalidate();
+                if (centreDown && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) {
+                    removeCallbacks(centreHold);
+                    openMiddle(true);   // a drag from the middle: its circle, as from a category
                 }
                 if (down >= 0 && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) {
                     removeCallbacks(hold);
                     open(true);
                 }
-                return down >= 0 || super.onTouchEvent(e);
+                return down >= 0 || opened || super.onTouchEvent(e);
             case MotionEvent.ACTION_UP:
                 removeCallbacks(hold);
+                removeCallbacks(centreHold);
                 if (centreDown) {
                     centreDown = false;
                     invalidate();
@@ -368,6 +393,7 @@ final class RingView extends View {
                 return super.onTouchEvent(e);
             case MotionEvent.ACTION_CANCEL:
                 removeCallbacks(hold);
+                removeCallbacks(centreHold);
                 centreDown = false;
                 if (down >= 0) {
                     down = -1;

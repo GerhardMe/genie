@@ -127,7 +127,13 @@ final class Cats {
             new Cat("food", "Food", new String[]{"p:M8,3 L8,21", "p:M5,3 L5,8 C5,10.5 11,10.5 11,8 L11,3",
                     "p:M16.5,21 L16.5,3 C19,4.5 19.5,8 19.5,11 L16.5,12"},
                     "food", "recipe", "taters", "foodora", "wolt", "restaurant", "cook", "delivery"),
+            // the ring's middle (held), not a place on it: a globe, for the browsers (and Claude)
+            new Cat(MIDDLE, "Middle", new String[]{"c:12,12,9", "p:M12,3 C8.5,6 8.5,18 12,21 M12,3 C15.5,6 15.5,18 12,21 M3,12 H21"},
+                    "browser", "firefox", "fennec", "chrome", "chromium", "vanadium", "brave", "duckduckgo", "cromite",
+                    "claude", "anthropic"),
     };
+    /** The category held at the ring's middle. */
+    static final String MIDDLE = "middle";
     static final String[] DEFAULT_RING = {"talk", "money", "travel", "utility", "media", "proton"};
     /** Categories that were merged into others: an app's saved choice of an old one counts for the new. */
     private static final Map<String, String> RENAMED = new HashMap<>();
@@ -157,7 +163,7 @@ final class Cats {
         String saved = prefs(c).getString("ring2", null);   // (ring2: the six of today; the eight before are forgotten)
         Set<String> on = new LinkedHashSet<>(Arrays.asList(saved == null ? DEFAULT_RING : saved.split(",")));
         List<Cat> out = new ArrayList<>();
-        for (Cat cat : ALL) if (on.contains(cat.id)) out.add(cat);
+        for (Cat cat : ALL) if (on.contains(cat.id) && !cat.id.equals(MIDDLE)) out.add(cat);
         return out;
     }
 
