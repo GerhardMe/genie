@@ -1,0 +1,78 @@
+package store.shell;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Which apps have notifications waiting, for the dots on their icons in the ring's circles. Android
+ * hands this to an app only as a notification listener the owner switches on (Settings → Notification
+ * access); it keeps nothing but the apps' package names, in memory.
+ */
+public final class HomeNotices extends NotificationListenerService {
+    private static volatile Set<String> waiting = Collections.emptySet();
+    private static Runnable changed;
+    private static final Handler main = new Handler(Looper.getMainLooper());
+
+    /** The apps with a notification the owner can clear (not the ongoing ones: music, a running timer). */
+    static Set<String> waiting() {
+        return waiting;
+    }
+
+    /** Called on the main thread whenever the set changes (Home redraws). */
+    static void onChange(Runnable r) {
+        changed = r;
+    }
+
+    static boolean allowed(Context c) {
+        String on = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+        return on != null && on.contains(new ComponentName(c, HomeNotices.class).flattenToString());
+    }
+
+    @Override
+    public void onListenerConnected() {
+        refresh();
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        waiting = Collections.emptySet();
+        tell();
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        refresh();
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        refresh();
+    }
+
+    private void refresh() {
+        Set<String> now = new HashSet<>();
+        try {
+            StatusBarNotification[] all = getActiveNotifications();
+            if (all != null) for (StatusBarNotification n : all) if (n.isClearable()) now.add(n.getPackageName());
+        } catch (RuntimeException ignored) {   // not connected (any more)
+        }
+        if (now.equals(waiting)) return;
+        waiting = Collections.unmodifiableSet(now);
+        tell();
+    }
+
+    private static void tell() {
+        main.post(() -> {
+            if (changed != null) changed.run();
+        });
+    }
+}

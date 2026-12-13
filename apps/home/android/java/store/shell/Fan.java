@@ -305,6 +305,7 @@ final class Fan extends View {
     protected void onDraw(Canvas c) {
         if (cat == null) return;
         float follow = follow();
+        java.util.Set<String> waiting = HomeNotices.waiting();
         int moved = c.save();
         c.translate((fromX - cx) * (1 - follow), (fromY - cy) * (1 - follow));
         c.scale(scale, scale, cx, cy);   // pulled away: everything collapses into the ring's icon
@@ -350,6 +351,11 @@ final class Fan extends View {
             dst.set(x - s, y - s, x + s, y + s);
             bmp.setAlpha(Math.round(255 * open));
             if (app.icon != null) c.drawBitmap(app.icon, null, dst, bmp);
+            if (waiting.contains(app.cn.getPackageName())) {   // a notification waiting: a dot at its corner
+                dot.setAlpha(Math.round(255 * open));
+                c.drawCircle(x + s * 0.78f, y - s * 0.78f, 4.2f * density * open, dot);
+                dot.setAlpha(255);
+            }
         }
         c.restoreToCount(moved);
 

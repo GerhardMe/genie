@@ -209,6 +209,9 @@ public final class HomeSettings extends Activity {
         head.addView(text(Genie.versionName(this), 13, look.subtext));
         add(head);
         if (!isHome()) add(pill("Make Home my home screen", v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
+        if (!HomeNotices.allowed(this)) {   // the dots on apps with notifications need notification access
+            add(pill("Show notification dots", v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        }
         List<Cats.Cat> on = Cats.ring(this);
         add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "%", v -> go("ring")));
         add(row("Categories", on.size() + " on the ring", v -> go("cats")));

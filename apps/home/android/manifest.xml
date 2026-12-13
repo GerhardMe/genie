@@ -41,3 +41,13 @@
         android:name="android.accessibilityservice"
         android:resource="@xml/home_access" />
 </service>
+<!-- The dots on apps with notifications waiting: only once the owner allows notification access. -->
+<service
+    android:name="store.shell.HomeNotices"
+    android:exported="true"
+    android:label="Home: notification dots"
+    android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+    <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+    </intent-filter>
+</service>

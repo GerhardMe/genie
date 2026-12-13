@@ -137,11 +137,11 @@ final class RingView extends View {
         invalidate();
     }
 
-    /** Draws itself in: the arcs sweep round and the icons arrive in turn (on coming home). */
+    /** Coming home: the ring grows to its size from a fifth smaller, turning into place. */
     void playIntro() {
         introAnim.set(0);
         intro = 0;
-        introAnim.to(1, 650, new DecelerateInterpolator(1.8f));
+        introAnim.to(1, 420, new DecelerateInterpolator(2f));
     }
 
     private void measureRing() {
@@ -175,10 +175,17 @@ final class RingView extends View {
         // and goes half see-through, so the circle in front reads first (its category's sign stays clear)
         dim = 1 - 0.55f * held;
         line.setAlpha(Math.round(170 * dim));
+        int saved = c.save();
+        if (intro < 1) {   // coming home: a fifth smaller and turned back a little, into place
+            float sc = 0.8f + 0.2f * intro;
+            c.rotate(-50 * (1 - intro), cx, cy);
+            c.scale(sc, sc, cx, cy);
+        }
         try {
             drawRing(c);
         } finally {
             radius = full;
+            c.restoreToCount(saved);
         }
     }
 
@@ -186,16 +193,15 @@ final class RingView extends View {
         int n = cats.size();
         oval.set(cx - radius, cy - radius, cx + radius, cy + radius);
         if (n == 0) {
-            c.drawArc(oval, -90, 360 * intro, false, line);
+            c.drawArc(oval, -90, 360, false, line);
             return;
         }
         // the dial: fine ticks inside the ring, every fifth longer, one long mark that turns to the category
-        // pressed or open; coming home the ticks draw round with the arcs
+        // pressed or open
         float rIn = radius - glyphSize * 1.3f;
         if (rIn > glyphSize * 2) {
             int ticks = 72;
             for (int k = 0; k < ticks; k++) {
-                if (k / (float) ticks > intro) break;
                 double a = Math.toRadians(k * 360f / ticks + dialTurn - 90);
                 boolean major = k % 6 == 0, marker = k == 0;
                 float len = (marker ? 9 : major ? 5 : 2.5f) * density;
@@ -204,22 +210,14 @@ final class RingView extends View {
                 c.drawLine(cx + cs * rIn, cy + sn * rIn, cx + cs * (rIn - len), cy + sn * (rIn - len), tick);
             }
         }
-        // coming home a small dot runs once round the ring and settles at the top, like a satellite
-        if (intro < 1) {
-            double a = Math.toRadians(360 * intro * intro - 90);
-            dot.setAlpha(255);
-            c.drawCircle(cx + (float) Math.cos(a) * radius, cy + (float) Math.sin(a) * radius, 2.2f * density, dot);
-        }
-        // the circle in arcs, a gap around each icon; coming home each arc grows from its start
+        // the circle in arcs, a gap around each icon
         float gap = (float) Math.toDegrees(2 * Math.asin(Math.min(1, glyphSize * 0.85f / radius)));
         float step = 360f / n;
         for (int i = 0; i < n; i++) {
-            float a = (float) Math.toDegrees(angle(i)) + gap / 2, sweep = (step - gap) * intro;
+            float a = (float) Math.toDegrees(angle(i)) + gap / 2, sweep = step - gap;
             if (sweep > 0) c.drawArc(oval, a, sweep, false, line);
         }
         for (int i = 0; i < n; i++) {
-            float t = clamp((intro - 0.5f * i / n) * 2);   // one after another
-            if (t <= 0) continue;
             float a = angle(i), x = cx + (float) Math.cos(a) * radius, y = cy + (float) Math.sin(a) * radius;
             if (i == focus) {   // the open circle's middle: the sign stays whole and clear, moving in with the ring
                 glyph.setAlpha(255);
@@ -228,8 +226,8 @@ final class RingView extends View {
                 continue;
             }
             float f = focus != -1 ? folded : 0;      // the others fold into dots while a circle is open
-            float s = glyphSize * (0.6f + 0.4f * t) * (i == down || i == hover ? 1.15f : 1f) * (1 - f);
-            int alpha = Math.round(255 * t * (1 - f) * dim);
+            float s = glyphSize * (i == down || i == hover ? 1.15f : 1f) * (1 - f);
+            int alpha = Math.round(255 * (1 - f) * dim);
             glyph.setAlpha(alpha);
             dot.setAlpha(alpha);
             if (s > 1) cats.get(i).draw(c, x, y, s, glyph, dot);
@@ -249,7 +247,7 @@ final class RingView extends View {
             dot.setAlpha(255);
             Cats.get(Cats.MIDDLE).draw(c, cx, cy, glyphSize, glyph, dot);
         }
-        float t = clamp(intro * 2 - 1) * (1 - (focus != -1 ? folded : 0)) * dim, s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
+        float t = (1 - (focus != -1 ? folded : 0)) * dim, s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
         if (t > 0) {
             glyph.setAlpha(Math.round(255 * t));
             float sw = glyph.getStrokeWidth();
@@ -261,7 +259,7 @@ final class RingView extends View {
             if (centreDown) c.drawCircle(cx, cy, s * 1.9f, mark);
         }
         dot.setAlpha(Math.round(255 * dim));
-        c.drawCircle(cx, cy, 1.6f * density * intro, dot);   // the centre point, as on Time's dials
+        c.drawCircle(cx, cy, 1.6f * density, dot);   // the centre point, as on Time's dials
         dot.setAlpha(255);
     }
 

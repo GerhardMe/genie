@@ -203,6 +203,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
 
     @Override
     protected void onDestroy() {
+        HomeNotices.onChange(null);
         unregisterReceiver(packages);
         try {
             WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperColors);
@@ -412,6 +413,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         root.addView(drawer, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
         drawer.setVisibility(View.INVISIBLE);
         fan = new Fan(this, this);
+        HomeNotices.onChange(fan::invalidate);   // a notification comes or goes: the dots in an open circle follow
         root.addView(fan, new FrameLayout.LayoutParams(-1, -1));
 
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
