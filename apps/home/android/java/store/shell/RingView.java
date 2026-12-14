@@ -150,14 +150,14 @@ final class RingView extends View {
         invalidate();
     }
 
-    /** Coming home: the ring grows from a third of its size, a little past it and back, turning half round into place. */
+    /** Coming home: the ring grows from a third of its size, settling smoothly (no bounce), turning half round into place. */
     void playIntro() {
         introAnim.set(0);
         intro = 0;
         introAnim.to(1, 680, null);   // linear: onDraw eases the size and the turn each its own way
     }
 
-    private final android.view.animation.OvershootInterpolator introGrow = new android.view.animation.OvershootInterpolator(1.6f);
+    private final DecelerateInterpolator introGrow = new DecelerateInterpolator(2f);
     private final DecelerateInterpolator introTurn = new DecelerateInterpolator(2.4f);
 
     /** What the middle does, tapped and held, and the icon of the app it opens (if it opens one). */
