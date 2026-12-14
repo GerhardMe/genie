@@ -10,4 +10,4 @@
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_analog"
-    android:previewLayout="@layout/widget_analog" />
+    android:previewImage="@drawable/widget_analog_preview" />
