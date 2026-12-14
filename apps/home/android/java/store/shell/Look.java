@@ -26,6 +26,14 @@ final class Look {
     static final String[] SORTS = {"used", "name", "least"};
     static final String[] SORT_NAMES = {"Most used", "A–Z", "Least used"};
     String icons = "colour", shape = "circle";
+    /**
+     * Themed icons' colours: a plate and the app's sign on it. 0 follows the wallpaper (Android's own
+     * themed-icon colours), the rest are fixed pairs (Time's paper first).
+     */
+    int iconTheme = 1;
+    static final int[][] ICON_THEMES = {null, {0xFFE6E6E6, 0xFF5C5C5C}, {0xFFFFFFFF, 0xFF111111}, {0xFF1F1F1F, 0xFFEDEDED},
+            {0xFFF1EBDD, 0xFF5E5446}, {0xFFE3EAE3, 0xFF465448}, {0xFFE2E7EF, 0xFF46526A}, {0xFFF6E3DA, 0xFF7A4A38},
+            {0xFF22304A, 0xFFDCE4F2}};
     boolean labels = true;
     float labelShadow = 0.5f;   // 0 none .. 1 strong, behind the names on the wallpaper
 
@@ -50,6 +58,7 @@ final class Look {
         l.sort = p.getString("sort", "used");
         l.icons = p.getString("icons", "colour");
         l.shape = p.getString("shape", "circle");
+        l.iconTheme = Math.max(0, Math.min(ICON_THEMES.length - 1, p.getInt("iconTheme", 1)));
         if ("system".equals(l.shape)) l.shape = "circle";   // was a choice: the phone's own shape, a circle here too
         l.labels = p.getBoolean("labels", true);
         l.labelShadow = p.getFloat("labelShadow", 0.5f);
@@ -63,7 +72,7 @@ final class Look {
 
     void save(Context c) {
         prefs(c).edit().putInt("cols", cols).putInt("rows", rows).putString("icons", icons)
-                .putString("shape", shape).putBoolean("labels", labels)
+                .putString("shape", shape).putInt("iconTheme", iconTheme).putBoolean("labels", labels)
                 .putFloat("labelShadow", labelShadow).putFloat("ringWidth", ringSize).putString("sort", sort)
                 .putFloat("ringShadow", ringShadow).putInt("ringColor", ringColor)
                 .putInt("ringShadowColor", ringShadowColor).apply();
@@ -177,6 +186,21 @@ final class Look {
         // as Time's CSS: soft text, fills and lines mixed from the two (more of the text at night)
         int field = mix(fg, bg, dark ? 0.17f : 0.11f);
         set(bg & 0x00FFFFFF | 0xF5000000, fg, mix(fg, bg, dark ? 0.82f : 0.78f), fg, field, field, fg);   // Time's main button: the text colour
+        int[] theme = iconTheme(c, iconTheme);
+        iconBg = theme[0];
+        iconFg = theme[1];
+    }
+
+    /** A themed-icon colour pair {plate, sign}; 0: the wallpaper's (Android 12+), as the phone's own themed icons. */
+    static int[] iconTheme(Context c, int i) {
+        if (i > 0 && i < ICON_THEMES.length) return ICON_THEMES[i];
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                return new int[]{c.getColor(android.R.color.system_accent1_100), c.getColor(android.R.color.system_accent1_700)};
+            } catch (RuntimeException ignored) {
+            }
+        }
+        return ICON_THEMES[1];
     }
 
     /** a over b: the share of a. */

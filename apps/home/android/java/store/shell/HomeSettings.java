@@ -212,24 +212,24 @@ public final class HomeSettings extends Activity {
         head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(text(Genie.versionName(this), 13, look.subtext));
         add(head);
-        if (!isHome()) add(pill("Make Home my home screen", v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
-        if (!HomeNotices.allowed(this)) {   // the beads on the ring need notification access
-            add(pill("Show notifications on the ring", v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
-        }
         List<Cats.Cat> on = Cats.ring(this);
+        // switches for what Android decides: on shows it is so, a tap opens the place to change it
+        boolean home = isHome();
+        add(toggle("Home screen", home ? "Home opens when you press home" : "Another app is the home screen", home,
+                v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
+        boolean notes = HomeNotices.allowed(this);
+        add(toggle("Notifications on the ring", notes ? notesSummary(on) : "Beads beside a category whose apps have some",
+                notes, v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        heading("Home");
         add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "%", v -> go("ring")));
         add(row("Categories", on.size() + " on the ring", v -> go("cats")));
-        if (HomeNotices.allowed(this)) add(row("Notifications", notesSummary(on), v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
         add(row("Middle", "tap: " + middleName(false).toLowerCase() + " \u00B7 hold: " + middleName(true).toLowerCase(), v -> go("middle")));
         add(row("Page", look.cols + " columns \u00B7 " + name(Look.ICONS, Look.ICON_NAMES, look.icons).toLowerCase()
                 + " \u00B7 " + name(Look.SHAPES, Look.SHAPE_NAMES, look.shape).toLowerCase(), v -> go("page")));
         add(row("All apps", name(Look.SORTS, Look.SORT_NAMES, look.sort).toLowerCase(), v -> go("apps")));
-        Flow links = new Flow(this);
-        links.addView(button("Wallpaper", false, v -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))));
-        links.addView(button("Home app", false, v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
-        links.addView(button("Phone settings", false, v -> open(new Intent(Settings.ACTION_SETTINGS))));
-        links.setPadding(0, dp(12), 0, 0);
-        add(links);
+        heading("Phone");
+        add(row("Wallpaper", "", v -> open(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))));
+        add(row("Phone settings", "", v -> open(new Intent(Settings.ACTION_SETTINGS))));
     }
 
     private void ringPage() {
@@ -402,15 +402,72 @@ public final class HomeSettings extends Activity {
             look.icons = v;
             rebuilt();
         })));
+        if (look.icons.equals("themed")) {   // one colour for every icon: the app's own sign on a plate
+            add(note("Themed: every icon drawn the same way, the app's sign (its monochrome icon) on a plate, in the colours below."));
+            Flow sw = new Flow(this);
+            for (int i = 0; i < Look.ICON_THEMES.length; i++) sw.addView(themeSwatch(i));
+            sw.setPadding(0, dp(10), 0, dp(6));
+            add(sw);
+        }
         Flow shapes = new Flow(this);
         for (String sh : Look.SHAPES) shapes.addView(shapeButton(sh));
         add(field("Shape", shapes));
-        String names = !look.labels ? "off" : look.labelShadow > 0 ? "shadow" : "on";
-        add(field("Names", seg(new String[]{"off", "on", "shadow"}, new String[]{"Off", "On", "Shadowed"}, names, v -> {
-            look.labels = !v.equals("off");
-            look.labelShadow = v.equals("shadow") ? 0.6f : 0f;
+        add(toggle("Names", "The app's name under its icon", look.labels, v -> {
+            look.labels = !look.labels;
+            if (look.labels && look.labelShadow <= 0) look.labelShadow = 0.6f;
             rebuilt();
-        })));
+        }));
+        if (look.labels) {
+            add(toggle("Shadow behind names", "So they read on any wallpaper", look.labelShadow > 0, v -> {
+                look.labelShadow = look.labelShadow > 0 ? 0f : 0.6f;
+                rebuilt();
+            }));
+        }
+    }
+
+    /** A themed colour: the plate as a disc, the sign as a smaller ring in it; the chosen one circled (Time's swatches). */
+    private View themeSwatch(int i) {
+        int[] pair = Look.iconTheme(this, i);
+        boolean on = i == look.iconTheme;
+        View v = new View(this) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onMeasure(int w, int h) {
+                setMeasuredDimension(dp(54), dp(54));
+            }
+
+            @Override
+            protected void onDraw(Canvas c) {
+                float cx = getWidth() / 2f, cy = getHeight() / 2f, r = dp(19);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(pair[0]);
+                c.drawCircle(cx, cy, r, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(1));
+                p.setColor((look.text & 0x00FFFFFF) | 0x40000000);
+                c.drawCircle(cx, cy, r, p);
+                p.setColor(pair[1]);
+                p.setStrokeWidth(dp(2));
+                c.drawCircle(cx, cy, r * 0.42f, p);
+                if (i == 0) {   // the wallpaper's: a small dot, as on the ring's middle
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawCircle(cx, cy, dp(2), p);
+                }
+                if (on) {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(dp(2));
+                    p.setColor(look.text);
+                    c.drawCircle(cx, cy, r + dp(5), p);
+                }
+            }
+        };
+        v.setContentDescription(i == 0 ? "From the wallpaper" : "Colour " + i);
+        v.setOnClickListener(x -> {
+            look.iconTheme = i;
+            rebuilt();
+        });
+        return v;
     }
 
     private void appsPage() {
@@ -486,6 +543,85 @@ public final class HomeSettings extends Activity {
         r.addView(s, new LinearLayout.LayoutParams(0, -2, 1));
         r.setOnClickListener(click);
         r.setBackground(hairBelow());
+        return r;
+    }
+
+    /** A choice that is on or off: its name (and a line about it), and Time's switch at the right. */
+    private View toggle(String name, String about, boolean on, View.OnClickListener click) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(58));
+        r.setPadding(0, dp(6), 0, dp(6));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.addView(text(name, 17, look.text));
+        if (about != null && !about.isEmpty()) words.addView(text(about, 13, look.subtext));
+        r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        Switch sw = new Switch(this, on);
+        r.addView(sw, new LinearLayout.LayoutParams(dp(52), dp(44)));
+        r.setOnClickListener(v -> sw.flip(() -> click.onClick(v)));   // the ring slides over, then the change
+        r.setBackground(hairBelow());
+        r.setContentDescription(name + (on ? ", on" : ", off"));
+        return r;
+    }
+
+    /**
+     * Time's switch: a line with a hollow ring on it. On: the ring at the right with a small dot in it, ring
+     * and line in the text colour; off: at the left, both as faint as a hairline.
+     */
+    private final class Switch extends View {
+        private float t;   // 0 off .. 1 on
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Switch(Context c, boolean on) {
+            super(c);
+            t = on ? 1 : 0;
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void flip(Runnable then) {
+            float from = t, to = t > 0.5f ? 0 : 1;
+            android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0, 1).setDuration(220);
+            a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f));
+            a.addUpdateListener(an -> {
+                t = from + (to - from) * (float) an.getAnimatedValue();
+                invalidate();
+            });
+            a.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(android.animation.Animator an) {
+                    then.run();
+                }
+            });
+            a.start();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            int hair = (look.text & 0x00FFFFFF) | 0x40000000;
+            int col = blend(hair, look.text, t);
+            float cy = getHeight() / 2f, r = dp(8);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(col);
+            p.setStrokeWidth(dp(1 + 0.5f * t));
+            c.drawLine(dp(3), cy, getWidth() - dp(3), cy, p);
+            float x = dp(9) + r + (dp(27) - dp(9)) * t;
+            p.setStyle(Paint.Style.STROKE);   // hollow: the line shows through, as Time's
+            p.setColor(col);
+            c.drawCircle(x, cy, r - p.getStrokeWidth() / 2, p);
+            if (t > 0) {
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(x, cy, dp(3) * t, p);
+            }
+        }
+    }
+
+    private static int blend(int a, int b, float t) {
+        int r = 0;
+        for (int sh = 0; sh <= 24; sh += 8) {
+            int x = (a >> sh) & 255, y = (b >> sh) & 255;
+            r |= Math.round(x + (y - x) * t) << sh;
+        }
         return r;
     }
 
