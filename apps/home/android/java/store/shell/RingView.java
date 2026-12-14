@@ -261,7 +261,7 @@ final class RingView extends View {
         }
         // notifications waiting: beads threaded on the ring just past the category's sign, clockwise, one
         // for each app that has some (three at most), as the dial's lume dots; the open circle shows which
-        float beadR = Math.max(1.5f, 2.6f * density), beadGap = 8.5f * density;
+        float beadR = Math.max(2f, 3.2f * density), beadGap = 10f * density;
         for (int i = 0; i < n; i++) {
             float b = beads(cats.get(i).id);
             if (b <= 0.01f) continue;

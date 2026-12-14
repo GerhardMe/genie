@@ -228,6 +228,8 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     @Override
     protected void onResume() {
         super.onResume();
+        HomeNotices.rebind(this);   // the beads need the listener running
+        refreshNotes();
         refreshLook();
         checkUpdate();
         if (Cats.rev(this) != catsRev) {   // categories changed (Settings, or the drawer's menu)

@@ -19,6 +19,7 @@ import java.util.Set;
  */
 public final class HomeNotices extends NotificationListenerService {
     private static volatile Set<String> waiting = Collections.emptySet();
+    private static volatile boolean connected;
     private static Runnable changed;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
@@ -33,17 +34,42 @@ public final class HomeNotices extends NotificationListenerService {
     }
 
     static boolean allowed(Context c) {
+        ComponentName me = new ComponentName(c, HomeNotices.class);
+        try {
+            android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+            if (nm != null) return nm.isNotificationListenerAccessGranted(me);
+        } catch (RuntimeException ignored) {
+        }
         String on = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
-        return on != null && on.contains(new ComponentName(c, HomeNotices.class).flattenToString());
+        return on != null && on.contains(me.flattenToString());
+    }
+
+    /** Whether Android has the listener running now (allowed, and bound). */
+    static boolean connected() {
+        return connected;
+    }
+
+    /**
+     * Allowed but not running (Android sometimes leaves a listener unbound after an update or a crash):
+     * asks Android to bind it again. Called whenever Home comes to the front.
+     */
+    static void rebind(Context c) {
+        if (connected || !allowed(c)) return;
+        try {
+            requestRebind(new ComponentName(c, HomeNotices.class));
+        } catch (RuntimeException ignored) {
+        }
     }
 
     @Override
     public void onListenerConnected() {
+        connected = true;
         refresh();
     }
 
     @Override
     public void onListenerDisconnected() {
+        connected = false;
         waiting = Collections.emptySet();
         tell();
     }

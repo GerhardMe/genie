@@ -213,12 +213,13 @@ public final class HomeSettings extends Activity {
         head.addView(text(Genie.versionName(this), 13, look.subtext));
         add(head);
         if (!isHome()) add(pill("Make Home my home screen", v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
-        if (!HomeNotices.allowed(this)) {   // the dots on apps with notifications need notification access
-            add(pill("Show notification dots", v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+        if (!HomeNotices.allowed(this)) {   // the beads on the ring need notification access
+            add(pill("Show notifications on the ring", v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
         }
         List<Cats.Cat> on = Cats.ring(this);
         add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "%", v -> go("ring")));
         add(row("Categories", on.size() + " on the ring", v -> go("cats")));
+        if (HomeNotices.allowed(this)) add(row("Notifications", notesSummary(on), v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
         add(row("Middle", "tap: " + middleName(false).toLowerCase() + " \u00B7 hold: " + middleName(true).toLowerCase(), v -> go("middle")));
         add(row("Page", look.cols + " columns \u00B7 " + name(Look.ICONS, Look.ICON_NAMES, look.icons).toLowerCase()
                 + " \u00B7 " + name(Look.SHAPES, Look.SHAPE_NAMES, look.shape).toLowerCase(), v -> go("page")));
@@ -261,6 +262,31 @@ public final class HomeSettings extends Activity {
         for (Cats.Cat cat : Cats.ALL) if (!on.contains(cat) && !cat.id.equals(Cats.MIDDLE)) add(catRow(cat, false));
         heading("The middle's circle");
         add(catRow(Cats.get(Cats.MIDDLE), true));
+    }
+
+    /**
+     * Whether the beads work, so the owner can tell: not running yet, or how many apps have
+     * notifications now and how many of those are in a category on the ring (only those show).
+     */
+    private String notesSummary(List<Cats.Cat> onRing) {
+        if (!HomeNotices.connected()) {
+            HomeNotices.rebind(this);
+            return "allowed, but Android hasn't started it: tap, turn it off and on";
+        }
+        Set<String> waiting = HomeNotices.waiting();
+        if (waiting.isEmpty()) return "on \u00B7 none waiting now";
+        PackageManager pm = getPackageManager();
+        Intent mainI = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        Set<String> shown = new java.util.HashSet<>(), apps = new java.util.HashSet<>();
+        for (ResolveInfo ri : pm.queryIntentActivities(mainI, 0)) {
+            String pkg = ri.activityInfo.packageName;
+            if (!waiting.contains(pkg)) continue;
+            apps.add(pkg);
+            Set<String> ids = Cats.of(this, pkg + "/" + ri.activityInfo.name, pkg, pm);
+            for (Cats.Cat c : onRing) if (ids.contains(c.id)) shown.add(pkg);
+        }
+        int n = apps.size();   // (system notifications, without an app in the list, aren't counted)
+        return "on \u00B7 " + n + (n == 1 ? " app has" : " apps have") + " some \u00B7 " + shown.size() + " on the ring";
     }
 
     /** What the middle does, or its app's name. */
