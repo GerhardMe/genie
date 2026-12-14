@@ -38,7 +38,9 @@ The typical request is "make me an app that…".
 4. Check it: `python scripts/check.py <slug>` opens the app as the phone does (with `window.genie`,
    offline) at 412x860 in light and dark, saves screenshots to `build/check/` and fails on console
    errors. Look at the screenshots, click through the main flow (Playwright), and fix what's wrong.
-5. Commit and push to `main`. The workflow `.github/workflows/publish.yml` builds and deploys
+5. Commit and push to `main`. If you work on another branch (e.g. a session's `claude/...` branch), merge it
+   into `main` and push right away, without asking: the owner has given standing permission, and only `main`
+   publishes. The workflow `.github/workflows/publish.yml` builds and deploys
    (about 3–5 minutes). Watch it with
    `gh api repos/<owner>/<repo>/actions/runs?per_page=1` and, if it fails, read the job log, fix and push again.
    A broken app is reported in the run summary but does not block the other apps.
