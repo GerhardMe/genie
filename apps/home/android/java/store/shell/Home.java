@@ -229,6 +229,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     protected void onResume() {
         super.onResume();
         HomeNotices.rebind(this);   // the beads need the listener running
+        main.post(this::firstRun);
         refreshNotes();
         refreshLook();
         checkUpdate();
@@ -558,7 +559,26 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             View v = grid.getChildAt(i);
             if (v instanceof WidgetView) ((WidgetView) v).sizeChanged(density);
         }
-        if (cw > 0 && ch > 0) main.post(this::placeClock);   // after the rows have settled
+        if (cw > 0 && ch > 0) main.post(this::firstRun);   // after the rows have settled
+    }
+
+    /** What Home sets up by itself at first: Time's clock on the page, then notifications on the ring. */
+    private void firstRun() {
+        if (grid.cellW() <= 0 || isFinishing()) return;
+        placeClock();
+        if (pendingWidget < 0) askNotes();   // not while Android asks about the clock
+    }
+
+    /**
+     * Notifications on the ring are on from the start, as far as Home can make them: Android lets only the
+     * owner allow notification access, so the first time Home opens its switch for them, once.
+     */
+    private void askNotes() {
+        if (prefs().getBoolean("notesAsked", false)) return;
+        prefs().edit().putBoolean("notesAsked", true).apply();
+        if (HomeNotices.allowed(this)) return;
+        Toast.makeText(this, "Allow notification access: notifications show on the ring", Toast.LENGTH_LONG).show();
+        HomeNotices.openSettings(this);
     }
 
     /** Time's digital clock, the widget Home starts with. */

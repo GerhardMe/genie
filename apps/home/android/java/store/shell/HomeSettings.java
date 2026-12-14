@@ -219,7 +219,7 @@ public final class HomeSettings extends Activity {
                 v -> open(new Intent(Settings.ACTION_HOME_SETTINGS))));
         boolean notes = HomeNotices.allowed(this);
         add(toggle("Notifications on the ring", notes ? notesSummary(on) : "Beads beside a category whose apps have some",
-                notes, v -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+                notes, v -> HomeNotices.openSettings(this)));
         heading("Home");
         add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "%", v -> go("ring")));
         add(row("Categories", on.size() + " on the ring", v -> go("cats")));

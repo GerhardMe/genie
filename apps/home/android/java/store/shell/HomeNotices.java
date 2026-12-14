@@ -44,6 +44,26 @@ public final class HomeNotices extends NotificationListenerService {
         return on != null && on.contains(me.flattenToString());
     }
 
+    /** Android's switch for Home's notification access: straight to it where Android can (11+), else the list. */
+    static void openSettings(Context c) {
+        android.content.Intent i = new android.content.Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            i = new android.content.Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                            new ComponentName(c, HomeNotices.class).flattenToString());
+        }
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(i);
+        } catch (RuntimeException e) {   // no detail page: the list
+            try {
+                c.startActivity(new android.content.Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     /** Whether Android has the listener running now (allowed, and bound). */
     static boolean connected() {
         return connected;
