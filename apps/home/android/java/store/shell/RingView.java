@@ -1,6 +1,7 @@
 package store.shell;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -10,7 +11,9 @@ import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The ring, the heart of Home: a hairline circle in Time's style, broken where the category icons sit,
@@ -26,8 +29,8 @@ final class RingView extends View {
          */
         float openFan(Cats.Cat cat, float rawX, float rawY, boolean held);
 
-        /** The middle was tapped: the recent apps. */
-        void openCentre();
+        /** The middle was tapped (or held): do what the owner chose for it (Middle), but its circle, which the ring opens. */
+        void middle(String action, boolean held);
     }
 
     private List<Cats.Cat> cats = new ArrayList<>();
@@ -59,8 +62,18 @@ final class RingView extends View {
     private float folded;       // 0 all icons, 1 all but the open one dots (in step with the circle, Fan)
     private float shrink = 1;   // the ring's size, folded, so the open circle fits on the screen
     private final Runnable hold = () -> open(true);
-    private final Runnable centreHold = () -> openMiddle(true);
+    private final Runnable centreHold = this::holdMiddle;
     private static final int MIDDLE = -2;   // focus: the middle's circle is open
+    /** What the middle does tapped and held (Middle's actions), and the app's icon when one is an app. */
+    private String tapAction = Middle.RECENTS, holdAction = Middle.CIRCLE;
+    private Bitmap middleIcon;
+    private final Paint bmp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    /** How many apps in each category (by id) have notifications waiting: beads on the ring beside its sign. */
+    private Map<String, Integer> notes = new HashMap<>();
+    /** Each category's beads, grown in (0..1) as they come; they shrink away as they go. */
+    private final Map<String, Float> beadShown = new HashMap<>();
+    private final Tween beadAnim = new Tween(1, (v, done) -> invalidate());
+    private static final int MAX_BEADS = 3;
 
     RingView(Context c, Opener opener) {
         super(c);
@@ -137,11 +150,40 @@ final class RingView extends View {
         invalidate();
     }
 
-    /** Coming home: the ring grows to its size from a fifth smaller, turning into place. */
+    /** Coming home: the ring grows from a third of its size, a little past it and back, turning half round into place. */
     void playIntro() {
         introAnim.set(0);
         intro = 0;
-        introAnim.to(1, 420, new DecelerateInterpolator(2f));
+        introAnim.to(1, 680, null);   // linear: onDraw eases the size and the turn each its own way
+    }
+
+    private final android.view.animation.OvershootInterpolator introGrow = new android.view.animation.OvershootInterpolator(1.6f);
+    private final DecelerateInterpolator introTurn = new DecelerateInterpolator(2.4f);
+
+    /** What the middle does, tapped and held, and the icon of the app it opens (if it opens one). */
+    void middle(String tap, String hold, Bitmap icon) {
+        tapAction = tap;
+        holdAction = hold;
+        middleIcon = icon;
+        setContentDescription("Ring: " + cats.size() + " categories; middle: " + Middle.name(tap));
+        invalidate();
+    }
+
+    /** Which categories have apps with notifications waiting (id: how many apps); beads grow in or shrink away. */
+    void notes(Map<String, Integer> counts) {
+        if (counts.equals(notes)) return;
+        notes = counts;
+        beadAnim.set(0);
+        beadAnim.to(1, 360, new DecelerateInterpolator(1.6f));
+    }
+
+    /** How far a category's beads have grown: they follow notes, moving with beadAnim. */
+    private float beads(String id) {
+        float target = notes.containsKey(id) ? Math.min(MAX_BEADS, notes.get(id)) : 0;
+        Float was = beadShown.get(id);
+        float from = was == null ? target : was, now = from + (target - from) * beadAnim.value();
+        if (!beadAnim.running()) beadShown.put(id, target);
+        return beadAnim.running() ? now : target;
     }
 
     private void measureRing() {
@@ -176,9 +218,9 @@ final class RingView extends View {
         dim = 1 - 0.55f * held;
         line.setAlpha(Math.round(170 * dim));
         int saved = c.save();
-        if (intro < 1) {   // coming home: a fifth smaller and turned back a little, into place
-            float sc = 0.8f + 0.2f * intro;
-            c.rotate(-50 * (1 - intro), cx, cy);
+        if (intro < 1) {   // coming home: from a third of its size and half a turn back, into place
+            float sc = 0.35f + 0.65f * introGrow.getInterpolation(intro);
+            c.rotate(-160 * (1 - introTurn.getInterpolation(intro)), cx, cy);
             c.scale(sc, sc, cx, cy);
         }
         try {
@@ -217,6 +259,22 @@ final class RingView extends View {
             float a = (float) Math.toDegrees(angle(i)) + gap / 2, sweep = step - gap;
             if (sweep > 0) c.drawArc(oval, a, sweep, false, line);
         }
+        // notifications waiting: beads threaded on the ring just past the category's sign, clockwise, one
+        // for each app that has some (three at most), as the dial's lume dots; the open circle shows which
+        float beadR = Math.max(1.5f, 2.6f * density), beadGap = 8.5f * density;
+        for (int i = 0; i < n; i++) {
+            float b = beads(cats.get(i).id);
+            if (b <= 0.01f) continue;
+            float f = focus != -1 && i != focus ? folded : 0;   // they fold away with the other signs
+            dot.setAlpha(Math.round(255 * (1 - f) * dim));
+            double start = angle(i) + Math.toRadians(gap / 2) + (beadR + 3 * density) / radius;
+            for (int k = 0; k < MAX_BEADS && b - k > 0.01f; k++) {
+                float grow = Math.min(1, b - k);   // the last bead grows in (or shrinks away) as the count changes
+                double a = start + k * beadGap / radius;
+                c.drawCircle(cx + (float) Math.cos(a) * radius, cy + (float) Math.sin(a) * radius, beadR * grow, dot);
+            }
+        }
+        dot.setAlpha(255);
         for (int i = 0; i < n; i++) {
             float a = angle(i), x = cx + (float) Math.cos(a) * radius, y = cy + (float) Math.sin(a) * radius;
             if (i == focus) {   // the open circle's middle: the sign stays whole and clear, moving in with the ring
@@ -248,19 +306,90 @@ final class RingView extends View {
             Cats.get(Cats.MIDDLE).draw(c, cx, cy, glyphSize, glyph, dot);
         }
         float t = (1 - (focus != -1 ? folded : 0)) * dim, s = glyphSize * 0.34f * (0.5f + 0.5f * t) * (centreDown ? 0.85f : 1f);
+        boolean point = true;   // the centre point, as on Time's dials (not over an app's icon)
         if (t > 0) {
-            glyph.setAlpha(Math.round(255 * t));
-            float sw = glyph.getStrokeWidth();
-            glyph.setStrokeWidth(Math.max(1f, 1.4f * density));
-            dst.set(cx - s, cy - s, cx + s, cy + s);
-            c.drawRoundRect(dst, s * 0.22f, s * 0.22f, glyph);
+            point = drawMiddleSign(c, s, t);
+            if (centreDown) c.drawCircle(cx, cy, s * 1.9f, mark);
+            // the middle's circle has apps with notifications: a bead at its sign's corner
+            boolean circle = Middle.CIRCLE.equals(tapAction) || Middle.CIRCLE.equals(holdAction);
+            float b = circle ? Math.min(1, beads(Cats.MIDDLE)) : 0;
+            if (b > 0.01f) {
+                dot.setAlpha(Math.round(255 * t));
+                c.drawCircle(cx + s * 1.35f, cy - s * 1.35f, Math.max(1.5f, 2.6f * density) * b, dot);
+            }
+        }
+        if (point) {
+            dot.setAlpha(Math.round(255 * dim));
+            c.drawCircle(cx, cy, 1.6f * density, dot);
+        }
+        dot.setAlpha(255);
+    }
+
+    /**
+     * The middle's sign, for what a tap does, s its half size, faded by t: the recent apps' square, the
+     * circle's globe, a grid for all apps, a lens for search, the shade pulled down, an app's own icon.
+     * Returns whether the centre point goes on top.
+     */
+    private boolean drawMiddleSign(Canvas c, float s, float t) {
+        int alpha = Math.round(255 * t);
+        glyph.setAlpha(alpha);
+        float sw = glyph.getStrokeWidth();
+        glyph.setStrokeWidth(Math.max(1f, 1.4f * density));
+        boolean point = true;
+        try {
+            switch (tapAction) {
+                case Middle.CIRCLE:
+                    glyph.setStrokeWidth(sw);
+                    dot.setAlpha(alpha);
+                    Cats.get(Cats.MIDDLE).draw(c, cx, cy, s * 2.6f, glyph, dot);
+                    point = false;
+                    break;
+                case Middle.DRAWER: {   // four small squares
+                    float q = s * 0.42f, o = s * 0.58f;
+                    for (int i = -1; i <= 1; i += 2)
+                        for (int j = -1; j <= 1; j += 2) {
+                            dst.set(cx + i * o - q, cy + j * o - q, cx + i * o + q, cy + j * o + q);
+                            c.drawRoundRect(dst, q * 0.3f, q * 0.3f, glyph);
+                        }
+                    point = false;
+                    break;
+                }
+                case Middle.SEARCH: {   // a lens
+                    float r = s * 0.72f, ox = cx - s * 0.22f, oy = cy - s * 0.22f;
+                    c.drawCircle(ox, oy, r, glyph);
+                    float d = r * 0.7071f;
+                    c.drawLine(ox + d, oy + d, cx + s * 0.95f, cy + s * 0.95f, glyph);
+                    point = false;
+                    break;
+                }
+                case Middle.SHADE: {   // the shade's edge, pulled down
+                    c.drawLine(cx - s, cy - s * 0.75f, cx + s, cy - s * 0.75f, glyph);
+                    c.drawLine(cx - s * 0.55f, cy + s * 0.05f, cx, cy + s * 0.6f, glyph);
+                    c.drawLine(cx, cy + s * 0.6f, cx + s * 0.55f, cy + s * 0.05f, glyph);
+                    point = false;
+                    break;
+                }
+                case Middle.APP:
+                    if (middleIcon != null) {
+                        float r = s * 1.35f;
+                        dst.set(cx - r, cy - r, cx + r, cy + r);
+                        bmp.setAlpha(alpha);
+                        c.drawBitmap(middleIcon, null, dst, bmp);
+                        point = false;
+                    }
+                    break;
+                case Middle.NONE:
+                    break;
+                default:   // the recent apps: the square button
+                    dst.set(cx - s, cy - s, cx + s, cy + s);
+                    c.drawRoundRect(dst, s * 0.22f, s * 0.22f, glyph);
+            }
+        } finally {
             glyph.setStrokeWidth(sw);
             glyph.setAlpha(255);
-            if (centreDown) c.drawCircle(cx, cy, s * 1.9f, mark);
+            dot.setAlpha(255);
         }
-        dot.setAlpha(Math.round(255 * dim));
-        c.drawCircle(cx, cy, 1.6f * density, dot);   // the centre point, as on Time's dials
-        dot.setAlpha(255);
+        return point;
     }
 
     private int catAt(float x, float y) {
@@ -306,7 +435,21 @@ final class RingView extends View {
         return new float[]{loc[0] + cx, loc[1] + cy, radius};
     }
 
-    /** Held, the middle opens its own circle (the browsers); tapped it is the recent apps. */
+    /** Held: the circle, if that is what holding does; else what the owner chose. */
+    private void holdMiddle() {
+        if (!centreDown) return;
+        if (Middle.CIRCLE.equals(holdAction)) {
+            openMiddle(true);
+            return;
+        }
+        centreDown = false;
+        opened = true;   // the finger lifting later is not a tap
+        invalidate();
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        opener.middle(holdAction, true);
+    }
+
+    /** The middle opens its own circle (the browsers to start): held, or tapped if a tap does that. */
     private void openMiddle(boolean held) {
         if (!centreDown) return;
         centreDown = false;
@@ -347,12 +490,13 @@ final class RingView extends View {
             case MotionEvent.ACTION_DOWN:
                 down = catAt(e.getX(), e.getY());
                 opened = false;
-                centreDown = down < 0 && Math.hypot(e.getX() - cx, e.getY() - cy) < Math.max(centreSize(), 28 * density);
+                centreDown = down < 0 && Math.hypot(e.getX() - cx, e.getY() - cy) < Math.max(centreSize(), 28 * density)
+                        && !(Middle.NONE.equals(tapAction) && Middle.NONE.equals(holdAction));
                 if (centreDown) {
                     downX = e.getX();
                     downY = e.getY();
                     getParent().requestDisallowInterceptTouchEvent(true);
-                    postDelayed(centreHold, 280);
+                    if (!Middle.NONE.equals(holdAction)) postDelayed(centreHold, Middle.CIRCLE.equals(holdAction) ? 280 : 420);
                     invalidate();
                     return true;
                 }
@@ -367,7 +511,13 @@ final class RingView extends View {
             case MotionEvent.ACTION_MOVE:
                 if (centreDown && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) {
                     removeCallbacks(centreHold);
-                    openMiddle(true);   // a drag from the middle: its circle, as from a category
+                    if (Middle.CIRCLE.equals(holdAction)) {
+                        openMiddle(true);   // a drag from the middle: its circle, as from a category
+                    } else {   // not a tap after all
+                        centreDown = false;
+                        opened = true;
+                        invalidate();
+                    }
                 }
                 if (down >= 0 && Math.hypot(e.getX() - downX, e.getY() - downY) > slop) {
                     removeCallbacks(hold);
@@ -378,10 +528,14 @@ final class RingView extends View {
                 removeCallbacks(hold);
                 removeCallbacks(centreHold);
                 if (centreDown) {
+                    if (Middle.CIRCLE.equals(tapAction)) {
+                        openMiddle(false);   // a tap: the circle stays open
+                        return true;
+                    }
                     centreDown = false;
                     invalidate();
                     performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                    opener.openCentre();
+                    opener.middle(tapAction, false);
                     return true;
                 }
                 if (down >= 0) {

@@ -65,6 +65,7 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -139,6 +140,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     private final Map<Integer, View> widgetViews = new HashMap<>();   // kept across rebuilds of the page
     private AppWidgetManager awm;
     private int pendingWidget = -1, pendingX, pendingY;
+    private boolean pendingTop;   // the pending widget is the clock Home starts with: across the top
     private AppWidgetProviderInfo pendingInfo;
 
     // a long press, then maybe a drag
@@ -413,7 +415,10 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         root.addView(drawer, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
         drawer.setVisibility(View.INVISIBLE);
         fan = new Fan(this, this);
-        HomeNotices.onChange(fan::invalidate);   // a notification comes or goes: the dots in an open circle follow
+        HomeNotices.onChange(() -> {   // a notification comes or goes: the beads on the ring and the dots in an open circle follow
+            fan.invalidate();
+            refreshNotes();
+        });
         root.addView(fan, new FrameLayout.LayoutParams(-1, -1));
 
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -551,6 +556,43 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
             View v = grid.getChildAt(i);
             if (v instanceof WidgetView) ((WidgetView) v).sizeChanged(density);
         }
+        if (cw > 0 && ch > 0) main.post(this::placeClock);   // after the rows have settled
+    }
+
+    /** Time's digital clock, the widget Home starts with. */
+    private static final String CLOCK_PKG = "io.github.gerhardme.time", CLOCK_CLASS = "store.shell.ClockWidget";
+
+    /**
+     * Once: Time's digital clock goes across the top of the page (as soon as Time is installed). Android
+     * asks the owner the first time whether Home may add widgets; declined, it isn't asked again.
+     */
+    private void placeClock() {
+        if (prefs().getBoolean("clockPlaced", false) || pendingWidget >= 0 || grid.cellW() <= 0) return;
+        AppWidgetProviderInfo clock = null;
+        try {
+            for (AppWidgetProviderInfo p : awm.getInstalledProviders()) {
+                if (CLOCK_PKG.equals(p.provider.getPackageName()) && CLOCK_CLASS.equals(p.provider.getClassName())) clock = p;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        if (clock == null) return;   // Time isn't installed (yet): when it is
+        prefs().edit().putBoolean("clockPlaced", true).apply();
+        for (Item it : items) {   // already there (the owner put it there)
+            AppWidgetProviderInfo info = it.isWidget() ? awm.getAppWidgetInfo(it.widget) : null;
+            if (info != null && clock.provider.equals(info.provider)) return;
+        }
+        pendingTop = true;
+        pickWidget(clock, 0, 0);
+    }
+
+    /** Room for w x h cells across the top: what is there moves down, if all of it still fits; else false. */
+    private boolean roomAtTop(int w, int h) {
+        if (fits(items, 0, 0, w, h, null)) return true;
+        for (Item it : items) if (it.y + it.h + h > look.rows) return false;
+        for (Item it : items) it.y += h;
+        save();
+        rebuildHome();
+        return true;
     }
 
     // ------------------------------------------------------------------ apps
@@ -609,7 +651,9 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
                 out.put(en.getKey(), l);
             }
             main.post(() -> {
-                if (list == apps) catApps = out;
+                if (list != apps) return;
+                catApps = out;
+                refreshNotes();
             });
         });
     }
@@ -642,8 +686,69 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
         return k;
     }
 
+    /** The beads on the ring: for each category, how many of its apps have notifications waiting. */
+    private void refreshNotes() {
+        Set<String> waiting = HomeNotices.waiting();
+        Map<String, Integer> counts = new HashMap<>();
+        if (!waiting.isEmpty()) {
+            for (Map.Entry<String, List<AppTile.App>> en : catApps.entrySet()) {
+                Set<String> pkgs = new HashSet<>();
+                for (AppTile.App a : en.getValue()) if (waiting.contains(a.cn.getPackageName())) pkgs.add(a.cn.getPackageName());
+                if (!pkgs.isEmpty()) counts.put(en.getKey(), pkgs.size());
+            }
+        }
+        ring.notes(counts);
+    }
+
+    /** What the middle does (Middle), and its app's icon, on the ring. */
+    private void bindMiddle() {
+        String tap = Middle.action(this, false), hold = Middle.action(this, true);
+        android.graphics.Bitmap icon = null;
+        if (Middle.APP.equals(tap)) {
+            ComponentName cn = Middle.app(this, false);
+            AppTile.App a = cn == null ? null : byKey.get(cn.flattenToString());
+            if (a != null) icon = a.icon;
+        }
+        ring.middle(tap, hold, icon);
+    }
+
     @Override
-    public void openCentre() {
+    public void middle(String action, boolean held) {
+        switch (action) {
+            case Middle.DRAWER:
+                animateTo(1);
+                return;
+            case Middle.SEARCH:
+                animateTo(1);
+                search.requestFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT);
+                return;
+            case Middle.SHADE:
+                expandNotifications();
+                return;
+            case Middle.APP: {
+                ComponentName cn = Middle.app(this, held);
+                AppTile.App a = cn == null ? null : byKey.get(cn.flattenToString());
+                if (a != null) {
+                    int[] loc = new int[2];
+                    ring.getLocationOnScreen(loc);
+                    int sz = Math.round(ring.centreSize()), x = loc[0] + ring.getWidth() / 2 - sz / 2, y = loc[1] + ring.getHeight() / 2 - sz / 2;
+                    start(a, ring, new Rect(x, y, x + sz, y + sz));
+                } else {   // none chosen, or it was uninstalled
+                    Intent i = new Intent(this, HomeSettings.class);
+                    startActivity(i);
+                }
+                return;
+            }
+            case Middle.RECENTS:
+                openCentre();
+                return;
+            default:
+        }
+    }
+
+    private void openCentre() {
         if (HomeAccess.recents()) return;
         // the first time: Android lets only an accessibility service open the recent apps; turn Home's on
         Toast.makeText(this, "Turn on \u201cHome: recent apps\u201d", Toast.LENGTH_LONG).show();
@@ -876,6 +981,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     /** Makes the page's views again from the items (after loading, or a change of look). */
     private void rebuildHome() {
         ring.bind(Cats.ring(this), look);
+        bindMiddle();
         pad();
         grid.removeAllViews();
         boolean dropped = false;
@@ -1258,7 +1364,16 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
 
     private void placeWidget() {
         int[] span = spanFor(pendingInfo);
-        int[] s = spot(items, span[0], span[1], pendingX, pendingY);
+        int[] s = null;
+        if (pendingTop) {   // the clock Home starts with: the whole width, at the top
+            int h = Math.min(span[1], 2);
+            if (roomAtTop(look.cols, h)) {
+                span = new int[]{look.cols, h};
+                s = new int[]{0, 0};
+            }
+            pendingTop = false;
+        }
+        if (s == null) s = spot(items, span[0], span[1], pendingX, pendingY);
         if (s == null && (span[0] > 1 || span[1] > 1)) {
             span = new int[]{1, 1};
             s = spot(items, 1, 1, pendingX, pendingY);
@@ -1281,6 +1396,7 @@ public final class Home extends Activity implements RingView.Opener, Fan.Listene
     }
 
     private void dropPending() {
+        pendingTop = false;
         if (pendingWidget >= 0) host.deleteAppWidgetId(pendingWidget);
         pendingWidget = -1;
         pendingInfo = null;

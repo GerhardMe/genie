@@ -68,7 +68,7 @@ public final class HomeSettings extends Activity {
             }
 
             @Override
-            public void openCentre() {
+            public void middle(String action, boolean held) {
             }
         });
         root.addView(ring, new FrameLayout.LayoutParams(0, 0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
@@ -157,6 +157,7 @@ public final class HomeSettings extends Activity {
 
     private void showRing() {
         ring.bind(Cats.ring(this), look);
+        ring.middle(Middle.action(this, false), Middle.action(this, true), null);
         place();
     }
 
@@ -183,6 +184,9 @@ public final class HomeSettings extends Activity {
                 break;
             case "cats":
                 catsPage();
+                break;
+            case "middle":
+                middlePage();
                 break;
             case "page":
                 pagePage();
@@ -215,6 +219,7 @@ public final class HomeSettings extends Activity {
         List<Cats.Cat> on = Cats.ring(this);
         add(row("Ring", Math.round(look.ring(screenW, density) * 100) + "%", v -> go("ring")));
         add(row("Categories", on.size() + " on the ring", v -> go("cats")));
+        add(row("Middle", "tap: " + middleName(false).toLowerCase() + " \u00B7 hold: " + middleName(true).toLowerCase(), v -> go("middle")));
         add(row("Page", look.cols + " columns \u00B7 " + name(Look.ICONS, Look.ICON_NAMES, look.icons).toLowerCase()
                 + " \u00B7 " + name(Look.SHAPES, Look.SHAPE_NAMES, look.shape).toLowerCase(), v -> go("page")));
         add(row("All apps", name(Look.SORTS, Look.SORT_NAMES, look.sort).toLowerCase(), v -> go("apps")));
@@ -254,8 +259,83 @@ public final class HomeSettings extends Activity {
         for (Cats.Cat cat : on) add(catRow(cat, true));
         heading("More");
         for (Cats.Cat cat : Cats.ALL) if (!on.contains(cat) && !cat.id.equals(Cats.MIDDLE)) add(catRow(cat, false));
-        heading("Held in the middle");
+        heading("The middle's circle");
         add(catRow(Cats.get(Cats.MIDDLE), true));
+    }
+
+    /** What the middle does, or its app's name. */
+    private String middleName(boolean held) {
+        String a = Middle.action(this, held);
+        if (Middle.APP.equals(a)) {
+            String label = appLabel(Middle.app(this, held));
+            if (label != null) return label;
+        }
+        return Middle.name(a);
+    }
+
+    private String appLabel(ComponentName cn) {
+        if (cn == null) return null;
+        try {
+            return String.valueOf(getPackageManager().getActivityInfo(cn, 0).loadLabel(getPackageManager()));
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    /** The ring's middle: what a tap does, what holding does, and which apps its circle has. */
+    private void middlePage() {
+        add(back("Middle"));
+        for (boolean held : new boolean[]{false, true}) {
+            heading(held ? "Held" : "Tapped");
+            String now = Middle.action(this, held);
+            add(seg(Middle.ACTIONS, Middle.NAMES, now, v -> {
+                if (Middle.APP.equals(v)) chooseMiddleApp(held);
+                else {
+                    Middle.set(this, held, v, null);
+                    rebuilt();
+                }
+            }));
+            if (Middle.APP.equals(now)) {
+                String label = appLabel(Middle.app(this, held));
+                add(row("App", label == null ? "choose one" : label, v -> chooseMiddleApp(held)));
+            }
+        }
+        if (Middle.CIRCLE.equals(Middle.action(this, false)) || Middle.CIRCLE.equals(Middle.action(this, true))) {
+            heading("Its circle");
+            add(catRow(Cats.get(Cats.MIDDLE), true));
+        }
+        if (Middle.RECENTS.equals(Middle.action(this, false)) || Middle.RECENTS.equals(Middle.action(this, true))) {
+            add(note("The recent apps need \u201cHome: recent apps\u201d on under Accessibility; Home asks the first time."));
+        }
+    }
+
+    /** Which app the middle opens: every app with a launcher icon, by name. */
+    private void chooseMiddleApp(boolean held) {
+        PackageManager pm = getPackageManager();
+        List<String[]> apps = new ArrayList<>();   // {component, label}
+        Intent mainI = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo ri : pm.queryIntentActivities(mainI, 0)) {
+            if (getPackageName().equals(ri.activityInfo.packageName)) continue;
+            apps.add(new String[]{ri.activityInfo.packageName + "/" + ri.activityInfo.name, String.valueOf(ri.loadLabel(pm))});
+        }
+        Collator col = Collator.getInstance();
+        apps.sort((a, b) -> col.compare(a[1], b[1]));
+        String[] names = new String[apps.size()];
+        ComponentName was = Middle.app(this, held);
+        int checked = -1;
+        for (int i = 0; i < apps.size(); i++) {
+            names[i] = apps.get(i)[1];
+            if (was != null && was.flattenToString().equals(ComponentName.unflattenFromString(apps.get(i)[0]).flattenToString())) checked = i;
+        }
+        new AlertDialog.Builder(this, look.dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle(held ? "Held: open" : "Tapped: open")
+                .setSingleChoiceItems(names, checked, (d, i) -> {
+                    Middle.set(this, held, Middle.APP, ComponentName.unflattenFromString(apps.get(i)[0]));
+                    d.dismiss();
+                    rebuilt();
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     /** A category: its sign, its name, an arrow; a tap opens its apps (and puts it on or off the ring). */
