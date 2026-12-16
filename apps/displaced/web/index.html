@@ -80,17 +80,76 @@
   };
   // Tests may set more (e.g. DISPLACED_TRACER for --strips-save, DISPLACED_LOCKSTEP_CHECK=1).
   if (window.__env) for (var k in window.__env) env[k] = String(window.__env[k]);
-  var args = window.__args || [];
+  // The game's arguments: none (the title screen), or what the game asked for when it started
+  // again (Module.restart: a checkpoint or a death goes on with --story), or a test's.
+  var again = null;
+  try { again = sessionStorage.getItem('displaced.args'); sessionStorage.removeItem('displaced.args'); } catch (e) {}
+  var args = window.__args || (again ? again.split(' ') : []);
+
+  // The game's own files (its .cache folder: the story's save, the options, the achievements,
+  // compiled maps) live in the browser's storage (IndexedDB), mounted where the game writes them
+  // and read before it starts; the game says when it wrote one (Module.keepFiles), and they are
+  // written back a moment later (once for a burst), and before the page starts again.
+  var CACHE = '/.cache';
+  function mountFiles() {
+    try {
+      FS.mkdir(CACHE);
+      FS.mount(IDBFS, {}, CACHE);
+    } catch (e) { console.log('Displaced: no storage for the save (' + e + ')'); return; }
+    addRunDependency('displaced-files');
+    FS.syncfs(true, function (e) {
+      if (e) console.log('Displaced: the saved files could not be read (' + e + ')');
+      removeRunDependency('displaced-files');
+    });
+  }
+  var keeping = null, kept = [];
+  function keepFiles(then) {
+    if (then) kept.push(then);
+    if (keeping) return;
+    keeping = setTimeout(function () {
+      FS.syncfs(false, function (e) {
+        if (e) console.log('Displaced: the files could not be kept (' + e + ')');
+        keeping = null;
+        var done = kept; kept = [];
+        done.forEach(function (f) { f(); });
+      });
+    }, then ? 0 : 200);
+  }
 
   window.Module = {
     canvas: document.getElementById('canvas'),
     arguments: args,
     preRun: [function () {
       for (var k in env) ENV[k] = env[k];
+      mountFiles();
+      // (Tests may hand the game files: window.__files = {path: text}, e.g. a film's script.)
+      if (window.__files) for (var f in window.__files) FS.writeFile(f, window.__files[f]);
     }],
+    keepFiles: function () { keepFiles(); },
+    // The game starting again (main.cpp: a checkpoint, a death, an ending): the page loads again,
+    // with --story (go) or to the title, once the files are kept.
+    restart: function (go) {
+      show(go ? 'Starting again…' : '…', null);
+      loading.style.display = 'flex';
+      keepFiles(function () {
+        try { sessionStorage.setItem('displaced.args', go ? '--story' : ''); } catch (e) {}
+        location.reload();
+      });
+    },
+    // The title screen showing (or left): the page's loading screen gone, and the touch controls
+    // only pass taps through to the menu.
+    onTitle: function (on) {
+      if (on) loading.style.display = 'none';
+      if (window.__touch) window.__touch.menu(!!on);
+    },
+    // Where the eye, the panel and the narrator's field are (the engine, when they move): the
+    // touch controls placed round them.
+    onLayout: function (l) {
+      if (window.__touch) window.__touch.layout(l);
+    },
     print: function (t) {
       console.log(t);
-      if (/^Entering game loop/.test(t)) loading.style.display = 'none';
+      if (/^Entering game loop/.test(t)) { loading.style.display = 'none'; keepFiles(); }
       else if (/^Map loaded|^Loading|^Level ready/.test(t)) show('Building the world…', null);
     },
     printErr: function (t) { console.log(t); },
@@ -138,14 +197,16 @@
   }
 
   // Trace workers: without threads, and without WebGPU to trace on, the one-thread game runs again
-  // in a few Web Workers (trace_worker.js), each loading the map at the same time as this one, then
-  // stepping the same world with this one's input and tracing a share of the eyes' columns (the
-  // engine's lockstep.hpp): the CPU ray tracer on several cores. Handed to the game as
+  // in a few Web Workers (trace_worker.js): each compiles it and takes the assets now, then waits
+  // until the game knows what it plays (after the title screen) and launches it there (the map, or
+  // the story's level and checkpoint: the engine's tw_launch); it loads the map at the same time as
+  // this one, then steps the same world with this one's input and tracing a share of the eyes'
+  // columns (the engine's lockstep.hpp): the CPU ray tracer on several cores. Handed to the game as
   // Module.traceWorkers, each collecting its messages in `inbox` until the game takes it over.
   // How many: ?workers=n (or window.__workers; 0 = none), else one fewer than the cores, at most 4
-  // (each holds the map: a few hundred MB). Only for play (no mode arguments; a map is passed on).
+  // (each holds the map: a few hundred MB). Only for play (no mode arguments but --story).
   function startWorkers() {
-    if (threads || Module.webgpuDevice || args.some(function (a) { return /^--/.test(a); })) return;
+    if (threads || Module.webgpuDevice || args.some(function (a) { return /^--(?!story$)/.test(a); })) return;
     var asked = window.__workers != null ? String(window.__workers) : (/[?&]workers=(\d+)/.exec(location.search) || [])[1];
     var n = asked != null ? +asked : Math.min(4, (navigator.hardwareConcurrency || 1) - 1);
     Module.traceWorkers = [];
@@ -155,7 +216,7 @@
       w.inbox = [];
       w.onmessage = function (e) { this.inbox.push(e.data); };
       w.onerror = function (e) { this.inbox.push({error: e.message || 'error'}); e.preventDefault(); };
-      w.postMessage({start: {index: i, args: args, env: env}});
+      w.postMessage({start: {index: i, env: env}});
       Module.traceWorkers.push(w);
     }
     console.log('Displaced: ' + Module.traceWorkers.length + ' trace workers');

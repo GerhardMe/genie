@@ -1,16 +1,20 @@
 // Touch controls for Displaced on a phone.
 //
 // The game reads a keyboard and a mouse (through SDL), so this file turns touches into
-// the DOM events SDL listens to, and the game needs no changes:
+// the DOM events SDL listens to:
 //   - left half: a thumb stick where the thumb lands. Up swims (W), down brakes (S),
 //     sideways turns (mouse movement, faster the further out).
 //   - right half: drag to look (mouse movement).
-//   - the two arm buttons just left of the round panel: hold one and drag to move that
-//     arm (left / right mouse button held while moving); let go to drop or throw.
-//   - small buttons down the left edge: map (Tab), lamp (L), debug (G).
-// The game's eye layout (DISPLACED_LAYOUT=eye) keeps the top for the eye and the
-// bottom-right corner for the round panel (about 36% of the width at a phone's
-// landscape size): the buttons sit below the eye, clear of both.
+//   - the two arm buttons between the narrator's field and the round panel: hold one and drag
+//     to move that arm (left / right mouse button held while moving); let go to drop or throw.
+//   - small buttons in the top corners, outside the eye: map (Tab), lamp (L); » (Enter: the
+//     narrator's lines at once), debug (G). A quick tap on the narrator's field is » too.
+//   - on the title screen (Module.onTitle: menu mode) a tap is a click where it lands, and the
+//     play controls are hidden.
+// The game tells the page where the eye, the panel and the narrator's field are
+// (Module.onLayout, from the engine's eye layout; game units are CSS pixels): the buttons are
+// placed clear of all three. (The web build's field leaves a column free beside the panel
+// for the arms: Narration::TOUCH_COLUMN.)
 //
 // SDL's relative mouse mode wants pointer lock, which a WebView does not have: a
 // stand-in lock is reported instead, so SDL takes each event's movementX/Y as motion.
@@ -35,7 +39,7 @@
 
   // ── Events for SDL ────────────────────────────────────────────────────────
   const KEYS = {
-    KeyW: 87, KeyS: 83, KeyA: 65, KeyD: 68, Tab: 9, KeyL: 76, KeyG: 71, KeyM: 77, Escape: 27,
+    KeyW: 87, KeyS: 83, KeyA: 65, KeyD: 68, Tab: 9, KeyL: 76, KeyG: 71, KeyM: 77, Escape: 27, Enter: 13,
   };
   const held = new Set();
   function key(code, down) {
@@ -77,15 +81,18 @@
     #touch .stick, #touch .knob { position: absolute; border-radius: 50%; pointer-events: none; display: none; }
     #touch .stick { width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 2px solid rgba(255,255,255,.18); }
     #touch .knob { width: 52px; height: 52px; margin: -26px 0 0 -26px; background: rgba(255,255,255,.18); }
-    #touch .arm { position: absolute; right: calc(36% + env(safe-area-inset-right)); width: 64px; height: 64px;
+    #touch .arm { position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px;
       border-radius: 50%; border: 2px solid rgba(255,255,255,.22); color: rgba(255,255,255,.55);
-      font: 600 14px system-ui, sans-serif; display: flex; align-items: center; justify-content: center; }
+      font: 600 13px system-ui, sans-serif; display: flex; align-items: center; justify-content: center;
+      box-sizing: border-box; }
     #touch .arm.on { background: rgba(255,255,255,.2); color: #fff; }
-    #touch .side { position: absolute; top: 38%; left: calc(12px + env(safe-area-inset-left));
-      display: flex; flex-direction: column; gap: 8px; }
-    #touch .side button { width: 64px; height: 44px; border-radius: 22px; border: 1px solid rgba(255,255,255,.18);
+    #touch .side { position: absolute; top: calc(4px + env(safe-area-inset-top)); display: flex; gap: 6px; }
+    #touch .side.left { left: calc(6px + env(safe-area-inset-left)); }
+    #touch .side.right { right: calc(6px + env(safe-area-inset-right)); }
+    #touch .side button { width: 52px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.18);
       background: rgba(0,0,0,.25); color: rgba(255,255,255,.6); font: 500 13px system-ui, sans-serif; padding: 0; }
     #touch .side button:active { background: rgba(255,255,255,.2); }
+    #touch.menu .arm, #touch.menu .side, #touch.menu .stick, #touch.menu .knob { display: none !important; }
     #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0b0d12;
       color: #aab; font: 16px system-ui, sans-serif; text-align: center; padding: 24px; }
     @media (orientation: portrait) { #rotate { display: flex; } }
@@ -95,17 +102,31 @@
   pad.id = 'touch';
   pad.innerHTML = `
     <div class="stick"></div><div class="knob"></div>
-    <div class="arm" data-button="0" style="top: 50%">L arm</div>
-    <div class="arm" data-button="2" style="top: calc(50% + 80px)">R arm</div>
-    <div class="side">
-      <button data-key="Tab">Map</button><button data-key="KeyL">Lamp</button><button data-key="KeyG">Debug</button>
-    </div>`;
+    <div class="arm" data-button="0" style="left: 62%; top: 52%">L arm</div>
+    <div class="arm" data-button="2" style="left: 62%; top: 72%">R arm</div>
+    <div class="side left"><button data-key="Tab">Map</button><button data-key="KeyL">Lamp</button></div>
+    <div class="side right"><button data-key="Enter">»</button><button data-key="KeyG">Debug</button></div>`;
   document.body.appendChild(pad);
   const rotate = document.createElement('div');
   rotate.id = 'rotate';
   rotate.textContent = 'Turn the phone sideways to play';
   document.body.appendChild(rotate);
   const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob');
+  const arms = pad.querySelectorAll('.arm');
+
+  // ── Placed by the game's layout (Module.onLayout) ─────────────────────────
+  // The arms stand in the column between the narrator's field and the panel, one above the
+  // other about the field's middle; the field itself is remembered for its taps.
+  let field = null;
+  function layout(l) {
+    field = l.field;
+    const fieldRight = l.field.x + l.field.w, panelLeft = l.panel.x - l.panel.r;
+    const x = (fieldRight + panelLeft) / 2, mid = l.field.y + l.field.h / 2;
+    const gap = Math.min(38, l.field.h / 4 + 4);
+    arms[0].style.left = arms[1].style.left = x + 'px';
+    arms[0].style.top = (mid - gap) + 'px';
+    arms[1].style.top = (mid + gap) + 'px';
+  }
 
   // ── Touches ───────────────────────────────────────────────────────────────
   const STICK_R = 60;        // px: the stick's reach
@@ -124,12 +145,40 @@
     key('KeyS', ny > DEAD);
   }
 
+  // ── The title screen (menu mode: Module.onTitle) ─────────────────────────
+  // The game's menu takes the mouse (rows chosen by a click on them): a tap is a click where the
+  // finger lands (moved there, pressed, let go), and the play controls are hidden.
+  let menu = false;
+  function menuMouse(type, ct, buttons) {
+    canvas.dispatchEvent(new MouseEvent(type, {
+      clientX: ct.clientX, clientY: ct.clientY, button: 0, buttons, bubbles: true, cancelable: true,
+    }));
+  }
+  window.__touch = {
+    layout,
+    menu(on) {
+      menu = on;
+      pad.classList.toggle('menu', on);
+      if (on) {
+        for (const code of [...held]) key(code, false);
+        touches.clear();
+        stick.style.display = knob.style.display = 'none';
+        if (locked) document.exitPointerLock();
+      }
+    },
+  };
+
   pad.addEventListener('touchstart', e => {
+    if (menu) {
+      for (const ct of e.changedTouches) { menuMouse('mousemove', ct, 0); menuMouse('mousedown', ct, 1); }
+      e.preventDefault();
+      return;
+    }
     ensureLock();
     for (const ct of e.changedTouches) {
       const el = ct.target;
       if (el.closest && el.closest('.side button')) { tapKey(el.dataset.key); continue; }
-      const t = { x: ct.clientX, y: ct.clientY, ox: ct.clientX, oy: ct.clientY };
+      const t = { x: ct.clientX, y: ct.clientY, ox: ct.clientX, oy: ct.clientY, at: performance.now(), moved: 0 };
       if (el.classList && el.classList.contains('arm')) {
         t.kind = 'arm'; t.button = +el.dataset.button; t.el = el;
         el.classList.add('on');
@@ -149,11 +198,13 @@
   }, { passive: false });
 
   pad.addEventListener('touchmove', e => {
+    if (menu) { e.preventDefault(); return; }
     for (const ct of e.changedTouches) {
       const t = touches.get(ct.identifier);
       if (!t) continue;
       const dx = ct.clientX - t.x, dy = ct.clientY - t.y;
       t.x = ct.clientX; t.y = ct.clientY;
+      t.moved += Math.abs(dx) + Math.abs(dy);
       if (t.kind === 'stick') setStick(t);
       else { mx += dx * LOOK; my += dy * LOOK; }
     }
@@ -161,10 +212,19 @@
   }, { passive: false });
 
   function end(e) {
+    if (menu) {
+      for (const ct of e.changedTouches) menuMouse('mouseup', ct, 0);
+      e.preventDefault();
+      return;
+    }
     for (const ct of e.changedTouches) {
       const t = touches.get(ct.identifier);
       if (!t) continue;
       touches.delete(ct.identifier);
+      // A quick tap on the narrator's field: its lines at once (Enter).
+      if (t.kind !== 'arm' && field && t.moved < 12 && performance.now() - t.at < 300 &&
+          t.ox >= field.x && t.ox < field.x + field.w && t.oy >= field.y && t.oy < field.y + field.h)
+        tapKey('Enter');
       if (t.kind === 'stick') {
         key('KeyW', false); key('KeyS', false);
         stick.style.display = knob.style.display = 'none';
