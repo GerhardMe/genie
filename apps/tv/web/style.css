@@ -63,11 +63,16 @@ button.stone:active .pebble { scale: .96; transition-duration: .15s; }
 #vpn .bare { display: block; margin: 6px auto 0; }
 
 /* ---- the app ---- */
-#app { height: 100%; }
-.view { height: 100%; display: flex; flex-direction: column; }
+#app { height: 100%; display: flex; flex-direction: column; }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+footer { flex: none; display: flex; align-items: stretch; gap: 8px; padding: 8px 18px 16px; }
+#else { flex: 1; border-radius: var(--p2); }
+#hand { flex: none; flex-direction: column; gap: 2px; min-width: 92px; min-height: 76px; padding: 0 14px; font-size: 16px; }
+#hand svg { width: 28px; height: 28px; }
+#mini[hidden] + #else[hidden] + #hand { flex: 1; flex-direction: row; gap: 10px; font-size: 18px; min-height: 62px; }
 
 /* what is on */
-#now { padding: 24px 24px 16px; gap: 14px; overflow: hidden auto; }
+#now { padding: 24px 24px 4px; gap: 14px; overflow: hidden auto; }
 .now { flex: none; min-height: 112px; }
 #now-app { font-size: 16px; margin-bottom: 3px; }
 #now-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 3px; }
@@ -98,11 +103,10 @@ button.stone:active .pebble { scale: .96; transition-duration: .15s; }
 .keys small { font-size: 15px; color: var(--soft); }
 .keys .track, .music .keys .skip { display: none; }
 .music .keys .track { display: flex; }
-.more { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .more button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 15px; color: var(--soft); }
 .more svg { color: var(--ink); }
 .more button:active, .small button:active { color: var(--water); }
-#else { border-radius: var(--p2); }
 
 /* steering by hand */
 .touching .now { min-height: 0; }
@@ -146,8 +150,8 @@ button.stone:active .pebble { scale: .96; transition-duration: .15s; }
 #forget { display: block; margin: 4px 0 0 -10px; font-size: 16px; }
 
 /* what is on, while looking for something else */
-#mini { flex: none; display: flex; align-items: center; margin: 10px 18px 16px; padding: 0 22px 0 8px; background: var(--tone); border-radius: 36px 42px 34px 40px / 40px 34px 42px 36px; }
-#mini .stone { flex: none; width: 66px; margin: 5px 10px 5px 0; }
+#mini { flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 18px 0 6px; background: var(--tone); border-radius: 36px 42px 34px 40px / 40px 34px 42px 36px; }
+#mini .stone { flex: none; width: 62px; margin: 5px 8px 5px 0; }
 #mini .stone > svg + svg { inset: 34%; width: 32%; height: 32%; }
 #mini-title { flex: 1; min-width: 0; min-height: 76px; text-align: left; }
 #mini-title:first-child, .stone[hidden] + #mini-title { padding-left: 16px; }
@@ -157,5 +161,5 @@ button.stone:active .pebble { scale: .96; transition-duration: .15s; }
 #toast { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -140px); width: max-content; max-width: calc(100% - 40px); padding: 13px 24px; background: var(--ink); color: var(--ground); border-radius: var(--p1); transition: transform .35s cubic-bezier(.3, 0, .2, 1); pointer-events: none; z-index: 9; }
 #toast.on { transform: translate(-50%, 0); }
 @media (max-height: 700px) { .now { min-height: 0; } #now-title { -webkit-line-clamp: 2; font-size: 28px; } .stage { flex-basis: 160px; min-height: 160px; } .slab { height: 100%; } .slab > svg { display: none; } #pair .stone { width: 200px; } }
-@media (max-height: 560px) { .touching .now, .touching .more, .touching #else, #find h1, #find .small, #find .pick, #forget, #find #mini { display: none; } }   /* the phone's keyboard is up */
+@media (max-height: 560px) { .touching .now, .touching .more, #find h1, #find .small, #find .pick, #forget, footer { display: none; } }   /* the phone's keyboard is up */
 @media (prefers-reduced-motion: reduce) { .water path { animation: none !important; } * { transition: none !important; } }

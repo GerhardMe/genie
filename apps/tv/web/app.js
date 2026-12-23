@@ -222,10 +222,12 @@ function draw() {
   $('touch').hidden = !hand;
   document.body.classList.toggle('touching', hand);
   document.body.classList.toggle('browsing', browsing);
-  $('flip').style.visibility = bare || (touching && !p) ? 'hidden' : '';
-  $('flip').lastElementChild.textContent = hand ? 'Buttons' : 'Touchpad';
-  $('flip').querySelector('use').setAttribute('href', hand ? '#i-remote' : '#i-pad');
-  $('mini').hidden = !isOn() && !document.body.classList.contains('lost');
+  const steering = view === 'now' && hand;
+  $('hand').hidden = steering && !p;   // nothing to go back to
+  $('hand').lastElementChild.textContent = steering ? 'Buttons' : 'Touchpad';
+  $('hand').querySelector('use').setAttribute('href', steering ? '#i-remote' : '#i-pad');
+  $('else').hidden = view !== 'now';
+  $('mini').hidden = view !== 'find' || (!isOn() && !document.body.classList.contains('lost'));
   $('mini').firstElementChild.hidden = !p;
   text('else', isOn() ? 'Put on something else' : 'Put something on');
   place();
@@ -243,7 +245,7 @@ addEventListener('popstate', () => {
 });
 for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => {
   buzz();
-  ({ find: () => go('find'), now: () => go('now'), pad: () => go('now', true), flip: () => { touching = !touching; draw(); } })[b.dataset.do]();
+  ({ find: () => go('find'), now: () => go('now'), hand: () => { if (view === 'find') go('now', true); else { touching = !touching; draw(); } } })[b.dataset.do]();
 };
 
 /* ---------- touchpad ---------- */
