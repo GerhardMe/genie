@@ -27,6 +27,12 @@ h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; }
 #pair form { display: grid; gap: 10px; margin: 28px 0; }
 #code { font-size: 28px; height: 64px; text-align: center; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
 
+#vpn { position: fixed; inset: 0; z-index: 5; overflow-y: auto; background: var(--bg); padding: 40px 20px 24px; }
+#vpn > * { max-width: 440px; margin-left: auto; margin-right: auto; }
+#vpn ol { padding-left: 24px; }
+#vpn li { margin: 10px 0; padding-left: 4px; }
+#vpn button { display: flex; margin-top: 10px; }
+
 #app { height: 100%; display: flex; flex-direction: column; }
 main { flex: 1; min-height: 0; }
 .tab { height: 100%; display: flex; flex-direction: column; }

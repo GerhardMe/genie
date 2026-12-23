@@ -1,7 +1,10 @@
 package store.shell;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.os.Build;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -55,6 +58,23 @@ public final class AppNative {
             } catch (JSONException e) {
                 return "{}";
             }
+        }
+
+        /** Does this app's traffic go into a VPN (see Lab.vpn)? */
+        @JavascriptInterface
+        public boolean vpn() {
+            return Lab.vpn();
+        }
+
+        /** Android's list of VPNs; an app can't open another app's split tunneling. */
+        @JavascriptInterface
+        public void vpnSettings() {
+            a.runOnUiThread(() -> {
+                try {
+                    a.startActivity(new Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException ignored) {
+                }
+            });
         }
 
         @JavascriptInterface

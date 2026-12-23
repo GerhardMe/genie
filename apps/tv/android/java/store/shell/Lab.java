@@ -9,7 +9,9 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -78,6 +80,20 @@ final class Lab {
     static void forget(Context c) {
         prefs(c).edit().remove("key").remove("pin").remove("ip").apply();
         works = null;
+    }
+
+    /**
+     * Does this app's traffic go into a VPN? Android sends it there per app, so this is false once the VPN leaves the
+     * app out. Connecting a UDP socket sends nothing: it only picks the way out, and that has the tunnel's name.
+     */
+    static boolean vpn() {
+        try (DatagramSocket s = new DatagramSocket()) {
+            s.connect(InetAddress.getByAddress(new byte[]{1, 1, 1, 1}), 53);
+            NetworkInterface way = NetworkInterface.getByInetAddress(s.getLocalAddress());
+            return way != null && way.getName().matches("(tun|wg|ppp|ipsec|tap).*");
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     static Answer call(Context c, String path, String json) {
@@ -161,6 +177,7 @@ final class Lab {
             }
         }
         works = null;
+        if (vpn()) return new Answer(0, "{\"vpn\":true,\"error\":\"The VPN hides the TV. Leave the TV app out of it (split tunneling).\"}");
         return failed(why);
     }
 

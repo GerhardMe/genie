@@ -127,6 +127,19 @@
     <button data-tab="browse"><svg><use href="#i-browse"/></svg>Browse</button>
   </nav>
 </div>
+<section id="vpn" hidden>
+  <h1>Your VPN hides the TV</h1>
+  <p>It takes this app's traffic out of your home network. Let the TV app go around it:</p>
+  <ol>
+    <li>Open your VPN app's settings.</li>
+    <li>Find <b>Split tunneling</b> (or “excluded apps”).</li>
+    <li>Exclude <b>TV</b>, and reconnect the VPN.</li>
+  </ol>
+  <p class="note muted">Everything else stays in the VPN. Sites you open under Browse here will not. If your VPN has no split tunneling, “Allow LAN connections” works too.</p>
+  <button class="wide main" id="vpn-retry">Try again</button>
+  <button class="wide" id="vpn-open">Android's VPN settings</button>
+  <button class="wide quiet" id="vpn-later">Not now</button>
+</section>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>

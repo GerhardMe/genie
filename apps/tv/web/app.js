@@ -10,7 +10,7 @@ let calls = 0;
 window.__tvReply = (id, code, body) => {
   const done = waiting.get(id);
   waiting.delete(id);
-  if (done) { let data = {}; try { data = JSON.parse(body); } catch { /* not JSON: shown as an error below */ } done({ code, data }); }
+  if (done) { let data = {}; try { data = JSON.parse(body); } catch { /* not JSON: shown as an error below */ } vpnCheck(code, data); done({ code, data }); }
 };
 function native(name, ...args) {
   if (!tv) return Promise.resolve({ code: 0, data: { error: 'This only works in the installed app' } });
@@ -20,7 +20,7 @@ async function lab(path, body = {}, quiet) {
   const r = await native('call', path, JSON.stringify(body));
   if (r.code === 200) { if ('volume' in r.data) show(r.data); return true; }
   if (r.code === 401) { tv.forget(); start(); }
-  if (!quiet || r.code === 401) toast(r.data.error || 'Something went wrong');
+  if ((!quiet && $('vpn').hidden) || r.code === 401) toast(r.data.error || 'Something went wrong');
   return false;
 }
 const command = (name, value) => lab('/command', { name, value });
@@ -34,11 +34,32 @@ function toast(text) {
   toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2600);
 }
 
+/* ---------- a VPN in the way ---------- */
+let later = false;   // "Not now": until the app is opened again
+function vpnShow(on) {
+  if ($('vpn').hidden === !on) return;
+  $('vpn').hidden = !on;
+  if (on && document.activeElement) document.activeElement.blur();
+  place();
+}
+function vpnCheck(code, data) {   // on every answer: only a VPN that really is in the way counts
+  if (code) vpnShow(false);
+  else if (data.vpn && !later) vpnShow(true);
+}
+$('vpn-open').onclick = () => tv.vpnSettings();
+$('vpn-later').onclick = () => { later = true; vpnShow(false); };
+$('vpn-retry').onclick = async () => {
+  if (!tv.vpn()) vpnShow(false);
+  if ($('app').hidden) return askCode();
+  if (!await lab('/status', {}, true) && !$('vpn').hidden) toast('Still in the way');
+};
+addEventListener('genie:resume', () => { later = false; if (tv && !tv.vpn()) vpnShow(false); });
+
 /* ---------- pairing ---------- */
 const host = () => $('host').value.trim().replace(/^https?:\/\//, '').replace(/[:/].*$/, '');
 async function askCode() {
   const r = await native('pairStart', host());
-  if (r.code !== 200) return toast(r.data.error || 'Something went wrong');
+  if (r.code !== 200) return $('vpn').hidden && toast(r.data.error || 'Something went wrong');
   $('pair-host').hidden = true;
   $('pair-code').hidden = false;
   $('code').value = '';
@@ -168,7 +189,7 @@ async function flush() {   // two on the way at most: what comes meanwhile goes 
   const events = queue.splice(0, 100).map(e => e.map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v));
   const r = await native('input', JSON.stringify({ events }));
   busy--;
-  if (r.code !== 200) { queue.length = 0; toast(r.data.error || 'Something went wrong'); if (r.code === 401) { tv.forget(); start(); } }
+  if (r.code !== 200) { queue.length = 0; if ($('vpn').hidden) toast(r.data.error || 'Something went wrong'); if (r.code === 401) { tv.forget(); start(); } }
   flush();
 }
 const fingers = new Map();
@@ -229,7 +250,7 @@ $('text').onkeydown = e => {
 let browsing = false, page = '';
 function place() {
   if (!tv) return;
-  if (current !== 'browse' || !browsing || $('app').hidden) return tv.browserHide();
+  if (current !== 'browse' || !browsing || $('app').hidden || !$('vpn').hidden) return tv.browserHide();
   const r = $('hole').getBoundingClientRect();
   tv.browserShow(r.top, innerHeight - r.bottom);
 }
