@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.DatagramSocket;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.URL;
@@ -102,9 +103,26 @@ final class Lab {
         if (key == null || pin == null) return failed("This phone is not paired with the TV");
         Set<String> hosts = new LinkedHashSet<>();
         if (works != null) hosts.add(works);
-        hosts.add(host(c));
-        if (p.getString("ip", null) != null) hosts.add(p.getString("ip", null));   // where names like lab.local don't work
-        return send(hosts, path, json, pin, key, null);
+        String name = host(c), ip = p.getString("ip", null);
+        if (ip != null && works == null && vpn()) hosts.add(ip);   // in a VPN, names like lab.local are not found
+        hosts.add(name);
+        if (ip != null) hosts.add(ip);
+        boolean first = !name.equals(works);
+        Answer a = send(hosts, path, json, pin, key, null);
+        if (first && a.code == 200 && name.equals(works)) {   // found by name: note its address, which may have changed
+            String now = address(name);
+            if (now != null && !now.equals(ip)) p.edit().putString("ip", now).apply();
+        }
+        return a;
+    }
+
+    /** The IPv4 address of a name: the lab answers on nothing else, and may have an IPv6 one that comes first. */
+    private static String address(String name) {
+        try {
+            for (InetAddress i : InetAddress.getAllByName(name)) if (i instanceof Inet4Address) return i.getHostAddress();
+        } catch (IOException ignored) {
+        }
+        return null;
     }
 
     /** Ask for a code on the TV, and note which certificate answered. */
@@ -122,12 +140,7 @@ final class Lab {
         try {
             Answer a = send(Set.of(host), "/pair", new JSONObject().put("code", code).put("name", name).toString(), pin, null, null);
             if (a.code != 200) return a;
-            String ip = null;
-            try {
-                ip = InetAddress.getByName(host).getHostAddress();
-            } catch (IOException ignored) {
-            }
-            prefs(c).edit().putString("host", host).putString("ip", ip).putString("pin", pin)
+            prefs(c).edit().putString("host", host).putString("ip", address(host)).putString("pin", pin)
                     .putString("key", new JSONObject(a.body).getString("key")).apply();
             works = null;
             return new Answer(200, "{}");   // the key stays on this side
