@@ -3,6 +3,7 @@ package store.shell;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
@@ -100,6 +101,19 @@ public final class AppNative {
         @JavascriptInterface
         public void forget() {
             Lab.forget(a);
+        }
+
+        /** Open the phone's Spotify app; its web player does not work in a browser inside an app. */
+        @JavascriptInterface
+        public void spotifyApp(int id) {
+            a.runOnUiThread(() -> {
+                try {
+                    a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    reply(id, new Lab.Answer(200, "{}"));
+                } catch (ActivityNotFoundException e) {
+                    reply(id, new Lab.Answer(-1, "{\"error\":\"The Spotify app is not on this phone\"}"));
+                }
+            });
         }
 
         /** Show the browser between two heights of the page (CSS px from its top and bottom). */

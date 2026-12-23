@@ -43,7 +43,7 @@ function vpnShow(on) {
   place();
 }
 function vpnCheck(code, data) {   // on every answer: only a VPN that really is in the way counts
-  if (code) vpnShow(false);
+  if (code > 0) vpnShow(false);
   else if (data.vpn && !later) vpnShow(true);
 }
 $('vpn-open').onclick = () => tv.vpnSettings();
@@ -280,7 +280,11 @@ $('b-tv').onclick = async () => {
   if (!url) return toast('Open a page first');
   if (await lab('/open', { url })) toast('Opening on the TV');
 };
-for (const b of document.querySelectorAll('.site')) b.onclick = () => open(b.dataset.url);
+for (const b of document.querySelectorAll('.site[data-url]')) b.onclick = () => open(b.dataset.url);
+$('spotify-app').onclick = async () => {
+  const r = await native('spotifyApp');
+  if (r.code !== 200) toast(r.data.error);
+};
 window.__tvEvent = async (name, json) => {
   const d = JSON.parse(json);
   if (name === 'video') { buzz(); if (await lab('/open', { url: d.url })) toast('Opening on the TV'); }
