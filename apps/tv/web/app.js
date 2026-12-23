@@ -255,10 +255,26 @@ function place() {
   tv.browserShow(r.top, innerHeight - r.bottom);
 }
 addEventListener('resize', place);
-async function open(url) {   // in the owner's own Firefox; the browser in here is for phones without it
+// Two ways to browse: the owner's own Firefox (logins, extensions, a TV button), or here (a tapped video goes to the TV)
+let where = localStorage.getItem('browse-in') === 'here' ? 'here' : 'firefox';
+function browseIn(w) {
+  where = w;
+  localStorage.setItem('browse-in', w);
+  const here = w === 'here';
+  for (const b of document.querySelectorAll('[data-in]')) { b.classList.toggle('on', b.dataset.in === w); b.setAttribute('aria-pressed', b.dataset.in === w); }
+  text('in-note', here ? 'One tap to play, but without your logins and extensions.' : 'With your logins and extensions. Its toolbar has a TV button.');
+  text('yt-note', here ? 'Tap a video and it plays on the TV' : 'Open a video, then tap the TV button');
+  text('web-note', here ? 'Find a page, then tap the TV button above' : 'Find a page, then tap the TV button');
+}
+for (const b of document.querySelectorAll('[data-in]')) b.onclick = () => browseIn(b.dataset.in);
+browseIn(where);
+async function open(url) {
   if (!tv) return toast('This only works in the installed app');
   $('addr').blur();
-  if ((await native('firefox', url)).code !== 200) openHere(url);
+  if (where === 'here' || browsing) return openHere(url);
+  if ((await native('firefox', url)).code === 200) return;
+  toast('No Firefox on this phone');
+  openHere(url);
 }
 function home() { browsing = false; page = ''; $('b-back').hidden = true; $('addr').value = ''; $('load').className = ''; place(); }
 function openHere(url) {
@@ -281,7 +297,7 @@ $('b-back').onclick = () => { if (browsing && !tv.browserBack()) home(); };
 $('b-tv').onclick = async () => {
   buzz();
   const url = browsing ? page : $('addr').value.trim() && address($('addr').value);
-  if (!url) return toast('Type an address first');
+  if (!url) return toast('Open a page first');
   if (await lab('/open', { url })) toast('Opening on the TV');
 };
 for (const b of document.querySelectorAll('.site[data-url]')) b.onclick = () => open(b.dataset.url);

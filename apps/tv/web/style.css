@@ -71,6 +71,12 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px;
 @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 #hole { flex: 1; min-height: 0; overflow-y: auto; }
 .start { padding: 20px; display: grid; gap: 8px; }
+.pick { display: flex; }
+.pick button { flex: 1; }
+.pick button:first-child { border-radius: 2px 0 0 2px; }
+.pick button:last-child { border-radius: 0 2px 2px 0; margin-left: -1px; }
+.pick .on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.start .note { margin: 0 0 8px; }
 .site { flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 14px; text-align: left; }
 .site span { font-size: 14px; }
 

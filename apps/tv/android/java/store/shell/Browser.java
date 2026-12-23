@@ -16,7 +16,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * For phones without Firefox (Firefox.java): a browser over the middle of the app's page, which draws the bars around it. YouTube and most sites refuse to be a
+ * The other way to browse, next to Firefox (Firefox.java): a browser over the middle of the app's page, which draws the bars around it. YouTube and most sites refuse to be a
  * frame in a page, so it is a WebView of its own. The sites get no way into the app: it only watches where they go, and
  * a YouTube video that is tapped goes to the TV instead of opening here.
  */

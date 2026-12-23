@@ -106,9 +106,14 @@
       <div id="load"></div>
       <div id="hole">
         <div class="start">
-          <button class="site" data-url="https://m.youtube.com/"><b>YouTube</b><span class="muted">Opens your Firefox: tap the TV button there to play the video on the TV</span></button>
+          <div class="pick" role="group" aria-label="Browse in">
+            <button data-in="firefox">Firefox</button>
+            <button data-in="here">In this app</button>
+          </div>
+          <p class="note muted" id="in-note"></p>
+          <button class="site" data-url="https://m.youtube.com/"><b>YouTube</b><span class="muted" id="yt-note"></span></button>
           <button class="site" id="spotify-app"><b>Spotify</b><span class="muted">Opens the Spotify app: pick the TV's computer as device there, or share a song to TV</span></button>
-          <button class="site" data-url="https://duckduckgo.com/"><b>The web</b><span class="muted">The TV button in Firefox shows the page on the TV</span></button>
+          <button class="site" data-url="https://duckduckgo.com/"><b>The web</b><span class="muted" id="web-note"></span></button>
           <p class="note muted">Already have a page open in Firefox, or a link in any other app? Share, then TV.</p>
         </div>
       </div>
