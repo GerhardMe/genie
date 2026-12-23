@@ -88,30 +88,52 @@ function start() {
   $('pair-host').hidden = false;
   $('pair-code').hidden = true;
   if (s.host) $('host').value = s.host;
-  if (s.paired) { tab('remote'); refresh(); } else if (tv) tv.browserHide();
+  landed = false;
+  if (s.paired) { draw(); refresh(); } else if (tv) tv.browserHide();
 }
 
 /* ---------- what is on the TV ---------- */
 let state = null, at = 0, holding = null;
 const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
-const fill = (el, share) => { el.style.setProperty('--p', share * 100 + '%'); };
+const fill = (el, share) => { el.parentElement.style.setProperty('--p', share * 100 + '%'); };
 const text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
 
+const NAMES = { firefox: 'Firefox', spotify: 'Spotify', chromium: 'Chromium' };
 function show(s) {
   state = s;
   at = Date.now();
-  const p = s.playing, playing = !!p && p.status === 'Playing';
-  text('now-app', p ? { firefox: 'Firefox', spotify: 'Spotify', chromium: 'Chromium' }[p.app] || p.app : 'TV');
-  text('now-title', p ? p.title || s.page || 'Untitled' : s.page || 'Nothing is playing');
-  text('now-artist', p ? p.artist : '');
-  text('mini-title', p ? p.title || s.page || 'Untitled' : s.page || 'Nothing is playing');
-  for (const u of document.querySelectorAll('.pp')) u.setAttribute('href', playing ? '#i-pause' : '#i-play');
+  const p = s.playing;
+  let title = p ? p.title || s.page || 'Untitled' : s.page || '';
+  if (opening) {   // it takes the TV some seconds to get there
+    if (at > opening.until || (title && title !== opening.instead)) opening = null;
+    else title = 'Opening…';
+  }
+  text('now-app', p && !opening ? NAMES[p.app] || p.app : s.page && !opening ? 'Web page' : 'On the TV');
+  text('now-title', title || 'Nothing is on');
+  text('now-artist', p && !opening ? p.artist : '');
+  const n = $('now-title').textContent.length;
+  $('now-title').className = n > 64 ? 'longer' : n > 34 ? 'long' : '';
+  $('mini-title').lastElementChild.textContent = title;
+  for (const u of document.querySelectorAll('.pp')) u.setAttribute('href', p && p.status === 'Playing' ? '#i-pause' : '#i-play');
+  document.body.classList.toggle('playing', !!p && p.status === 'Playing');
+  document.body.classList.toggle('music', !!p && p.app === 'spotify');
   if (s.volume != null && holding !== 'vol') { $('vol').value = s.volume; paintVolume(); }
   $('vol-icon').setAttribute('href', s.muted ? '#i-muted' : '#i-sound');
+  text('mute-t', s.muted ? 'Sound on' : 'Mute');
   paintTime();
+  if (!landed) { landed = true; if (!browsing && !touching) { trail.length = 0; view = isOn() ? 'now' : 'find'; } }
+  else if (view === 'now' && !isOn() && !touching) { trail.length = 0; view = 'find'; }   // it was closed
+  draw();
 }
-function paintVolume() { fill($('vol'), $('vol').value / 100); text('vol-n', $('vol').value); }
+function paintVolume() {
+  const v = Number($('vol').value);
+  fill($('vol'), v / 100);
+  text('vol-n', String(v));
+  $('slab').classList.toggle('high', v > 88);   // what is written on it, is on the blue or not
+  $('slab').classList.toggle('mid', v > 54);
+  $('slab').classList.toggle('low', v < 12);
+}
 function paintTime() {
   const p = state && state.playing;
   $('time').hidden = !(p && p.length > 0);   // Firefox does not always know
@@ -127,12 +149,23 @@ async function refresh() {
   if (asking || $('app').hidden || document.hidden) return;
   asking = true;
   const ok = await lab('/status', {}, true);
-  if (!ok && !$('app').hidden) { state = null; text('now-app', 'TV'); text('now-title', 'No contact with the TV'); text('now-artist', "Is the phone on the home Wi-Fi?"); text('mini-title', 'No contact with the TV'); $('time').hidden = true; }
+  document.body.classList.toggle('lost', !ok);
+  if (!ok && !$('app').hidden) {
+    state = null;
+    document.body.classList.remove('playing');
+    text('now-app', 'On the TV');
+    text('now-title', 'No contact with the TV');
+    $('now-title').className = '';
+    text('now-artist', 'Is the phone on the home Wi-Fi?');
+    $('mini-title').lastElementChild.textContent = 'No contact. Is the phone on the home Wi-Fi?';
+    $('time').hidden = true;
+    draw();
+  }
   asking = false;
 }
 setInterval(refresh, 2000);
 setInterval(paintTime, 500);
-addEventListener('genie:resume', refresh);
+addEventListener('genie:resume', () => { landed = false; refresh(); });
 
 for (const b of document.querySelectorAll('[data-cmd]')) b.onclick = () => {
   buzz();
@@ -145,34 +178,77 @@ $('vol').oninput = () => {
   if (!volTimer) volTimer = setTimeout(() => { volTimer = 0; command('volume', Number($('vol').value)); }, 120);
 };
 $('vol').onchange = () => { clearTimeout(volTimer); volTimer = 0; command('volume', Number($('vol').value)).then(() => { holding = null; }); };
+// The strip is pushed up and down from where it is, so a touch never makes it suddenly loud; a tap is a step
+let push = null;
+$('slab').onpointerdown = e => {
+  $('slab').setPointerCapture(e.pointerId);
+  push = { y: e.clientY, from: Number($('vol').value), moved: false };
+};
+$('slab').onpointermove = e => {
+  if (!push) return;
+  const up = push.y - e.clientY;
+  if (!push.moved && Math.abs(up) < 6) return;
+  push.moved = true;
+  $('vol').value = push.from + up / $('slab').clientHeight * 100;
+  $('vol').oninput();
+};
+$('slab').onpointerup = $('slab').onpointercancel = e => {
+  if (!push) return;
+  const r = $('slab').getBoundingClientRect(), tap = !push.moved && e.type === 'pointerup';
+  if (tap) { buzz(); holding = 'vol'; $('vol').value = push.from + (e.clientY < r.top + r.height / 2 ? 5 : -5); paintVolume(); }
+  if (tap || push.moved) $('vol').onchange();
+  push = null;
+};
 $('pos').oninput = () => { holding = 'pos'; fill($('pos'), $('pos').value / 1000); text('t-now', clock(state.playing.length * $('pos').value / 1000)); };
 $('pos').onchange = () => command('position', Math.round(state.playing.length * $('pos').value / 1000)).then(() => { holding = null; });
 
-/* ---------- tabs ---------- */
-let current = 'remote';
-function tab(name) {
-  current = name;
-  for (const t of ['remote', 'pad', 'browse']) $('t-' + t).hidden = t !== name;
-  for (const b of document.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === name);
-  $('mini').hidden = name === 'remote';
-  if (name !== 'remote' && !(history.state && history.state.deep)) history.pushState({ deep: true }, '');
-  place();
+/* ---------- the two screens ---------- */
+// "find" is for putting something on, "now" for what is on. The app opens on the one that fits, and Back goes the way you came.
+let view = 'find', touching = false, landed = false, opening = null;
+const trail = [];
+const isOn = () => !!opening || !!state && !!(state.playing || state.page);
+
+function go(to, touch = false) {
+  if (to === view && touch === touching) return;
+  const last = trail[trail.length - 1];
+  if (last && last[0] === to && last[1] === touch) trail.pop();   // the way back, by a button
+  else trail.push([view, touching]);
+  [view, touching] = [to, touch];
+  draw();
 }
-for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => {
-  if (b.dataset.tab === 'remote' && history.state && history.state.deep) history.back();
-  else if (b.dataset.tab === 'browse' && current === 'browse') home();
-  else tab(b.dataset.tab);
-};
-$('mini-title').onclick = () => { if (history.state && history.state.deep) history.back(); else tab('remote'); };
-// Android's Back: first back in the browser, then to the remote, then out of the app
-let toRemote = false;
-document.querySelector('[data-tab=remote]').addEventListener('click', () => { toRemote = true; }, true);
-$('mini-title').addEventListener('click', () => { toRemote = true; }, true);
+function draw() {
+  if ($('app').hidden) return;
+  const p = state && state.playing, bare = !!state && !p && !!state.page && !opening;   // a page is steered by hand
+  const hand = touching || bare;
+  $('find').hidden = view !== 'find';
+  $('now').hidden = view !== 'now';
+  $('player').hidden = hand;
+  $('touch').hidden = !hand;
+  document.body.classList.toggle('touching', hand);
+  document.body.classList.toggle('browsing', browsing);
+  $('flip').style.visibility = bare || (touching && !p) ? 'hidden' : '';
+  $('flip').lastElementChild.textContent = hand ? 'Buttons' : 'Touchpad';
+  $('flip').querySelector('use').setAttribute('href', hand ? '#i-remote' : '#i-pad');
+  $('mini').hidden = !isOn() && !document.body.classList.contains('lost');
+  $('mini').firstElementChild.hidden = !p;
+  text('else', isOn() ? 'Put on something else' : 'Put something on');
+  place();
+  // one step in the phone's history, as long as Back has somewhere to go in here
+  const deep = !!(history.state && history.state.deep), want = trail.length > 0 || (view === 'find' && browsing);
+  if (want && !deep) history.pushState({ deep: true }, '');
+  if (!want && deep && !leaving) { leaving = true; history.back(); }
+}
+let leaving = false;
 addEventListener('popstate', () => {
-  const inside = !toRemote && current === 'browse' && browsing;
-  toRemote = false;
-  if (inside) { history.pushState({ deep: true }, ''); if (!tv.browserBack()) home(); } else tab('remote');
+  if (leaving) { leaving = false; return; }
+  if (view === 'find' && browsing) { if (!tv.browserBack()) home(); }
+  else if (trail.length) [view, touching] = trail.pop();
+  draw();
 });
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => {
+  buzz();
+  ({ find: () => go('find'), now: () => go('now'), pad: () => go('now', true), flip: () => { touching = !touching; draw(); } })[b.dataset.do]();
+};
 
 /* ---------- touchpad ---------- */
 const queue = [];
@@ -195,10 +271,17 @@ async function flush() {   // two on the way at most: what comes meanwhile goes 
 const fingers = new Map();
 let most = 0, moved = 0, began = 0;
 const pad = $('pad');
+function under(e, dot) {
+  const r = pad.getBoundingClientRect();
+  dot.style.transform = 'translate(' + (e.clientX - r.left) + 'px,' + (e.clientY - r.top) + 'px)';
+}
 pad.onpointerdown = e => {
   pad.setPointerCapture(e.pointerId);
   if (!fingers.size) { most = moved = 0; began = Date.now(); }
-  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  const dot = document.createElement('b');   // a piece of paper under each finger
+  pad.append(dot);
+  fingers.set(e.pointerId, [e.clientX, e.clientY, dot]);
+  under(e, dot);
   most = Math.max(most, fingers.size);
   pad.classList.add('on', 'used');
 };
@@ -207,6 +290,7 @@ pad.onpointermove = e => {
   if (!f) return;
   const dx = e.clientX - f[0], dy = e.clientY - f[1];
   f[0] = e.clientX; f[1] = e.clientY;
+  under(e, f[2]);
   const way = Math.hypot(dx, dy);
   moved += way;
   if (moved < 6) return;   // still a tap
@@ -214,6 +298,8 @@ pad.onpointermove = e => {
   else if (most === 2) send(['scroll', -dy * 0.35, -dx * 0.35]);   // each finger gives half: the page follows them
 };
 pad.onpointerup = pad.onpointercancel = e => {
+  const f = fingers.get(e.pointerId);
+  if (f) f[2].remove();
   if (!fingers.delete(e.pointerId) || fingers.size) return;
   pad.classList.remove('on');
   if (e.type === 'pointerup' && moved < 6 && Date.now() - began < 350 && most <= 2) { buzz(); send(['click', most === 2 ? 'right' : 'left']); }
@@ -246,68 +332,97 @@ $('text').onkeydown = e => {
   else if (e.key === 'Backspace' && !$('text').value) send(['key', 'BackSpace', []]);
 };
 
-/* ---------- browser ---------- */
-let browsing = false, page = '';
-function place() {
-  if (!tv) return;
-  if (current !== 'browse' || !browsing || $('app').hidden || !$('vpn').hidden) return tv.browserHide();
-  const r = $('hole').getBoundingClientRect();
-  tv.browserShow(r.top, innerHeight - r.bottom);
+/* ---------- putting something on ---------- */
+async function putOn(url) {
+  const instead = state && state.playing ? state.playing.title : state && state.page || '';
+  if (!await lab('/open', { url })) return;
+  opening = { until: Date.now() + 9000, instead };
+  if (state) show(state);
+  go('now');
 }
-addEventListener('resize', place);
-// Two ways to browse: the owner's own Firefox (logins, extensions, a TV button), or here (a tapped video goes to the TV)
+function address(t) {   // the address that was typed, or '' if these are words to search for
+  t = t.trim();
+  if (/^https?:\/\/\S+$/i.test(t)) return t.replace(/^http:/i, 'https:');
+  return /^[^\s/]+\.[a-z]{2,}([/?#:]\S*)?$/i.test(t) ? 'https://' + t : '';
+}
+const words = () => browsing ? '' : $('addr').value.trim();
+const searchFor = {
+  youtube: q => 'https://m.youtube.com/' + (q && 'results?search_query=' + encodeURIComponent(q)),
+  web: q => 'https://duckduckgo.com/' + (q && '?q=' + encodeURIComponent(q)),
+};
+// What the pieces offer follows what is typed
+function offer() {
+  const q = words(), url = address(q), find = q && 'Search for “' + q + '”', say = (id, t) => { $(id).lastElementChild.textContent = t; };
+  $('direct').hidden = !url;
+  $('yt').hidden = $('spotify-app').hidden = !!url;
+  if (url) $('direct').firstElementChild.textContent = new URL(url).hostname.replace(/^www\./, '');
+  const here = where === 'here';
+  say('yt', find || (here ? 'Pick a video and it plays on the TV' : 'Pick a video in Firefox, then tap the TV button in its toolbar'));
+  say('spotify-app', find || 'Pick music on the phone, and the TV\'s computer as device');
+  say('web', url ? 'Look at it on the phone first' : find || 'Any page can go on the TV');
+}
+$('addr').oninput = offer;
+$('direct').onclick = () => { buzz(); $('addr').blur(); putOn(address(words())); };
+$('yt').onclick = () => open(searchFor.youtube(words()));
+$('web').onclick = () => open(address(words()) || searchFor.web(words()));
+$('spotify-app').onclick = async () => {
+  const q = words();
+  command('spotify');   // Spotify on the TV has to be open to be a device on the phone
+  const r = await native('spotifyApp', q);
+  if (r.code !== 200) toast(r.data.error);
+};
+$('go').onsubmit = e => {
+  e.preventDefault();
+  const t = $('addr').value.trim();
+  if (!t) return;
+  $('addr').blur();
+  if (browsing) openHere(address(t) || searchFor.web(t));
+  else if (address(t)) putOn(address(t));
+  else open(searchFor.youtube(t));
+};
+
+/* ---------- looking around: in the owner's own Firefox (logins, extensions, a TV button), or in here ---------- */
 let where = localStorage.getItem('browse-in') === 'here' ? 'here' : 'firefox';
 function browseIn(w) {
   where = w;
   localStorage.setItem('browse-in', w);
-  const here = w === 'here';
   for (const b of document.querySelectorAll('[data-in]')) { b.classList.toggle('on', b.dataset.in === w); b.setAttribute('aria-pressed', b.dataset.in === w); }
-  text('in-note', here ? 'One tap to play, but without your logins and extensions.' : 'With your logins and extensions. Its toolbar has a TV button: Open on TV.');
-  text('yt-note', here ? 'Tap a video and it plays on the TV' : 'Open a video, then tap the TV button');
-  text('web-note', here ? 'Find any page, then tap Open on TV' : 'Find any page, then tap the TV button');
+  text('in-note', w === 'here' ? 'One tap plays a video, but your logins and extensions are not there.' : 'With your logins and extensions.');
+  offer();
 }
 for (const b of document.querySelectorAll('[data-in]')) b.onclick = () => browseIn(b.dataset.in);
-browseIn(where);
+
+let browsing = false, page = '';
+function place() {
+  if (!tv) return;
+  if (view !== 'find' || !browsing || $('app').hidden || !$('vpn').hidden) return tv.browserHide();
+  const r = $('hole').getBoundingClientRect();
+  tv.browserShow(r.top, innerHeight - r.bottom);
+}
+addEventListener('resize', place);
+function home() { browsing = false; page = ''; $('addr').value = ''; $('load').className = ''; offer(); draw(); }
 async function open(url) {
   if (!tv) return toast('This only works in the installed app');
   $('addr').blur();
-  if (where === 'here' || browsing) return openHere(url);
+  if (where === 'here') return openHere(url);
   if ((await native('firefox', url)).code === 200) return;
   toast('No Firefox on this phone');
   openHere(url);
 }
-function home() { browsing = false; page = ''; $('b-back').hidden = true; $('addr').value = ''; $('load').className = ''; place(); }
 function openHere(url) {
   browsing = true;
-  $('b-back').hidden = false;
   page = url;
   tv.browserOpen(url);
   $('addr').value = url;
-  place();
+  draw();
 }
-function address(t) {
-  t = t.trim();
-  if (/^https?:\/\/\S+$/i.test(t)) return t.replace(/^http:/i, 'https:');
-  if (/^[^\s/]+\.[a-z]{2,}([/?#:]\S*)?$/i.test(t)) return 'https://' + t;
-  return 'https://duckduckgo.com/?q=' + encodeURIComponent(t);
-}
-$('go').onsubmit = e => { e.preventDefault(); if ($('addr').value.trim()) open(address($('addr').value)); };
 $('addr').onfocus = () => $('addr').select();
-$('b-back').onclick = () => { if (browsing && !tv.browserBack()) home(); };
-$('b-tv').onclick = async () => {
-  buzz();
-  const url = browsing ? page : $('addr').value.trim() && address($('addr').value);
-  if (!url) return toast('Open a page first');
-  if (await lab('/open', { url })) toast('Opening on the TV');
-};
-for (const b of document.querySelectorAll('.site[data-url]')) b.onclick = () => open(b.dataset.url);
-$('spotify-app').onclick = async () => {
-  const r = await native('spotifyApp');
-  if (r.code !== 200) toast(r.data.error);
-};
-window.__tvEvent = async (name, json) => {
+$('b-back').onclick = () => { if (!tv.browserBack()) home(); };
+$('b-close').onclick = home;
+$('b-tv').onclick = () => { buzz(); putOn(page); };
+window.__tvEvent = (name, json) => {
   const d = JSON.parse(json);
-  if (name === 'video') { buzz(); if (await lab('/open', { url: d.url })) toast('Opening on the TV'); }
+  if (name === 'video') { buzz(); putOn(d.url); }
   if (name === 'page' && browsing) {
     page = d.url || page;
     if (document.activeElement !== $('addr')) $('addr').value = page.replace(/^https:\/\/(www\.|m\.)?/, '').replace(/\/$/, '');
@@ -315,4 +430,5 @@ window.__tvEvent = async (name, json) => {
   }
 };
 
+browseIn(where);
 start();

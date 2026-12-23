@@ -7,143 +7,156 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
   <defs>
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
-    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></symbol>
-    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM19 5v14L9.5 12z" fill="currentColor"/></symbol>
-    <symbol id="i-next" viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM5 5v14l9.5-7z" fill="currentColor"/></symbol>
-    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.500 9.500z" fill="currentColor"/><path d="M15 9a4.200 4.200 0 0 1 0 6M17.500 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
-    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500z" fill="currentColor"/><path d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></symbol>
-    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
-    <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.500V5.500l10-2v12"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></symbol>
-    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/></symbol>
-    <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7.500" y="3" width="9" height="18" rx="2.500"/><circle cx="12" cy="8" r="1.800"/><path d="M12 13v.01M12 16.500v.01"/></symbol>
-    <symbol id="i-pad" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M4 15.500h16M12 15.500V20"/></symbol>
-    <symbol id="i-browse" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/></symbol>
-    <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="1.500"/><path d="M8.500 20.500h7"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></symbol>
-    <symbol id="i-del" viewBox="0 0 24 24"><path d="M8.500 6H20v12H8.500L3.500 12zM11.500 9.500l5 5M16.500 9.500l-5 5"/></symbol>
-    <symbol id="i-enter" viewBox="0 0 24 24"><path d="M19 6v7H6M9.500 9L5.500 13l4 4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6 3l15 9.500L7.500 21z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5 4l5.500-.6L10 20.500 4.500 20zM14 3.500l5.500.5-.4 16.500-5.600-.3z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 4.500l3.600-.4.3 15.700-3.700.2zM20 4l.5 16L9 12.400z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M20 4.500l-3.600-.4-.3 15.700 3.700.2zM4 4l-.5 16L15 12.400z"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.500 9l5-.4L13 3.500l.5 17L7.500 15.500l-5-.3zM16 8.500l2-1.500c2.200 3 2.200 7-.2 10.200L16 15.600c1.500-2.200 1.500-4.800 0-7.100z"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.500 9l5-.4L13 3.500l.5 17L7.500 15.500l-5-.3zM15.500 9.800l1.700-1.600 2.300 2.200 2.200-2.300 1.500 1.700-2.100 2.300 2.200 2.300-1.700 1.500-2.200-2.200-2.300 2.300-1.500-1.700 2.200-2.200z"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3l7.500.4L10 6.500l-3.500.2L6.300 10 3.300 10.500zM21 3l-.3 7.500-3.100-.5-.2-3.400L14 6.400l-.3-3zM3 21l.4-7.500 3.100.5.1 3.600 3.500.1.300 3zM21 21l-7.500-.3.5-3.100 3.500-.200.200-3.500 3-.3z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5.500 3.500L12 9.600l6.300-6.300 2.500 2.500L14.500 12l6.200 6.500-2.600 2.300L12 14.600 5.700 20.800 3.200 18.300 9.500 12 3.300 5.900z"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 5l12.500-2.700-.4 13.200c0 4-6 4.300-6 .9 0-2.300 2.500-3 3.700-2.500l.2-6.600-7.200 1.500-.3 9.200c0 4-6.200 4.200-6.200.8 0-2.400 2.500-3.100 3.700-2.600z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M14.500 2.500C9 7 10.500 15 21 16c-4.500 7.500-16.500 6-17.800-3C2.500 7 8 2.500 14.500 2.500z"/></symbol>
+    <symbol id="i-remote" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7.500 2l9.300.5-.5 19.500-9-.4zM12 5a2.400 2.400 0 1 0 .01 0zM10.500 12.500l.1 2.500 2.900-.1-.1-2.500zM10.600 16.500l.1 2.500 2.700-.1v-2.500z"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8.500 11.500L8 4c0-2.500 3.600-2.600 3.700 0l.3 5 6 1.200c1.800.4 2.400 1.600 2.200 3.200L19 21.500l-9.500.3L4 15c-1.200-1.800 1-3.400 2.500-2z"/></symbol>
+    <symbol id="i-browse" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2l2.800 6.200L22 8.500l-5 5 1.700 7.500L12 17.300 5.500 21.500 7 14 2 9.200l6.800-1z"/></symbol>
+    <symbol id="i-tv" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.500 4.500l19-.8.5 13.500-8 .4 2.500 3.400H7.200l2.300-3.200-7.300-.300z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M15.500 2.500l2.700 2.600L11 12l7 6.700-2.600 2.800L5.500 12z"/></symbol>
+    <symbol id="i-del" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 4.500l14 .3-.4 14.500-13.800.2L1.500 12zM11 8.600L9.500 10.200 11.900 12.300 9.600 14.500 11.200 16 13.500 13.700 15.800 16 17.300 14.400 15.200 12.200 17.300 10 15.700 8.500 13.500 10.700z"/></symbol>
+    <symbol id="i-enter" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M17.500 4l3.400.2-.2 11.500-10.400.2.100 4L2.500 14l7.700-6 .1 4.400 7.300-.200z"/></symbol>
   </defs>
 </svg>
 
 <section id="pair" hidden>
-  <h1>Pair with the TV</h1>
-  <p class="muted">Turn on the TV, and be on your home Wi-Fi. The TV shows a code to type here.</p>
+  <div class="sun" aria-hidden="true"><i class="rays"></i><i class="disc"></i><svg aria-hidden="true"><use href="#i-play"/></svg></div>
+  <h1>Hello, TV?</h1>
+  <p>Turn on the TV, and be on your home Wi-Fi. The TV shows a code to type here.</p>
   <form id="pair-host">
-    <label class="lbl" for="host">The TV's computer</label>
+    <label for="host">The TV's computer</label>
     <input id="host" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" value="lab.local">
-    <button class="wide main">Show the code on the TV</button>
+    <button class="piece blue">Show the code on the TV</button>
   </form>
   <form id="pair-code" hidden>
-    <label class="lbl" for="code">The code on the TV</label>
+    <label for="code">The code on the TV</label>
     <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000">
-    <button class="wide main">Pair</button>
-    <button type="button" class="wide" id="pair-again">Show a new code</button>
+    <button class="piece blue">Pair</button>
+    <button type="button" class="bare" id="pair-again">Show a new code</button>
   </form>
   <p class="note muted">A paired phone can use the computer as if you sat at it, so pair only your own.</p>
 </section>
 
 <div id="app" hidden>
-  <main>
-    <section id="t-remote" class="tab">
-      <div class="now">
-        <div class="lbl" id="now-app">TV</div>
-        <h1 id="now-title">Nothing is playing</h1>
-        <div class="muted" id="now-artist"></div>
+  <!-- 1. Nothing is on, or something else is wanted -->
+  <section id="find" class="view">
+    <h1 id="ask">Put something on</h1>
+    <form class="bar" id="go">
+      <button type="button" id="b-back" class="piece sheet" aria-label="Back"><svg aria-hidden="true"><use href="#i-back"/></svg></button>
+      <input id="addr" placeholder="Search, or type an address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search, or type an address">
+      <button type="button" id="b-close" class="piece sheet" aria-label="Close the browser"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </form>
+    <div id="load"></div>
+    <div id="hole">
+      <div class="start">
+        <button class="site red" id="direct" hidden><b></b><span>Put it straight on the TV</span></button>
+        <button class="site red" id="yt"><b>YouTube</b><span></span></button>
+        <button class="site fourth" id="spotify-app"><b>Spotify</b><span></span></button>
+        <button class="site blue" id="web"><b>The web</b><span></span></button>
+        <div class="small">
+          <button data-do="pad"><svg aria-hidden="true"><use href="#i-pad"/></svg>Touchpad</button>
+          <button data-cmd="saver"><svg aria-hidden="true"><use href="#i-moon"/></svg>Screensaver</button>
+        </div>
+        <div class="pick" role="group" aria-label="Look for things in">
+          <span>Look for things in</span>
+          <button data-in="firefox">my Firefox</button>
+          <button data-in="here">this app</button>
+        </div>
+        <p class="note muted" id="in-note"></p>
+        <button id="forget" class="bare">Unpair this phone</button>
+      </div>
+    </div>
+    <button id="b-tv" class="piece red">Put this page on the TV</button>
+    <div id="mini" hidden>
+      <button class="sun" data-cmd="toggle" aria-label="Play or pause"><i class="rays"></i><i class="disc"></i><svg aria-hidden="true"><use class="pp" href="#i-play"/></svg></button>
+      <button id="mini-title" data-do="now"><small>On the TV</small><span></span></button>
+    </div>
+  </section>
+
+  <!-- 2. What is on, and only the controls that fit it -->
+  <section id="now" class="view" hidden>
+    <div class="now">
+      <div class="piece fourth" id="now-app">TV</div>
+      <h1 id="now-title"></h1>
+      <div class="muted" id="now-artist"></div>
+    </div>
+    <div id="player">
+      <div class="stage">
+        <button class="sun" data-cmd="toggle" aria-label="Play or pause"><i class="rays"></i><i class="disc"></i><svg aria-hidden="true"><use class="pp" href="#i-play"/></svg></button>
+        <div class="slab" id="slab">
+          <div class="level"></div>
+          <span class="sign" aria-hidden="true">+</span>
+          <span id="vol-n"></span>
+          <svg aria-hidden="true"><use id="vol-icon" href="#i-sound"/></svg>
+          <span class="sign" aria-hidden="true">−</span>
+          <input type="range" id="vol" min="0" max="100" value="0" aria-label="Volume">
+        </div>
       </div>
       <div id="time" hidden>
-        <input type="range" id="pos" min="0" max="1000" value="0" aria-label="Position">
+        <div class="wave">
+          <svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M3 12 L22 5 L41 17 L63 6 L82 18 L104 7 L121 16 L145 5 L163 17 L186 8 L204 18 L227 6 L247 16 L268 6 L297 13"/></svg>
+          <svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M3 12 L22 5 L41 17 L63 6 L82 18 L104 7 L121 16 L145 5 L163 17 L186 8 L204 18 L227 6 L247 16 L268 6 L297 13"/></svg>
+          <input type="range" id="pos" min="0" max="1000" value="0" aria-label="Position">
+        </div>
         <div class="times"><span id="t-now"></span><span id="t-all"></span></div>
       </div>
       <div class="keys">
-        <button data-cmd="previous" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
-        <button data-cmd="seek" data-value="-10" aria-label="10 seconds back">−10</button>
-        <button data-cmd="toggle" class="big" aria-label="Play or pause"><svg><use class="pp" href="#i-play"/></svg></button>
-        <button data-cmd="seek" data-value="10" aria-label="10 seconds forward">+10</button>
-        <button data-cmd="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+        <button class="piece sheet track" data-cmd="previous"><svg aria-hidden="true"><use href="#i-prev"/></svg>Back</button>
+        <button class="piece yellow skip" data-cmd="seek" data-value="-10" aria-label="10 seconds back">−10<small>sec</small></button>
+        <button class="piece fourth skip" data-cmd="seek" data-value="10" aria-label="10 seconds forward">+10<small>sec</small></button>
+        <button class="piece sheet" data-cmd="next">Next<svg aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
-      <div class="vol">
-        <button data-cmd="mute" aria-label="Mute"><svg><use id="vol-icon" href="#i-sound"/></svg></button>
-        <input type="range" id="vol" min="0" max="100" value="0" aria-label="Volume">
-        <span id="vol-n"></span>
-      </div>
-      <div class="more">
-        <button data-cmd="fullscreen"><svg><use href="#i-full"/></svg>Full screen</button>
-        <button data-cmd="spotify"><svg><use href="#i-music"/></svg>Spotify</button>
-        <button data-cmd="saver"><svg><use href="#i-moon"/></svg>Screensaver</button>
-        <button data-cmd="stop"><svg><use href="#i-stop"/></svg>Close</button>
-      </div>
-      <button id="forget" class="quiet">Unpair this phone</button>
-    </section>
-
-    <section id="t-pad" class="tab" hidden>
-      <div id="pad"><span class="muted">Slide to move, tap to click<br>Two fingers: slide to scroll, tap to right-click</span></div>
-      <div class="kb">
-        <button data-key="Escape">Esc</button>
-        <button data-key="Left" data-mod="alt" aria-label="Page back"><svg><use href="#i-back"/></svg></button>
-        <button data-key="Tab">Tab</button>
-        <button data-key="Left" aria-label="Left">←</button>
-        <button data-key="Up" aria-label="Up">↑</button>
-        <button data-key="Down" aria-label="Down">↓</button>
-        <button data-key="Right" aria-label="Right">→</button>
-      </div>
+    </div>
+    <div id="touch" hidden>
+      <div id="pad"><p>Slide to move.<br>Tap to click.<small>Two fingers: slide to scroll, tap to right-click</small></p></div>
       <div class="type">
         <input id="text" placeholder="Type on the TV" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Type on the TV">
-        <button data-key="BackSpace" aria-label="Delete"><svg><use href="#i-del"/></svg></button>
-        <button data-key="Return" aria-label="Enter"><svg><use href="#i-enter"/></svg></button>
+        <button class="piece red" data-key="BackSpace" aria-label="Delete"><svg aria-hidden="true"><use href="#i-del"/></svg></button>
+        <button class="piece blue" data-key="Return" aria-label="Enter"><svg aria-hidden="true"><use href="#i-enter"/></svg></button>
       </div>
-    </section>
-
-    <section id="t-browse" class="tab" hidden>
-      <form class="bar" id="go">
-        <button type="button" id="b-back" hidden aria-label="Back"><svg><use href="#i-back"/></svg></button>
-        <input id="addr" placeholder="Search or type an address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Search or address">
-        <button type="button" id="b-tv" class="main"><svg><use href="#i-tv"/></svg>Open on TV</button>
-      </form>
-      <div id="load"></div>
-      <div id="hole">
-        <div class="start">
-          <div class="pick" role="group" aria-label="Browse in">
-            <button data-in="firefox">Firefox</button>
-            <button data-in="here">In this app</button>
-          </div>
-          <p class="note muted" id="in-note"></p>
-          <button class="site" data-url="https://m.youtube.com/"><b>YouTube</b><span class="muted" id="yt-note"></span></button>
-          <button class="site" id="spotify-app"><b>Spotify</b><span class="muted">Opens the Spotify app: pick the TV's computer as device there, or share a song to TV</span></button>
-          <button class="site" data-url="https://duckduckgo.com/"><b>The web</b><span class="muted" id="web-note"></span></button>
-          <p class="note muted">Any page works, not only YouTube. Already have one open in Firefox, or a link in another app? Share, then TV.</p>
-        </div>
+      <div class="kb">
+        <button class="piece sheet" data-key="Left" data-mod="alt">Page back</button>
+        <button class="piece sheet" data-key="Escape">Esc</button>
+        <button class="piece sheet" data-key="Tab">Tab</button>
+        <button class="piece sheet" data-key="Left" aria-label="Left">←</button>
+        <button class="piece sheet" data-key="Up" aria-label="Up">↑</button>
+        <button class="piece sheet" data-key="Down" aria-label="Down">↓</button>
+        <button class="piece sheet" data-key="Right" aria-label="Right">→</button>
       </div>
-    </section>
-  </main>
-
-  <div id="mini" hidden>
-    <button id="mini-title"></button>
-    <button data-cmd="seek" data-value="-10" aria-label="10 seconds back">−10</button>
-    <button data-cmd="toggle" aria-label="Play or pause"><svg><use class="pp" href="#i-play"/></svg></button>
-    <button data-cmd="seek" data-value="10" aria-label="10 seconds forward">+10</button>
-  </div>
-  <nav>
-    <button data-tab="remote"><svg><use href="#i-remote"/></svg>Remote</button>
-    <button data-tab="pad"><svg><use href="#i-pad"/></svg>Touchpad</button>
-    <button data-tab="browse"><svg><use href="#i-browse"/></svg>Browse</button>
-  </nav>
+    </div>
+    <div class="more">
+      <button data-do="flip" id="flip"><svg aria-hidden="true"><use href="#i-pad"/></svg><span>Touchpad</span></button>
+      <button data-cmd="mute"><svg aria-hidden="true"><use href="#i-muted"/></svg><span id="mute-t">Mute</span></button>
+      <button data-cmd="fullscreen"><svg aria-hidden="true"><use href="#i-full"/></svg>Full screen</button>
+      <button data-cmd="stop"><svg aria-hidden="true"><use href="#i-close"/></svg>Close</button>
+    </div>
+    <button class="piece red" id="else" data-do="find">Put on something else</button>
+  </section>
 </div>
+
 <section id="vpn" hidden>
+  <div class="sun" aria-hidden="true"><i class="rays"></i><i class="disc"></i></div>
   <h1>Your VPN hides the TV</h1>
   <p>It takes this app's traffic out of your home network. Let the TV app go around it:</p>
   <ol>
     <li>Open your VPN app's settings.</li>
-    <li>Find <b>Split tunneling</b> (or “excluded apps”).</li>
-    <li>Exclude <b>TV</b>, and reconnect the VPN.</li>
+    <li><span>Find <b>Split tunneling</b> (or “excluded apps”).</span></li>
+    <li><span>Exclude <b>TV</b>, and reconnect the VPN.</span></li>
   </ol>
-  <p class="note muted">Everything else stays in the VPN. Sites you open under Browse here will not. If your VPN has no split tunneling, “Allow LAN connections” works too: then open this app once with the VPN off, so it learns the address of the TV's computer.</p>
-  <button class="wide main" id="vpn-retry">Try again</button>
-  <button class="wide" id="vpn-open">Android's VPN settings</button>
-  <button class="wide quiet" id="vpn-later">Not now</button>
+  <p class="note muted">Everything else stays in the VPN. Sites you open in this app will not. If your VPN has no split tunneling, “Allow LAN connections” works too: then open this app once with the VPN off, so it learns the address of the TV's computer.</p>
+  <button class="piece red" id="vpn-retry">Try again</button>
+  <button class="piece sheet" id="vpn-open">Android's VPN settings</button>
+  <button class="bare" id="vpn-later">Not now</button>
 </section>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>

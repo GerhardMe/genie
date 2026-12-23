@@ -6,10 +6,10 @@ description: |
   Firefox and send it to the TV with the TV button in its toolbar, play, pause, skip, volume, a touchpad and a keyboard. Share a link from any app to "TV"
   and it opens there. Pairs with a code shown on the TV and works on the home network only.
 categories: [Multimedia]
-color: "#2b1055"
+color: "#0F2B26"
 icon: "TV"
 icon_foreground: icon/foreground.png
 icon_background: icon/background.png
 icon_monochrome: icon/monochrome.png
 capabilities: [internet]   # the TV's computer on the home network, and the sites browsed in the app
-background: "#F6F7F8"
+background: "#0F2B26"

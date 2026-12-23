@@ -103,12 +103,13 @@ public final class AppNative {
             Lab.forget(a);
         }
 
-        /** Open the phone's Spotify app; its web player does not work in a browser inside an app. */
+        /** Open the phone's Spotify app, at a search if there is one; its web player does not work in a browser inside an app. */
         @JavascriptInterface
-        public void spotifyApp(int id) {
+        public void spotifyApp(int id, String search) {
+            Uri to = Uri.parse(search.isEmpty() ? "spotify:" : "spotify:search:" + Uri.encode(search));
             a.runOnUiThread(() -> {
                 try {
-                    a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    a.startActivity(new Intent(Intent.ACTION_VIEW, to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     reply(id, new Lab.Answer(200, "{}"));
                 } catch (ActivityNotFoundException e) {
                     reply(id, new Lab.Answer(-1, "{\"error\":\"The Spotify app is not on this phone\"}"));
