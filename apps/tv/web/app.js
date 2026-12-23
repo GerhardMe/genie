@@ -129,11 +129,7 @@ function show(s) {
 function paintVolume() {
   const v = Number($('vol').value);
   fill($('vol'), v / 100);
-  text('vol-n', String(v));
-  $('slab').classList.toggle('high', v > 88);   // what is written on it, is on the blue or not
-  $('slab').classList.toggle('mid', v > 54);
-  $('slab').classList.toggle('low', v < 12);
-}
+  text('vol-n', String(v));}
 function paintTime() {
   const p = state && state.playing;
   $('time').hidden = !(p && p.length > 0);   // Firefox does not always know
@@ -178,7 +174,7 @@ $('vol').oninput = () => {
   if (!volTimer) volTimer = setTimeout(() => { volTimer = 0; command('volume', Number($('vol').value)); }, 120);
 };
 $('vol').onchange = () => { clearTimeout(volTimer); volTimer = 0; command('volume', Number($('vol').value)).then(() => { holding = null; }); };
-// The strip is pushed up and down from where it is, so a touch never makes it suddenly loud; a tap is a step
+// The level is pushed up and down from where it is, so a touch never makes it suddenly loud; a tap is a step
 let push = null;
 $('slab').onpointerdown = e => {
   $('slab').setPointerCapture(e.pointerId);
@@ -278,7 +274,7 @@ function under(e, dot) {
 pad.onpointerdown = e => {
   pad.setPointerCapture(e.pointerId);
   if (!fingers.size) { most = moved = 0; began = Date.now(); }
-  const dot = document.createElement('b');   // a piece of paper under each finger
+  const dot = document.createElement('b');   // a drop under each finger
   pad.append(dot);
   fingers.set(e.pointerId, [e.clientX, e.clientY, dot]);
   under(e, dot);
@@ -350,12 +346,12 @@ const searchFor = {
   youtube: q => 'https://m.youtube.com/' + (q && 'results?search_query=' + encodeURIComponent(q)),
   web: q => 'https://duckduckgo.com/' + (q && '?q=' + encodeURIComponent(q)),
 };
-// What the pieces offer follows what is typed
+// What each place offers follows what is typed
 function offer() {
   const q = words(), url = address(q), find = q && 'Search for “' + q + '”', say = (id, t) => { $(id).lastElementChild.textContent = t; };
   $('direct').hidden = !url;
   $('yt').hidden = $('spotify-app').hidden = !!url;
-  if (url) $('direct').firstElementChild.textContent = new URL(url).hostname.replace(/^www\./, '');
+  if (url) $('direct').querySelector('b').textContent = new URL(url).hostname.replace(/^www\./, '');
   const here = where === 'here';
   say('yt', find || (here ? 'Pick a video and it plays on the TV' : 'Pick a video in Firefox, then tap the TV button in its toolbar'));
   say('spotify-app', find || 'Pick music on the phone, and the TV\'s computer as device');
@@ -387,7 +383,6 @@ function browseIn(w) {
   where = w;
   localStorage.setItem('browse-in', w);
   for (const b of document.querySelectorAll('[data-in]')) { b.classList.toggle('on', b.dataset.in === w); b.setAttribute('aria-pressed', b.dataset.in === w); }
-  text('in-note', w === 'here' ? 'One tap plays a video, but your logins and extensions are not there.' : 'With your logins and extensions.');
   offer();
 }
 for (const b of document.querySelectorAll('[data-in]')) b.onclick = () => browseIn(b.dataset.in);
