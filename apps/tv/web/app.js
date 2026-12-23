@@ -262,9 +262,9 @@ function browseIn(w) {
   localStorage.setItem('browse-in', w);
   const here = w === 'here';
   for (const b of document.querySelectorAll('[data-in]')) { b.classList.toggle('on', b.dataset.in === w); b.setAttribute('aria-pressed', b.dataset.in === w); }
-  text('in-note', here ? 'One tap to play, but without your logins and extensions.' : 'With your logins and extensions. Its toolbar has a TV button.');
+  text('in-note', here ? 'One tap to play, but without your logins and extensions.' : 'With your logins and extensions. Its toolbar has a TV button: Open on TV.');
   text('yt-note', here ? 'Tap a video and it plays on the TV' : 'Open a video, then tap the TV button');
-  text('web-note', here ? 'Find a page, then tap the TV button above' : 'Find a page, then tap the TV button');
+  text('web-note', here ? 'Find any page, then tap Open on TV' : 'Find any page, then tap the TV button');
 }
 for (const b of document.querySelectorAll('[data-in]')) b.onclick = () => browseIn(b.dataset.in);
 browseIn(where);

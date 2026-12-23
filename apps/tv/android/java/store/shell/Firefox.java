@@ -40,10 +40,10 @@ final class Firefox {
         Bundle button = new Bundle();
         button.putInt(ACTION + "ID", 0);
         button.putParcelable(ACTION + "ICON", icon(a.getResources().getDisplayMetrics().density));
-        button.putString(ACTION + "DESCRIPTION", "Show on the TV");
+        button.putString(ACTION + "DESCRIPTION", "Open on TV");
         button.putParcelable(ACTION + "PENDING_INTENT", toTv);
         Bundle item = new Bundle();
-        item.putString(ACTION + "MENU_ITEM_TITLE", "Show on the TV");
+        item.putString(ACTION + "MENU_ITEM_TITLE", "Open on TV");
         item.putParcelable(ACTION + "PENDING_INTENT", toTv);
         ArrayList<Bundle> menu = new ArrayList<>();
         menu.add(item);

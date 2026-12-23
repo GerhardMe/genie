@@ -66,6 +66,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px;
 .type { display: flex; gap: 6px; }
 
 .bar { display: flex; gap: 6px; padding: 8px; }
+#b-tv { flex: none; padding: 0 12px; white-space: nowrap; font-size: 15px; }
 #load { height: 2px; background: var(--line); position: relative; overflow: hidden; flex: none; }
 #load.on::after { content: ''; position: absolute; inset: 0 60% 0 0; background: var(--accent); animation: load 1s linear infinite; }
 @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
