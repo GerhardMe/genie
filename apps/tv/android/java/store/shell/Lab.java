@@ -125,6 +125,16 @@ final class Lab {
         return null;
     }
 
+    /** Open an address on the TV; what to tell the owner about it. */
+    static String open(Context c, String url) {
+        try {
+            Answer a = call(c, "/open", new JSONObject().put("url", url).toString());
+            return a.code == 200 ? "Opening on the TV" : a.error();
+        } catch (JSONException e) {
+            return "That link can't be sent";
+        }
+    }
+
     /** Ask for a code on the TV, and note which certificate answered. */
     static Answer pairStart(String host) {
         String[] seen = new String[1];

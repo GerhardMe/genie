@@ -5,9 +5,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Toast;
 
-import org.json.JSONException;
-import org.json.JSONObject;
-
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,15 +25,8 @@ public class ShareActivity extends Activity {
         } else {
             String url = m.group();
             new Thread(() -> {
-                String said;
-                try {
-                    Lab.Answer a = Lab.call(getApplicationContext(), "/open", new JSONObject().put("url", url).toString());
-                    said = a.code == 200 ? "Opening on the TV" : a.error();
-                } catch (JSONException e) {
-                    said = "That link can't be sent";
-                }
-                String s = said;
-                runOnUiThread(() -> done(s));
+                String said = Lab.open(getApplicationContext(), url);
+                runOnUiThread(() -> done(said));
             }).start();
         }
     }

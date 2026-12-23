@@ -12,3 +12,5 @@
         <data android:mimeType="text/plain" />
     </intent-filter>
 </activity>
+<!-- The TV button in Firefox's toolbar. -->
+<receiver android:name="store.shell.TvButton" android:exported="false" />

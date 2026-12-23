@@ -116,6 +116,12 @@ public final class AppNative {
             });
         }
 
+        /** Open a page in the owner's Firefox, with a TV button; -1 if there is none on the phone. */
+        @JavascriptInterface
+        public void firefox(int id, String url) {
+            a.runOnUiThread(() -> reply(id, new Lab.Answer(Firefox.open(a, url) ? 200 : -1, "{}")));
+        }
+
         /** Show the browser between two heights of the page (CSS px from its top and bottom). */
         @JavascriptInterface
         public void browserShow(float top, float bottom) {

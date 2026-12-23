@@ -255,14 +255,18 @@ function place() {
   tv.browserShow(r.top, innerHeight - r.bottom);
 }
 addEventListener('resize', place);
-function home() { browsing = false; page = ''; $('addr').value = ''; $('load').className = ''; place(); }
-function open(url) {
+async function open(url) {   // in the owner's own Firefox; the browser in here is for phones without it
   if (!tv) return toast('This only works in the installed app');
+  $('addr').blur();
+  if ((await native('firefox', url)).code !== 200) openHere(url);
+}
+function home() { browsing = false; page = ''; $('b-back').hidden = true; $('addr').value = ''; $('load').className = ''; place(); }
+function openHere(url) {
   browsing = true;
+  $('b-back').hidden = false;
   page = url;
   tv.browserOpen(url);
   $('addr').value = url;
-  $('addr').blur();
   place();
 }
 function address(t) {
@@ -277,7 +281,7 @@ $('b-back').onclick = () => { if (browsing && !tv.browserBack()) home(); };
 $('b-tv').onclick = async () => {
   buzz();
   const url = browsing ? page : $('addr').value.trim() && address($('addr').value);
-  if (!url) return toast('Open a page first');
+  if (!url) return toast('Type an address first');
   if (await lab('/open', { url })) toast('Opening on the TV');
 };
 for (const b of document.querySelectorAll('.site[data-url]')) b.onclick = () => open(b.dataset.url);

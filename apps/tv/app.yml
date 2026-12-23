@@ -2,8 +2,8 @@ id: io.github.gerhardme.tv
 name: TV
 summary: Remote control for the TV at home. Tap a video, it plays there.
 description: |
-  A remote for the computer behind the TV (lab-tv on the lab): browse YouTube or any site on the phone and
-  watch it on the TV, play, pause, skip, volume, a touchpad and a keyboard. Share a link from any app to "TV"
+  A remote for the computer behind the TV (lab-tv on the lab): browse YouTube or any site in your own
+  Firefox and send it to the TV with the TV button in its toolbar, play, pause, skip, volume, a touchpad and a keyboard. Share a link from any app to "TV"
   and it opens there. Pairs with a code shown on the TV and works on the home network only.
 categories: [Multimedia]
 color: "#2b1055"
