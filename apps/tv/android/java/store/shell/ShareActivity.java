@@ -8,7 +8,7 @@ import android.widget.Toast;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** "TV" in the share menu of any app: the link in what was shared opens on the TV, and the app you were in stays. */
+/** "Remote" in the share menu of any app: the link in what was shared opens on the TV, and the app you were in stays. */
 public class ShareActivity extends Activity {
     private static final Pattern LINK = Pattern.compile("https?://[^\\s<>\"]+");
 

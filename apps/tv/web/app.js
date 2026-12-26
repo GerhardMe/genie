@@ -336,7 +336,8 @@ async function putOn(url) {
   if (!await lab('/open', { url })) return;
   opening = { until: Date.now() + 9000, instead };
   if (state) show(state);
-  go('now');
+  if (view === 'find' && browsing) toast('Opening on the TV');   // still looking around: what is on shows in the bar below
+  else go('now');
 }
 function address(t) {   // the address that was typed, or '' if these are words to search for
   t = t.trim();
