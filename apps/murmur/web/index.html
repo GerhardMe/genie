@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Murmur</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="setup">
+  <canvas id="page" aria-hidden="true"></canvas>
+  <section id="controls">
+    <h1 class="sr">Murmur</h1>
+    <label class="dial"><span>Few voices</span><span>A crowd</span><input type="range" id="crowd" min="0" max="1" step=".01" aria-label="How many voices"></label>
+    <label class="dial"><span>Close</span><span>Far away</span><input type="range" id="far" min="0" max="1" step=".01" aria-label="How far away"></label>
+    <label class="dial"><span>Clear</span><span>Buried in noise</span><input type="range" id="noise" min="0" max="1" step=".01" aria-label="How much noise"></label>
+    <fieldset id="shape"><legend class="sr">How the voices behave</legend>
+      <label><input type="radio" name="shape" value="tide"><span>Come and go</span></label>
+      <label><input type="radio" name="shape" value="sink"><span>Sink away</span></label>
+      <label><input type="radio" name="shape" value="stay"><span>Stay</span></label>
+    </fieldset>
+    <p id="about"></p>
+    <fieldset id="length"><legend class="sr">Length</legend>
+      <label><input type="radio" name="length" value="20"><span>20</span></label>
+      <label><input type="radio" name="length" value="45"><span>45</span></label>
+      <label><input type="radio" name="length" value="60"><span>60</span></label>
+      <label><input type="radio" name="length" value="90"><span>90 min</span></label>
+      <label><input type="radio" name="length" value="0"><span>Open</span></label>
+    </fieldset>
+    <div class="go"><button id="listen" aria-pressed="false">Listen</button><button id="begin">Begin</button></div>
+    <button id="again" hidden>Your last session</button>
+    <p id="wrong" role="alert" hidden></p>
+  </section>
+</main>
+<div id="dark" hidden><div id="peek"><p id="left"></p><button id="end">End</button></div></div>
+<main id="after" hidden>
+  <h2 id="sum"></h2>
+  <canvas id="trace" role="img"></canvas>
+  <p id="truth"></p>
+  <button id="done">Done</button>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

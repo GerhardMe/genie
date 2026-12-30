@@ -1,0 +1,17 @@
+id: io.github.gerhardme.murmur
+name: Murmur
+summary: A Norwegian crowd that says nothing, for floating and hearing things.
+description: |
+  Meditation for people who want chatter instead of calm. Murmur plays a crowd of Norwegian voices
+  cut into syllables and shuffled, so there is speech everywhere and nobody saying anything. Lie in a
+  float tank or a dark room and let your own mind fill in the words. The voices can come and go or
+  sink away into noise, and afterwards Murmur shows when they were really there.
+  Voices from FLEURS by Google (CC BY 4.0), cut up and shuffled. Set in Newsreader (SIL OFL).
+categories: [Other]
+color: "#1d2b4f"
+icon: "Mu"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+capabilities: []   # offline; the voices are in the app
+background: "#eceef0"
