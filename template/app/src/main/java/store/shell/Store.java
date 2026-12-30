@@ -134,6 +134,7 @@ final class Store {
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setUseCaches(false);
+        c.setRequestProperty("Connection", "close");   // never a kept connection: after a change of network it may be dead
         int code = c.getResponseCode();
         if (code != 200) {
             c.disconnect();

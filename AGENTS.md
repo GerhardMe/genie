@@ -59,7 +59,7 @@ Each one adds Android permissions and its own part of `window.genie`. Ask for as
 | `location`   | `navigator.geolocation` (e.g. a you-are-here dot); Android asks the owner once   | `apps/budapest`  |
 | `alarms`     | a clock app: alarms that ring with the app closed, `genie.alarms`                | `apps/time`      |
 | `launcher`   | can be the Home app and may list and open every app, `genie.launcher`            | `apps/fishtank`  |
-| `threads`    | the page is served cross-origin isolated (COOP/COEP), so `SharedArrayBuffer` and WebAssembly threads work; other sites' images/frames then need CORP | `apps/displaced` |
+| `threads`    | the page is served cross-origin isolated (COOP/COEP), so `SharedArrayBuffer` and WebAssembly threads work; other sites' images/frames then need CORP | (no app now) |
 
 They are defined in `CAPABILITIES` in `scripts/build.py` (permissions and manifest parts), with a
 `*Api.java` class in `template/` and an area in `template/app/src/main/assets/genie.js`.
@@ -73,7 +73,7 @@ the apps that have it. Any other change to `template/` updates every app.
   public one): the build fetches its `web/` instead of reading `apps/<slug>/web/`.
   ```yaml
   source:
-    repo: GerhardMe/displaced-mobile   # GitHub owner/name
+    repo: <owner>/<repo>               # GitHub owner/name
     ref: dist                          # branch, tag or commit (default: the default branch)
     path: .                            # folder holding index.html (default: the top)
   ```

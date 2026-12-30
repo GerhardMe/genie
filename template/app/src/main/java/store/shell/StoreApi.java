@@ -34,11 +34,12 @@ import org.json.JSONObject;
  */
 final class StoreApi {
     static final String ICON_PATH = "/__store/icon/";
-    private static final long POLL_MS = 60_000;
+    private static final long POLL_MS = 60_000, SYNC_MS = 20_000;
 
     private final MainActivity a;
     private Store.Index index;
     private boolean loading, wasOffline;
+    private int sync;                // the latest sync's number
     private String error;            // why the last sync failed, or null
     private long checked;            // when the list was last fetched (ms)
     private volatile String pending; // an app asked to show its page (genie.app.openInStore)
@@ -205,7 +206,10 @@ final class StoreApi {
             if (loading) return;
             loading = true;
             changed();
-            Store.IO.execute(() -> {
+            int mine = ++sync;
+            // Its own thread, so downloads can't hold it up, and a deadline of its own: the connection's timeouts
+            // count only silence, one address at a time, and a dead network can stretch them to minutes.
+            new Thread(() -> {
                 Store.Index fresh = null;
                 String err = null;
                 try {
@@ -215,15 +219,20 @@ final class StoreApi {
                 }
                 Store.Index f = fresh;
                 String e = err;
-                Store.MAIN.post(() -> {
-                    loading = false;
-                    if (f != null) { index = f; checked = System.currentTimeMillis(); }
-                    wasOffline = e != null;
-                    error = e;
-                    changed();
-                });
-            });
+                Store.MAIN.post(() -> synced(mine, f, e));
+            }, "sync").start();
+            Store.MAIN.postDelayed(() -> synced(mine, null, "The store isn't answering. Genie tries again in a minute."), SYNC_MS);
         });
+    }
+
+    /** A sync ended: with the list, an error, or its deadline (a list that comes later still counts). Main thread. */
+    private void synced(int which, Store.Index fresh, String err) {
+        if (which != sync || !loading && fresh == null) return;
+        loading = false;
+        if (fresh != null) { index = fresh; checked = System.currentTimeMillis(); }
+        wasOffline = err != null;
+        error = err;
+        changed();
     }
 
     /** Download, verify and install an app or update (Genie's own id updates Genie). Progress comes as
