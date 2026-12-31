@@ -1,0 +1,16 @@
+id: io.github.gerhardme.loopline
+name: Loopline
+summary: Draw a line and it sings, over and over. Draw more and you have music.
+description: |
+  A drawing that is also an instrument. Every line you draw replays itself as a loop: higher on the
+  screen is a higher note, and how you moved your finger is the rhythm. Layer up to twelve lines in four
+  voices, tap for single beats, and change the mood to retune everything at once.
+  Your drawing is still there when you come back.
+categories: [Multimedia]
+color: "#120f24"
+icon: "Lo"
+icon_foreground: icon/foreground.png
+icon_background: icon/background.png
+icon_monochrome: icon/monochrome.png
+capabilities: []
+background: "#0d0b1a"

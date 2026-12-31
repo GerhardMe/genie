@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loopline</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f2ea; --ink:#241f33; --dim:#6b6478; --line:#ddd5c8; --v0:#c2410c; --v1:#0f766e; --v2:#6d28d9; --v3:#1d4ed8 }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d0b1a; --ink:#efeaff; --dim:#9d95b8; --line:#2a2542; --v0:#ffb454; --v1:#4be3c1; --v2:#ff6fae; --v3:#6fa8ff } }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+html, body { height:100%; margin:0; overflow:hidden; overscroll-behavior:none }
+body { background:var(--bg); color:var(--ink); font:16px/1.4 system-ui, sans-serif; display:flex; flex-direction:column;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); user-select:none; -webkit-user-select:none }
+#stage { flex:1; position:relative; min-height:0 }
+canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none }
+#hint { position:absolute; inset:0; display:grid; place-content:center; text-align:center; pointer-events:none; transition:opacity .5s; padding:24px }
+#hint.off { opacity:0 }
+#hint b { font-size:28px; font-weight:600 }
+#hint span { color:var(--dim) }
+nav { display:flex; justify-content:space-between; padding:4px 10px }
+nav + nav { padding-bottom:10px }
+button { font:inherit; color:inherit; background:none; border:0; min-width:48px; height:48px; padding:0 12px; border-radius:24px; touch-action:manipulation }
+button:active { opacity:.6 }
+button:disabled { opacity:.35 }
+#voices button { flex:1; display:flex; align-items:center; justify-content:center; gap:8px; color:var(--dim); padding:0 }
+#voices i { width:14px; height:14px; border-radius:50%; background:var(--c) }
+#voices [aria-pressed=true] { color:var(--ink); background:var(--line) }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" aria-label="Drawing area"></canvas>
+  <div id="hint"><b id="hintTitle"></b><span id="hintText"></span></div></div>
+<nav id="voices" aria-label="Voice"></nav>
+<nav><button id="play"></button><button id="mood"></button><button id="undo">Undo</button><button id="clear">Clear</button></nav>
+<script src="app.js"></script>
+</body>
+</html>
