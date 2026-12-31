@@ -1,0 +1,13 @@
+id: io.github.gerhardme.test_timer
+name: Test Timer
+summary: A countdown for tests and mock exams that keeps you on pace
+description: |
+  Set how long the test is and how many questions it has. Test Timer counts down, shows whether you
+  are ahead or behind, and how long you can spend on each question that is left. It buzzes at halfway,
+  with five minutes left and at the end, and afterwards shows where your time went.
+  Leave the questions at none for a plain countdown.
+categories: [Office]
+color: "#1f5f4a"
+icon: "Tt"
+capabilities: []   # offline; the screen stays on during a test
+background: "#101614"

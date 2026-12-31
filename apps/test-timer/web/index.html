@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test Timer</title>
+<style>
+:root { color-scheme: light dark; --bg:#f4f7f5; --ink:#14201b; --dim:#56655e; --line:#d3dcd7; --card:#fff; --go:#1f5f4a; --on:#fff; --late:#b03a1e }
+@media (prefers-color-scheme: dark) { :root { --bg:#101614; --ink:#e8efeb; --dim:#9aaba3; --line:#2b3732; --card:#19221e; --go:#7fd1b0; --on:#0c1f18; --late:#ff9b7d } }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+html, body { height:100%; margin:0 }
+body { background:var(--bg); color:var(--ink); font:17px/1.4 system-ui, sans-serif; user-select:none; -webkit-user-select:none }
+[hidden] { display:none !important }
+main { min-height:100%; max-width:520px; margin:auto; display:flex; flex-direction:column; gap:20px;
+  padding:calc(24px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom)) }
+h1 { font-size:26px; margin:0 }
+button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:14px; min-height:52px; padding:0 16px; touch-action:manipulation }
+button:active { opacity:.7 }
+button:disabled { opacity:.35 }
+.go { background:var(--go); color:var(--on); border-color:var(--go); font-weight:600; min-height:64px; font-size:20px; width:100% }
+.push { margin-top:auto }
+.num { font-variant-numeric:tabular-nums }
+.dim { color:var(--dim) }
+.late { color:var(--late) }
+.field { display:grid; grid-template-columns:60px 1fr 60px; align-items:center; gap:10px; text-align:center }
+.field .label { grid-column:1/-1; text-align:left; color:var(--dim) }
+.field button { font-size:26px; padding:0; height:60px }
+.field output { font-size:36px; font-weight:600 }
+.chips { grid-column:1/-1; display:flex; gap:8px }
+.chips button { flex:1; font-size:16px; padding:0; height:48px; min-height:48px }
+.check { display:flex; align-items:center; gap:14px; min-height:48px }
+.check input { width:24px; height:24px; accent-color:var(--go) }
+#clock { font-size:min(25vw, 124px); line-height:1; font-weight:600; letter-spacing:-.03em; text-align:center; margin-top:8vh }
+#clock.long { font-size:min(20vw, 100px) }
+#ends { text-align:center }
+.bar { height:8px; border-radius:4px; background:var(--line); overflow:hidden }
+.bar i { display:block; height:100%; background:var(--go) }
+#pace { text-align:center; display:grid; gap:4px }
+#question { font-size:24px; font-weight:600 }
+.row { display:flex; gap:10px }
+#next[hidden] + .row { margin-top:auto }
+.row button { flex:1; padding:0 6px }
+#list { list-style:none; margin:0; padding:0; display:grid; gap:4px }
+#list li { display:grid; grid-template-columns:64px 1fr 60px; gap:10px; align-items:center; min-height:32px }
+#list li span:last-child { text-align:right }
+</style>
+</head>
+<body>
+<main id="setup">
+  <h1>Test Timer</h1>
+  <div class="field">
+    <span class="label">Length of the test</span>
+    <button id="mMinus" aria-label="Less time">−</button><output id="mins" class="num"></output><button id="mPlus" aria-label="More time">+</button>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="field">
+    <span class="label">Questions</span>
+    <button id="qMinus" aria-label="Fewer questions">−</button><output id="qs" class="num"></output><button id="qPlus" aria-label="More questions">+</button>
+  </div>
+  <div class="dim num" id="each"></div>
+  <label class="check"><input type="checkbox" id="sound"> Play a sound when time is up</label>
+  <button class="go push" id="start">Start</button>
+</main>
+
+<main id="run" hidden>
+  <div id="clock" class="num" role="timer"></div>
+  <div id="ends" class="dim num"></div>
+  <div class="bar"><i id="fill"></i></div>
+  <div id="pace">
+    <div id="question"></div>
+    <div id="status" class="num"></div>
+    <div id="left" class="dim num"></div>
+  </div>
+  <button class="go push" id="next"></button>
+  <div class="row">
+    <button id="undo">Undo</button>
+    <button id="pause"></button>
+    <button id="finish"></button>
+  </div>
+</main>
+
+<main id="done" hidden>
+  <h1 id="title"></h1>
+  <div class="dim num" id="sum"></div>
+  <ol id="list" class="num"></ol>
+  <button class="go push" id="again">New test</button>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
