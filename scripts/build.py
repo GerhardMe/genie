@@ -160,10 +160,12 @@ CAP_FILES = {
 # What native apps share (template/native/java, e.g. Genie.java): only they use it, so a change there
 # updates only them. Web apps' shell is template/ without it.
 NATIVE_DIR = "template/native"
+# What every app has, native or not: HandOver, which gives what an app has saved to the one that replaces it.
+SHARED_DIR = "template/shared"
 # A native app without a page is built from the template without the web shell (WebView, genie.js,
 # the *Api classes): these are the only parts of template/ it uses, so the web shell's changes don't update it.
 NATIVE_SHELL = ["template/build.gradle.kts", "template/settings.gradle.kts", "template/gradle.properties",
-                "template/app/build.gradle.kts", "template/app/src/main/res", NATIVE_DIR]
+                "template/app/build.gradle.kts", "template/app/src/main/res", NATIVE_DIR, SHARED_DIR]
 # What a native app may ask for: these only add permissions and what the app may see; its own code does the rest.
 NATIVE_CAPS = {"internet", "microphone", "location", "launcher"}
 
@@ -493,6 +495,20 @@ CAPABILITIES = {
             android:exported="true" />""",
     },
 }
+# Every app but Genie, which has nothing to give (template/shared). HandOver itself looks at who asks; the file is only for who Android lets read it.
+HAND_OVER = """
+        <!-- Gives a copy of what the app has saved to the app of the new Genie that replaces it, after asking the person. -->
+        <activity
+            android:name="store.shell.HandOver"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode" />
+        <provider
+            android:name="store.shell.HandOverFile"
+            android:authorities="${applicationId}.handover"
+            android:exported="false"
+            android:grantUriPermissions="true" />"""
 BASE_PERMISSIONS = ["VIBRATE"]   # every app: genie.device.vibrate
 APP_ONLY = {"store"}             # capabilities apps can't ask for
 
@@ -544,7 +560,7 @@ def manifest(meta: dict, store: dict) -> str:
 {"".join(f'            android:{k}="{v}"{chr(10)}' for k, v in attrs.items())}\
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
             android:windowSoftInputMode="adjustResize">{launcher_entry}{part("activity")}
-        </activity>{alias_xml if alias else ""}{part("application")}{own_xml}
+        </activity>{alias_xml if alias else ""}{part("application")}{own_xml}{"" if "store" in meta["capabilities"] else HAND_OVER}
     </application>
 </manifest>
 """
@@ -576,7 +592,7 @@ def native_manifest(meta: dict, store: dict, perms: dict, queries: str, attrs: d
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/ShellTheme"
         android:allowBackup="true"
-        android:supportsRtl="true">{own_xml}{page}
+        android:supportsRtl="true">{own_xml}{page}{HAND_OVER}
     </application>
 </manifest>
 """
@@ -599,7 +615,7 @@ def project_for(meta: dict) -> Path:
         return TEMPLATE
     dest = WORK / "native-shell"
     if not dest.is_dir():
-        shutil.copytree(TEMPLATE, dest, ignore=shutil.ignore_patterns("build", "build-input", ".gradle", "native"))
+        shutil.copytree(TEMPLATE, dest, ignore=shutil.ignore_patterns("build", "build-input", ".gradle", "native", "shared"))
         shutil.rmtree(dest / "app" / "src" / "main" / "java")
         shutil.rmtree(dest / "app" / "src" / "main" / "assets")
     return dest
@@ -637,6 +653,7 @@ def prepare_input(meta: dict, store: dict) -> Image.Image:
     native = meta.get("android", meta["folder"] / "android")
     if (native / "java").is_dir():
         shutil.copytree(native / "java", inp / "java")
+    shutil.copytree(ROOT / SHARED_DIR / "java", inp / "java", dirs_exist_ok=True)   # what every app has (HandOver.java)
     if meta.get("native"):   # what native apps share (template/native/java: Genie.java)
         shutil.copytree(ROOT / NATIVE_DIR / "java", inp / "java", dirs_exist_ok=True)
     if (native / "res").is_dir():

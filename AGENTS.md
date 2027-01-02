@@ -214,6 +214,11 @@ reported, a new feature); a note on every tweak is noise.
   `assets/genie.js`; also Genie's store code (`StoreApi`, `Store`, `Installer`, `InstallReceiver`,
   `VersionProvider`, `Net`). Changing it rebuilds and updates *every* app and Genie, except
   `template/native/` (native apps' shared helpers), which updates only native apps.
+- `template/shared/`: what every app has, web and native (not Genie): `HandOver` gives a copy of what the app has
+  saved to the app that replaces it in the new Genie (genie-cloud), and only to that person's: it looks at the caller's
+  certificate and asks. People are in `HandOver.PEOPLE`. What is given is up to `HandOverData`: for web apps
+  localStorage and IndexedDB, through `assets/carry.js` (the same file is in genie-cloud's shell); a native app has
+  its own in `apps/<slug>/android/`. Never anything secret (keys, pairings): native prefs are left out unless named there.
 - `scripts/build.py`: builds all apps and the store app, runs `fdroid update`, writes `store.json`
   and renders `site/index.html` into `_site/`.
   `SKIP_ANDROID=1 python scripts/build.py` previews the site without an Android SDK.
