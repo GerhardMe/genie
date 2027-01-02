@@ -29,7 +29,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 import yaml
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 APPS = ROOT / "apps"
@@ -337,6 +337,18 @@ def draw_glyph(img: Image.Image, text: str, size: int, fill) -> None:
     d.text((w / 2, h / 2), text, font=f, fill=fill, anchor="mm")
 
 
+def struck(img: Image.Image, color=None) -> Image.Image:
+    """The artwork (432px layer) with a line through it, and a little room along the line: this Genie and its apps are
+    being replaced by the new one. The line is in template/shared, so a change to it updates every app."""
+    line = Image.open(ROOT / SHARED_DIR / "line.png").convert("RGBA")
+    room = line.getchannel("A").filter(ImageFilter.MaxFilter(21)).filter(ImageFilter.GaussianBlur(1))
+    out = img.copy()
+    out.putalpha(ImageChops.subtract(img.getchannel("A"), room))
+    if color:   # themed icons have one colour
+        line = Image.merge("RGBA", [Image.new("L", line.size, c) for c in color] + [line.getchannel("A")])
+    return Image.alpha_composite(out, line)
+
+
 def make_icons(meta: dict, res: Path) -> Image.Image:
     """Write an adaptive launcher icon into res/ and return a 512px store icon."""
     custom = meta["folder"] / "icon.png"
@@ -349,7 +361,7 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
     if layered:
         # Proper adaptive icon: 108dp layers, artwork kept inside the central 66dp safe zone.
         base = meta["folder"]
-        fg = Image.open(base / layered).convert("RGBA").resize((432, 432), Image.LANCZOS)
+        fg = struck(Image.open(base / layered).convert("RGBA").resize((432, 432), Image.LANCZOS))
         bg_file = meta.get("icon_background")
         bg = (Image.open(base / bg_file).convert("RGBA").resize((432, 432), Image.LANCZOS) if bg_file
               else Image.new("RGBA", (432, 432), color + (255,)))
@@ -357,7 +369,7 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
         fg.save(res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png")
         mono_file = meta.get("icon_monochrome")
         if mono_file:  # dedicated themed-icon layer; otherwise the foreground's silhouette is used
-            Image.open(base / mono_file).convert("RGBA").resize((432, 432), Image.LANCZOS).save(
+            struck(Image.open(base / mono_file).convert("RGBA").resize((432, 432), Image.LANCZOS), (255, 255, 255)).save(
                 res / "mipmap-xxxhdpi" / "ic_launcher_monochrome.png")
         full = Image.alpha_composite(bg, fg).crop((50, 50, 382, 382)).resize((512, 512), Image.LANCZOS)
         mask = Image.new("L", (512, 512), 0)
@@ -379,16 +391,15 @@ def make_icons(meta: dict, res: Path) -> Image.Image:
 
     if custom.is_file():
         src = Image.open(custom).convert("RGBA")
-        fg = src.resize((432, 432), Image.LANCZOS)
+        fg = struck(src.resize((432, 432), Image.LANCZOS))
         monochrome = ""
-        store_icon = src.resize((512, 512), Image.LANCZOS)
+        store_icon = fg.resize((512, 512), Image.LANCZOS)
     else:
         fg = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
         draw_glyph(fg, meta["icon"], 150 if len(meta["icon"]) > 1 else 190, (255, 255, 255, 255))
+        fg = struck(fg)
         monochrome = '\n    <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>'
-        store_icon = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
-        ImageDraw.Draw(store_icon).rectangle((0, 0, 511, 511), fill=color + (255,))
-        draw_glyph(store_icon, meta["icon"], 200 if len(meta["icon"]) > 1 else 260, (255, 255, 255, 255))
+        store_icon = Image.alpha_composite(Image.new("RGBA", (432, 432), color + (255,)), fg).crop((50, 50, 382, 382)).resize((512, 512), Image.LANCZOS)
 
     fg.save(res / "mipmap-xxxhdpi" / "ic_launcher_foreground.png")
     store_icon.resize((192, 192), Image.LANCZOS).save(res / "mipmap-xxxhdpi" / "ic_launcher.png")
