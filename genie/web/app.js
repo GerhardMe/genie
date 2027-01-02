@@ -84,7 +84,7 @@ function details(id, refreshOnly) {
     : !installed(a) ? ['Install', () => install(a), true, false, true]   // stays open to show the progress
     : hasUpdate(a) ? ['Update', () => install(a), true, false, true]
     : ['Open', () => G && G.store.open(a.id), true];
-  const actions = [['Close'], main, installed(a) ? ['Uninstall', () => G && G.store.uninstall(a.id), false, false, false, 'quiet'] : null].filter(Boolean);
+  const actions = [['Close'], main, installed(a) ? ['Uninstall', () => G && G.store.uninstall(a.id)] : null].filter(Boolean);
   const news = installed(a) ? newNotes(a) : [];
   const body = [
     news.length ? el('div', { class: 'news' }, el('div', { class: 'sec-title' }, 'What’s new'), news.map(n => el('p', {}, n.text))) : null,
